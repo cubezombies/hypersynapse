@@ -82,3 +82,21 @@ test('foreign keys cascade from memories but not to events', () => {
   expect(db.prepare("SELECT count(*) AS n FROM memories_fts WHERE memories_fts MATCH 't'").get()).toEqual({ n: 0 });
   v.close();
 });
+
+test('opens a vault under a path with spaces and non-ASCII', () => {
+  const base = join(freshDir('unicode'), 'My Data', 'Vé');
+  const vp = join(base, 'vault.db');
+  openVault(vp, 'vy').close();
+  const v = openVault(vp, 'vy');
+  expect(readdirSync(base)).toContain('vault.db.lock');
+  v.close();
+  expect(readdirSync(base)).not.toContain('vault.db.lock');
+
+  // An old-format file under the same path is backed up beside it.
+  const old = join(base, 'old.db');
+  const raw = new DatabaseSync(old);
+  raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('formatVersion','0')");
+  raw.close();
+  openVault(old, 'vy').close();
+  expect(readdirSync(base).some((f) => /^old\.db\.bak-0-\d{14}$/.test(f))).toBe(true);
+});
