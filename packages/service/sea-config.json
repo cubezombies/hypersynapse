@@ -1,6 +1,6 @@
 {
   "main": "dist\\service.cjs",
-  "output": "dist\\memory-vault-service.exe",
+  "output": "dist\\engram-service.exe",
   "disableExperimentalSEAWarning": true,
   "useCodeCache": false
 }

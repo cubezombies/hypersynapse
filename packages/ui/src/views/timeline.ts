@@ -1,4 +1,4 @@
-import type { ResultOf } from '@memory-vault/protocol';
+import type { ResultOf } from '@engram/protocol';
 import { api } from '../bridge.js';
 import { el, append, button, alertBox } from '../text.js';
 

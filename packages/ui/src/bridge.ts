@@ -1,4 +1,4 @@
-import type { MethodName, ParamsOf, ResultOf } from '@memory-vault/protocol';
+import type { MethodName, ParamsOf, ResultOf } from '@engram/protocol';
 
 declare global {
   interface Window {
@@ -9,7 +9,7 @@ declare global {
 export const hasBridge = (): boolean => typeof window.vaultCall === 'function';
 
 function call<M extends MethodName>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>> {
-  if (!hasBridge()) return Promise.reject(new Error('no Memory Vault bridge'));
+  if (!hasBridge()) return Promise.reject(new Error('no Engram bridge'));
   return window.vaultCall!(method, params) as Promise<ResultOf<M>>;
 }
 
@@ -18,6 +18,7 @@ const fn = <M extends MethodName>(m: M) => (params: ParamsOf<M>) => call(m, para
 /** One function per protocol method, each going through window.vaultCall (backed by the host's userApi). */
 export const api = {
   hello: fn('hello'),
+  write: fn('memory.write'),
   get: fn('memory.get'),
   list: fn('memory.list'),
   revise: fn('memory.revise'),

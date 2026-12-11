@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES } from '@memory-vault/protocol';
+import { VaultError, ERROR_CODES } from '@engram/protocol';
 
 interface Pending { resolve(v: unknown): void; reject(e: unknown): void; timer: NodeJS.Timeout }
 

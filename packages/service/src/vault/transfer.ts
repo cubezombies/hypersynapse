@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
-import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, type ParamsOf, type Memory } from '@memory-vault/protocol';
+import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, type ParamsOf, type Memory } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, rowToMemory } from '../memory/memories.js';
 import { scanSecrets } from '../safety/secrets.js';
@@ -9,7 +9,7 @@ import { appendEvent } from '../events/events.js';
 import { fromBlob, putEmbedding } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
-const FORMAT = 'memory-vault-export';
+const FORMAT = 'engram-export';
 
 export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: ParamsOf<'vault.export'>) {
   const full = resolve(path);
@@ -70,7 +70,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
   }
   const parsed = ExportFile.safeParse(raw);
   if (!parsed.success) {
-    invalid('the import file is not a Memory Vault export this version can read', { issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.map(String), message: i.message })) });
+    invalid('the import file is not a Engram export this version can read', { issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.map(String), message: i.message })) });
   }
   const file = parsed.data;
 

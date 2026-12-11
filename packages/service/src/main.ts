@@ -1,4 +1,4 @@
-import { LIMITS, ERROR_CODES, VaultError } from '@memory-vault/protocol';
+import { LIMITS, ERROR_CODES, VaultError } from '@engram/protocol';
 import { openVault } from './store/db.js';
 import { createDispatcher, type Ctx, type Handlers } from './rpc/dispatch.js';
 import { serveStdio } from './rpc/server.js';
@@ -8,7 +8,7 @@ import { registerHandlers } from './handlers.js';
 // node:sqlite is experimental in some Node versions; its warning would pollute stderr.
 process.removeAllListeners('warning');
 
-const USAGE = 'usage: memory-vault-service --vault <path> --app <appId>\n';
+const USAGE = 'usage: engram-service --vault <path> --app <appId>\n';
 
 function parseArgs(argv: string[]): { vault: string; app: string } | null {
   const out: Record<string, string> = {};
@@ -23,7 +23,7 @@ function parseArgs(argv: string[]): { vault: string; app: string } | null {
 }
 
 function log(line: string): void {
-  process.stderr.write(`[memory-vault] ${line}\n`);
+  process.stderr.write(`[engram] ${line}\n`);
 }
 
 const args = parseArgs(process.argv.slice(2));

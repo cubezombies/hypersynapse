@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { EventType } from '@memory-vault/protocol';
+import type { EventType } from '@engram/protocol';
 import { newId } from '../ids.js';
 
 /**

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import './styles.css';
-import { PROTOCOL_VERSION } from '@memory-vault/protocol/constants';
+import { PROTOCOL_VERSION } from '@engram/protocol/constants';
 import { api, hasBridge } from './bridge.js';
 import { el, clear, button, alertBox, fmtDate } from './text.js';
 import { renderDetail } from './views/detail.js';
@@ -8,6 +8,7 @@ import { renderRules } from './views/rules.js';
 import { createFilters } from './views/filters.js';
 import { renderGraph } from './views/graph.js';
 import { renderTimeline } from './views/timeline.js';
+import { renderCompose } from './views/compose.js';
 
 export type View = 'memories' | 'rules';
 
@@ -31,6 +32,9 @@ registerView({ id: 'graph', label: 'Graph', render: async (container, shell) => 
     onShowFilters: () => shell.filters.element.querySelector<HTMLElement>('input, select')?.focus()
   });
 } });
+registerView({ id: 'compose', label: 'New memory', render: async (container, shell) => {
+  renderCompose(container, { onSaved: shell.openMemory });
+} });
 registerView({ id: 'timeline', label: 'Timeline', render: (container, shell) => renderTimeline(container, { onOpenMemory: shell.openMemory }) });
 
 /** Start the UI. Without a host bridge it shows one message and does nothing else. */
@@ -38,14 +42,14 @@ export async function boot(): Promise<void> {
   document.body.replaceChildren();
   if (!hasBridge()) {
     document.body.append(el('main', { class: 'no-host' },
-      el('h1', {}, 'Memory Vault'),
-      el('p', {}, 'This view must be opened by an app with a Memory Vault.')));
+      el('h1', {}, 'Engram'),
+      el('p', {}, 'This view must be opened by an app with a Engram.')));
     return;
   }
 
   const main = el('main', { id: 'main', class: 'view', tabindex: -1 });
   const detail = el('aside', { class: 'detail', 'aria-label': 'Memory detail' }, el('p', { class: 'muted' }, 'Select a memory to see it here.'));
-  const title = el('span', { class: 'vault-name' }, 'Memory Vault');
+  const title = el('span', { class: 'vault-name' }, 'Engram');
   const navButtons = new Map<string, HTMLButtonElement>();
   let current = 'memories';
 
@@ -105,7 +109,7 @@ export async function boot(): Promise<void> {
 
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
-    title.textContent = `Memory Vault · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
+    title.textContent = `Engram · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
   } catch (error) {
     main.append(alertBox(error));
   }

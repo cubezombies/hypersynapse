@@ -1,5 +1,5 @@
 import type { Readable, Writable } from 'node:stream';
-import { ERROR_CODES } from '@memory-vault/protocol';
+import { ERROR_CODES } from '@engram/protocol';
 import { errorResponse, type JsonRpcResponse } from './dispatch.js';
 
 export interface ServeOptions {

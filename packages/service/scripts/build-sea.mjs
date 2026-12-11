@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = resolve(here, '..');
 const dist = join(pkg, 'dist');
-const exe = join(dist, process.platform === 'win32' ? 'memory-vault-service.exe' : 'memory-vault-service');
+const exe = join(dist, process.platform === 'win32' ? 'engram-service.exe' : 'engram-service');
 
 mkdirSync(dist, { recursive: true });
 rmSync(exe, { force: true });
@@ -28,7 +28,7 @@ await build({
 const config = join(pkg, 'sea-config.json');
 writeFileSync(config, JSON.stringify({
   main: join('dist', 'service.cjs'),
-  output: join('dist', process.platform === 'win32' ? 'memory-vault-service.exe' : 'memory-vault-service'),
+  output: join('dist', process.platform === 'win32' ? 'engram-service.exe' : 'engram-service'),
   disableExperimentalSEAWarning: true,
   useCodeCache: false
 }, null, 2) + '\n');

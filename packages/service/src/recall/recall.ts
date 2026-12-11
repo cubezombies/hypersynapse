@@ -1,4 +1,4 @@
-import { type ParamsOf, type RecallItem, type Kind } from '@memory-vault/protocol';
+import { type ParamsOf, type RecallItem, type Kind } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { ftsQuery } from '../search/fts.js';
 import { appendEvent } from '../events/events.js';

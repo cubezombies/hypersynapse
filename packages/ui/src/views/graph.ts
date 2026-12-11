@@ -1,6 +1,6 @@
 import cytoscape from 'cytoscape';
 import fcose from 'cytoscape-fcose';
-import type { GraphFilters, ResultOf } from '@memory-vault/protocol';
+import type { GraphFilters, ResultOf } from '@engram/protocol';
 import { api } from '../bridge.js';
 import { el, append, button, alertBox } from '../text.js';
 

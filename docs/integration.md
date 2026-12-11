@@ -1,6 +1,6 @@
-# Integrating Memory Vault into a host app
+# Integrating Engram into a host app
 
-This guide is for developers connecting an app (VYRAXIS first) to Memory Vault. The protocol reference is
+This guide is for developers connecting an app (VYRAXIS first) to Engram. The protocol reference is
 [protocol.md](protocol.md), generated from `packages/protocol`.
 
 ## 1. Where the vault file lives
@@ -17,10 +17,10 @@ written by a newer format opens read-only.
 ## 2. Starting the service
 
 ```ts
-import { createVault, formatForPrompt } from '@memory-vault/client';
+import { createVault, formatForPrompt } from '@engram/client';
 
 const vault = await createVault({
-  command: '<install dir>/memory-vault-service.exe', // built by `npm run build:service`
+  command: '<install dir>/engram-service.exe', // built by `npm run build:service`
   vaultPath: join(userData, 'memory', 'vault.db'),
   appId: 'vyraxis',
   onLog: (line) => logger.debug(line)               // the service's stderr, one line at a time

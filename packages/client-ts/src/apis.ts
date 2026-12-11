@@ -1,4 +1,4 @@
-import type { ParamsOf, ResultOf, MethodName } from '@memory-vault/protocol';
+import type { ParamsOf, ResultOf, MethodName } from '@engram/protocol';
 import { VaultProcess, type VaultProcessOptions } from './process.js';
 
 type Call = <M extends MethodName>(method: M, params: ParamsOf<M>) => Promise<ResultOf<M>>;

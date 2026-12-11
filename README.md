@@ -1,4 +1,4 @@
-# Memory Vault
+# Engram
 
 A local, per-app long-term memory for LLM-powered apps. Each host app gets one SQLite vault, served by a
 small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket and nothing leaves the machine.
@@ -18,7 +18,7 @@ small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket a
 |---|---|
 | `packages/protocol` | Versions, enums, error codes and zod schemas: the single source of truth. Emits `schema/protocol.json`. |
 | `packages/service` | The vault service (`node:sqlite`), built into one executable with `npm run build:service`. |
-| `packages/client-ts` | `@memory-vault/client`: spawns and supervises the service, exposes `modelApi` / `userApi` and `formatForPrompt`. |
+| `packages/client-ts` | `@engram/client`: spawns and supervises the service, exposes `modelApi` / `userApi` and `formatForPrompt`. |
 | `packages/ui` | The browsable graph and timeline UI (static bundle). |
 
 ## Development
@@ -31,8 +31,8 @@ npm test               # all packages
 npm run typecheck
 npm run schema         # regenerate packages/protocol/schema/protocol.json
 npm run docs           # regenerate docs/protocol.md
-npm run build:service  # packages/service/dist/memory-vault-service(.exe)
+npm run build:service  # packages/service/dist/engram-service(.exe)
 ```
 
 Docs: [integration guide](docs/integration.md) · [protocol reference](docs/protocol.md) ·
-[design](docs/superpowers/specs/2026-12-09-memory-vault-design.md)
+[design](docs/superpowers/specs/2026-12-09-engram-design.md)

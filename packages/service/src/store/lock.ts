@@ -1,5 +1,5 @@
 import { writeFileSync, readFileSync, unlinkSync } from 'node:fs';
-import { VaultError, ERROR_CODES } from '@memory-vault/protocol';
+import { VaultError, ERROR_CODES } from '@engram/protocol';
 
 function alive(pid: number): boolean {
   try {

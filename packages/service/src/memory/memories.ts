@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { VaultError, ERROR_CODES, type Memory, type ParamsOf, type Kind, type LinkType } from '@memory-vault/protocol';
+import { VaultError, ERROR_CODES, type Memory, type ParamsOf, type Kind, type LinkType } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { scanSecrets } from '../safety/secrets.js';

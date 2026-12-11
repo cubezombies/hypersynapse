@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@memory-vault/protocol';
+import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@engram/protocol';
 import { acquireLock } from './lock.js';
 import { MIGRATIONS, CURRENT_FORMAT } from './migrations.js';
 

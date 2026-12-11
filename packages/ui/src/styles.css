@@ -1,4 +1,4 @@
-/* Memory Vault: dense, calm developer-tool theme. Dark by default, light by preference. Local fonts only (CSP). */
+/* Engram: dense, calm developer-tool theme. Dark by default, light by preference. Local fonts only (CSP). */
 :root {
   --bg: #0f172a; --surface: #1b2336; --muted-bg: #272f42; --border: #475569;
   --fg: #f8fafc; --fg-muted: #94a3b8; --accent: #22c55e; --on-accent: #0f172a;
@@ -100,3 +100,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .day-bar > span { display: block; height: 100%; background: var(--accent); }
 .events { list-style: none; padding: 0 0 0 var(--s3); margin: var(--s2) 0 var(--s3); display: flex; flex-direction: column; gap: var(--s1); }
 .event { display: flex; gap: var(--s2); align-items: baseline; font-size: 13px; }
+
+/* New memory form */
+.form { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s3); align-items: start; max-width: 720px; }
+.form > button { grid-column: 2; justify-self: start; }
+.form textarea, .form input, .form select { width: 100%; }

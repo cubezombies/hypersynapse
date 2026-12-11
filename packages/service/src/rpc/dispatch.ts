@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type MethodName } from '@memory-vault/protocol';
+import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type MethodName } from '@engram/protocol';
 
 export interface Ctx {
   db: DatabaseSync;
@@ -61,7 +61,7 @@ export function createDispatcher(handlers: Handlers, ctx: Ctx): (req: unknown) =
       return { jsonrpc: '2.0', id, result: result ?? null };
     } catch (error) {
       if (error instanceof VaultError) return errorResponse(id, error.code, error.message, error.data);
-      process.stderr.write(`[memory-vault] internal error in ${method}: ${(error as Error)?.message ?? error}\n`);
+      process.stderr.write(`[engram] internal error in ${method}: ${(error as Error)?.message ?? error}\n`);
       return errorResponse(id, ERROR_CODES.INTERNAL, 'internal error');
     }
   };

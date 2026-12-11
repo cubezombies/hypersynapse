@@ -116,7 +116,7 @@ test('wrong format or newer format version → IMPORT_INVALID', () => {
   const p = file();
   writeFileSync(p, JSON.stringify({ format: 'something-else', formatVersion: 1, memories: [] }));
   expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
-  writeFileSync(p, JSON.stringify({ format: 'memory-vault-export', formatVersion: 99, appId: 'vy', memories: [] }));
+  writeFileSync(p, JSON.stringify({ format: 'engram-export', formatVersion: 99, appId: 'vy', memories: [] }));
   expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
   writeFileSync(p, '{not json');
   expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));

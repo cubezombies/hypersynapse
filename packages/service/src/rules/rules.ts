@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES, type ParamsOf, type Kind } from '@memory-vault/protocol';
+import { VaultError, ERROR_CODES, type ParamsOf, type Kind } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, rowToMemory, requireMemory, setStatus } from '../memory/memories.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';

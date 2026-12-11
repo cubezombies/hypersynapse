@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, ERROR_CODES, VaultError } from '@memory-vault/protocol';
+import { PROTOCOL_VERSION, ERROR_CODES, VaultError } from '@engram/protocol';
 import type { Handlers } from './dispatch.js';
 
 export const SERVICE_VERSION = '0.1.0';

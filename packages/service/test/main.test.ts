@@ -29,7 +29,7 @@ test('main.ts end-to-end: hello then shutdown', async () => {
   expect(responses.find((x) => x.id === 1).result).toMatchObject({ protocolVersion: '1.0.0', appId: 'test' });
   expect(responses.find((x) => x.id === 2).result).toEqual({ ok: true });
   // stderr carries only the service's own log lines.
-  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[memory-vault\] /);
+  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[engram\] /);
 }, 30000);
 
 test('missing arguments → usage on stderr, exit 2', async () => {

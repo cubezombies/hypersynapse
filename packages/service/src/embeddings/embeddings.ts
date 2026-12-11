@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { VaultError, ERROR_CODES, type ParamsOf } from '@memory-vault/protocol';
+import { VaultError, ERROR_CODES, type ParamsOf } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { requireMemory, setMemoryHooks } from '../memory/memories.js';
 import { addSimilarityTerm } from '../memory/links.js';

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { PROTOCOL_VERSION, VaultError, ERROR_CODES, type ResultOf } from '@memory-vault/protocol';
+import { PROTOCOL_VERSION, VaultError, ERROR_CODES, type ResultOf } from '@engram/protocol';
 import { RpcChannel } from './rpc.js';
 
 export interface VaultProcessOptions {

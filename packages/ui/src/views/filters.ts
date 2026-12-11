@@ -1,5 +1,5 @@
-import { KINDS, STATUSES, TRUST } from '@memory-vault/protocol/constants';
-import type { GraphFilters } from '@memory-vault/protocol';
+import { KINDS, STATUSES, TRUST } from '@engram/protocol/constants';
+import type { GraphFilters } from '@engram/protocol';
 import { el } from '../text.js';
 
 export interface FiltersHandle { get(): GraphFilters; element: HTMLElement }

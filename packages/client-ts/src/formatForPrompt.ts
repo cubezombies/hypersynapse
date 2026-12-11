@@ -1,4 +1,4 @@
-import type { ResultOf } from '@memory-vault/protocol';
+import type { ResultOf } from '@engram/protocol';
 
 export type RecallResult = ResultOf<'recall'>;
 

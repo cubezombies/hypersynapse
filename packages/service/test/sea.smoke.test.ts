@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { createVault } from '../../client-ts/src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
-const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win32' ? 'memory-vault-service.exe' : 'memory-vault-service');
+const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win32' ? 'engram-service.exe' : 'engram-service');
 
 test.skipIf(!existsSync(EXE))('the standalone executable serves the protocol', async () => {
   const dir = join(ROOT, 'tmp', `sea-${process.pid}-${Date.now()}`);
@@ -18,5 +18,5 @@ test.skipIf(!existsSync(EXE))('the standalone executable serves the protocol', a
   await v.close();
   expect(() => process.kill(pid, 0)).toThrow();
   // stderr held only the service's own log lines (no runtime warnings).
-  for (const line of logs) expect(line).toMatch(/^\[memory-vault\] /);
+  for (const line of logs) expect(line).toMatch(/^\[engram\] /);
 }, 60000);
