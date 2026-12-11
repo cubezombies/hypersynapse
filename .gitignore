@@ -4,3 +4,4 @@ dist
 *.lock
 .superpowers/
 tmp/
+*.tsbuildinfo
