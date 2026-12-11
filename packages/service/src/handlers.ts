@@ -4,6 +4,8 @@ import { linkHandlers } from './memory/links.js';
 import { embeddingHandlers } from './embeddings/embeddings.js';
 import { recallHandlers } from './recall/recall.js';
 import { ruleHandlers } from './rules/rules.js';
+import { graphHandlers } from './graph/graph.js';
+import { listEvents } from './events/events.js';
 
 /** Every vault method handler beyond hello/shutdown. */
 export function registerHandlers(): Handlers {
@@ -12,6 +14,8 @@ export function registerHandlers(): Handlers {
     ...linkHandlers(),
     ...embeddingHandlers(),
     ...recallHandlers(),
-    ...ruleHandlers()
+    ...ruleHandlers(),
+    ...graphHandlers(),
+    'events.list': (p, ctx) => listEvents(ctx, p)
   };
 }
