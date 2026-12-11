@@ -1,0 +1,131 @@
+import { test, expect, afterEach } from 'vitest';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { vaultCtx } from './memHarness.js';
+import { writeMemory, listMemories, reviseMemory } from '../src/memory/memories.js';
+import { addLink } from '../src/memory/links.js';
+import { putEmbeddings } from '../src/embeddings/embeddings.js';
+import { approveRule } from '../src/rules/rules.js';
+import { exportVault, importVault } from '../src/vault/transfer.js';
+import { freshDir } from './helpers.js';
+import type { Ctx } from '../src/rpc/dispatch.js';
+
+const open: Array<{ close(): void }> = [];
+afterEach(() => { while (open.length) open.pop()!.close(); });
+
+function fresh(appId: string): Ctx {
+  const { vault, ctx } = vaultCtx(appId);
+  open.push(vault);
+  return ctx;
+}
+const w = (ctx: Ctx, over: any = {}) => writeMemory(ctx, { kind: 'knowledge', title: 't', body: 'b', origin: 'user', trust: 'trusted', ...over }).memory;
+const list = (ctx: Ctx) => listMemories(ctx, { limit: 500, status: ['active', 'proposed', 'superseded', 'archived'] });
+const exp = (ctx: Ctx, path: string, includeEmbeddings = false) => exportVault(ctx, { path, includeEmbeddings });
+const imp = (ctx: Ctx, path: string) => importVault(ctx, { path });
+const file = () => join(freshDir('export'), 'vault-export.json');
+
+function seedSmall(ctx: Ctx) {
+  const a = w(ctx, { title: 'Rust ownership', kind: 'knowledge' });
+  const b = w(ctx, { title: 'Borrowing', kind: 'lesson' });
+  addLink(ctx, { from: b.id, to: a.id, type: 'related' });
+  reviseMemory(ctx, { id: a.id, body: 'changed', reason: 'fix', actor: 'user' });
+  putEmbeddings(ctx, { items: [{ memoryId: a.id, modelId: 'm', vector: [1, 2, 3] }] });
+  return { a, b };
+}
+
+test('round trip into a fresh vault', () => {
+  const v1 = fresh('vy');
+  const { a } = seedSmall(v1);
+  const p = file();
+  const out = exp(v1, p, true);
+  expect(out.counts).toMatchObject({ memories: 2, links: 1, revisions: 1, embeddings: 1 });
+  const v2 = fresh('vy');
+  expect(imp(v2, p)).toMatchObject({ imported: 2, skipped: 0 });
+  expect(list(v2).items.length).toBe(list(v1).items.length);
+  const copied = list(v2).items.find((m) => m.id === a.id)!;
+  expect(copied).toMatchObject({ body: 'changed', origin: 'user', trust: 'trusted', status: 'active' });
+  expect(v2.db.prepare('SELECT count(*) AS n FROM links').get()).toEqual({ n: 1 });
+  expect(v2.db.prepare('SELECT dims FROM embeddings').get()).toEqual({ dims: 3 });
+  const ev = v2.db.prepare("SELECT data_json FROM events WHERE type='imported'").all() as any[];
+  expect(ev).toHaveLength(1);
+  expect(JSON.parse(ev[0].data_json)).toMatchObject({ sourceAppId: 'vy' });
+});
+
+test('export omits embeddings unless asked', () => {
+  const v = fresh('vy');
+  seedSmall(v);
+  const p = file();
+  exp(v, p);
+  expect(JSON.parse(readFileSync(p, 'utf8'))).not.toHaveProperty('embeddings');
+});
+
+test('re-import skips existing ids', () => {
+  const v1 = fresh('vy');
+  seedSmall(v1);
+  const p = file();
+  exp(v1, p);
+  const v = fresh('vy');
+  imp(v, p);
+  expect(imp(v, p)).toMatchObject({ imported: 0, skipped: 2 });
+  expect(list(v).items).toHaveLength(2);
+});
+
+test('foreign active model rules arrive as proposed', () => {
+  const va = fresh('a');
+  const r = w(va, { kind: 'rule', title: 'Run tests first', origin: 'model', trust: 'trusted' });
+  approveRule(va, { id: r.id });
+  const p = file();
+  exp(va, p);
+  const v2 = fresh('b');
+  imp(v2, p);
+  expect(list(v2).items.find((m) => m.origin === 'model')!.status).toBe('proposed');
+  // The same app keeps its approval.
+  const v3 = fresh('a');
+  imp(v3, p);
+  expect(list(v3).items.find((m) => m.origin === 'model')!.status).toBe('active');
+});
+
+test('links import only when both ends exist', () => {
+  const v1 = fresh('vy');
+  seedSmall(v1);
+  const p = file();
+  exp(v1, p);
+  const doc = JSON.parse(readFileSync(p, 'utf8'));
+  doc.memories = doc.memories.slice(0, 1);
+  writeFileSync(p + '.2', JSON.stringify(doc));
+  const v2 = fresh('vy');
+  imp(v2, p + '.2');
+  expect(v2.db.prepare('SELECT count(*) AS n FROM links').get()).toEqual({ n: 0 });
+});
+
+test('secret in import file rejects whole import', () => {
+  const v1 = fresh('vy');
+  seedSmall(v1);
+  const p = file();
+  exp(v1, p);
+  const doc = JSON.parse(readFileSync(p, 'utf8'));
+  doc.memories[1].body = `oops ${['AK', 'IA', 'IOSFODNN7EXAMPLE'].join('')}`;
+  writeFileSync(p, JSON.stringify(doc));
+  const v = fresh('vy');
+  expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007, data: { memoryId: doc.memories[1].id, type: 'aws_access_key' } }));
+  expect(list(v).items).toHaveLength(0);
+});
+
+test('wrong format or newer format version → IMPORT_INVALID', () => {
+  const v = fresh('vy');
+  const p = file();
+  writeFileSync(p, JSON.stringify({ format: 'something-else', formatVersion: 1, memories: [] }));
+  expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
+  writeFileSync(p, JSON.stringify({ format: 'memory-vault-export', formatVersion: 99, appId: 'vy', memories: [] }));
+  expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
+  writeFileSync(p, '{not json');
+  expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
+});
+
+test('export will not overwrite', () => {
+  const v = fresh('vy');
+  const p = file();
+  exp(v, p);
+  expect(existsSync(p)).toBe(true);
+  expect(() => exp(v, p)).toThrow(expect.objectContaining({ code: -32602 }));
+});

@@ -1,0 +1,135 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { z } from 'zod';
+import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, type ParamsOf, type Memory } from '@memory-vault/protocol';
+import { tx } from '../store/db.js';
+import { MEMORY_COLUMNS, rowToMemory } from '../memory/memories.js';
+import { scanSecrets } from '../safety/secrets.js';
+import { appendEvent } from '../events/events.js';
+import { fromBlob, putEmbedding } from '../embeddings/embeddings.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+const FORMAT = 'memory-vault-export';
+
+export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: ParamsOf<'vault.export'>) {
+  const full = resolve(path);
+  const db = ctx.db;
+  const memories = (db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories ORDER BY id`).all() as any[]).map(rowToMemory);
+  const revisions = (db.prepare('SELECT id, memory_id, at, actor, changes_json, reason FROM revisions ORDER BY id').all() as any[])
+    .map((r) => ({ id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor, changes: JSON.parse(r.changes_json), reason: r.reason }));
+  const links = (db.prepare('SELECT id, from_id, to_id, type, created_at FROM links ORDER BY id').all() as any[])
+    .map((r) => ({ id: r.id, from: r.from_id, to: r.to_id, type: r.type, createdAt: r.created_at }));
+  const events = (db.prepare('SELECT id, at, type, memory_id, data_json FROM events ORDER BY id').all() as any[])
+    .map((r) => ({ id: r.id, at: r.at, type: r.type, memoryId: r.memory_id, data: JSON.parse(r.data_json) }));
+
+  const doc: Record<string, unknown> = {
+    format: FORMAT, formatVersion: FORMAT_VERSION, appId: ctx.appId, exportedAt: ctx.now().toISOString(),
+    memories, revisions, links, events
+  };
+  const counts: Record<string, number> = { memories: memories.length, revisions: revisions.length, links: links.length, events: events.length };
+  if (includeEmbeddings) {
+    const embeddings = (db.prepare('SELECT memory_id, model_id, vector FROM embeddings ORDER BY memory_id, model_id').all() as any[])
+      .map((r) => ({ memoryId: r.memory_id, modelId: r.model_id, vector: Array.from(fromBlob(r.vector)) }));
+    doc.embeddings = embeddings;
+    counts.embeddings = embeddings.length;
+  }
+
+  mkdirSync(dirname(full), { recursive: true });
+  try {
+    // 'wx' refuses an existing file atomically.
+    writeFileSync(full, JSON.stringify(doc), { encoding: 'utf8', flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'the export file already exists and is not overwritten', { path: full });
+    }
+    throw error;
+  }
+  return { path: full, counts };
+}
+
+const ExportFile = z.object({
+  format: z.literal(FORMAT),
+  formatVersion: z.number().int().min(0).max(FORMAT_VERSION),
+  appId: z.string(),
+  memories: z.array(MemorySchema),
+  revisions: z.array(RevisionSchema).default([]),
+  links: z.array(LinkSchema).default([]),
+  embeddings: z.array(z.object({ memoryId: z.string(), modelId: z.string().min(1), vector: z.array(z.number()).min(1) })).optional()
+});
+
+function invalid(message: string, data?: unknown): never {
+  throw new VaultError(ERROR_CODES.IMPORT_INVALID, message, data);
+}
+
+export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(resolve(path), 'utf8'));
+  } catch (error) {
+    invalid(`the import file cannot be read as JSON: ${(error as Error).message}`);
+  }
+  const parsed = ExportFile.safeParse(raw);
+  if (!parsed.success) {
+    invalid('the import file is not a Memory Vault export this version can read', { issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.map(String), message: i.message })) });
+  }
+  const file = parsed.data;
+
+  // Nothing is imported if any memory carries a credential.
+  for (const m of file.memories) {
+    const hit = scanSecrets([m.title, m.body, ...m.tags].join('\n'));
+    if (hit) invalid(`memory ${m.id} contains a credential (${hit.type}); nothing was imported`, { memoryId: m.id, type: hit.type });
+  }
+
+  const foreign = file.appId !== ctx.appId;
+  return tx(ctx.db, () => {
+    const db = ctx.db;
+    const exists = db.prepare('SELECT 1 FROM memories WHERE id = ?');
+    const insert = db.prepare(`INSERT INTO memories(${MEMORY_COLUMNS}) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const added = new Set<string>();
+    let skipped = 0;
+
+    for (const m of file.memories as Memory[]) {
+      if (exists.get(m.id)) { skipped += 1; continue; }
+      // An approval belongs to the app that gave it: another app's active model rule comes in as a proposal.
+      const status = foreign && m.kind === 'rule' && m.origin === 'model' && m.status === 'active' ? 'proposed' : m.status;
+      insert.run(m.id, m.kind, m.title, m.body, JSON.stringify(m.tags), status, m.origin, m.trust, m.confidence, m.priority,
+        m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount);
+      added.add(m.id);
+    }
+
+    let revisions = 0;
+    const insRev = db.prepare('INSERT OR IGNORE INTO revisions(id, memory_id, at, actor, changes_json, reason) VALUES(?, ?, ?, ?, ?, ?)');
+    for (const r of file.revisions) {
+      if (added.has(r.memoryId)) revisions += Number(insRev.run(r.id, r.memoryId, r.at, r.actor, JSON.stringify(r.changes), r.reason).changes);
+    }
+
+    let links = 0;
+    const insLink = db.prepare('INSERT OR IGNORE INTO links(id, from_id, to_id, type, created_at) VALUES(?, ?, ?, ?, ?)');
+    for (const l of file.links) {
+      if (exists.get(l.from) && exists.get(l.to)) links += Number(insLink.run(l.id, l.from, l.to, l.type, l.createdAt).changes);
+    }
+
+    let embeddings = 0;
+    for (const e of file.embeddings ?? []) {
+      if (!added.has(e.memoryId)) continue;
+      try {
+        putEmbedding(db, e.memoryId, e.modelId, e.vector);
+        embeddings += 1;
+      } catch (error) {
+        if (error instanceof VaultError) invalid(`the vector for ${e.memoryId} does not fit this vault: ${error.message}`, { memoryId: e.memoryId, reason: 'embedding' });
+        throw error;
+      }
+    }
+
+    const counts = { memories: added.size, revisions, links, embeddings };
+    appendEvent(db, { type: 'imported', data: { counts, sourceAppId: file.appId }, at: ctx.now() });
+    return { imported: added.size, skipped, counts };
+  });
+}
+
+export function transferHandlers(): Handlers {
+  return {
+    'vault.export': (p, ctx) => exportVault(ctx, p),
+    'vault.import': (p, ctx) => importVault(ctx, p)
+  };
+}

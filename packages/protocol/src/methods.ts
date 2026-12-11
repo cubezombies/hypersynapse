@@ -274,7 +274,7 @@ export const METHODS = {
   'vault.import': {
     scope: 'user',
     params: z.object({ path: z.string().min(1) }),
-    result: z.object({ imported: z.record(z.string(), z.number().int()), skipped: z.record(z.string(), z.number().int()) })
+    result: z.object({ imported: z.number().int(), skipped: z.number().int(), counts: z.record(z.string(), z.number().int()) })
   }
 } as const satisfies Record<string, { scope: 'model' | 'user'; params: z.ZodType; result: z.ZodType }>;
 

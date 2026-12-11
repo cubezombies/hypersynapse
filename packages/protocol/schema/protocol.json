@@ -2810,17 +2810,16 @@
         "type": "object",
         "properties": {
           "imported": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            }
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "skipped": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "counts": {
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -2834,7 +2833,8 @@
         },
         "required": [
           "imported",
-          "skipped"
+          "skipped",
+          "counts"
         ],
         "additionalProperties": false
       }

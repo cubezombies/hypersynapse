@@ -6,6 +6,7 @@ import { recallHandlers } from './recall/recall.js';
 import { ruleHandlers } from './rules/rules.js';
 import { graphHandlers } from './graph/graph.js';
 import { listEvents } from './events/events.js';
+import { transferHandlers } from './vault/transfer.js';
 
 /** Every vault method handler beyond hello/shutdown. */
 export function registerHandlers(): Handlers {
@@ -16,6 +17,7 @@ export function registerHandlers(): Handlers {
     ...recallHandlers(),
     ...ruleHandlers(),
     ...graphHandlers(),
-    'events.list': (p, ctx) => listEvents(ctx, p)
+    'events.list': (p, ctx) => listEvents(ctx, p),
+    ...transferHandlers()
   };
 }
