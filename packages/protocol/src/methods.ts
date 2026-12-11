@@ -1,0 +1,307 @@
+import { z } from 'zod';
+import { KINDS, STATUSES, ORIGINS, TRUST, LINK_TYPES, EVENT_TYPES, LIMITS } from './constants.js';
+
+// ---- shared pieces -------------------------------------------------------------------------------
+
+const Id = z.string().min(1).max(128);
+const Iso = z.string();
+export const KindSchema = z.enum(KINDS);
+export const StatusSchema = z.enum(STATUSES);
+export const OriginSchema = z.enum(ORIGINS);
+export const TrustSchema = z.enum(TRUST);
+export const LinkTypeSchema = z.enum(LINK_TYPES);
+export const EventTypeSchema = z.enum(EVENT_TYPES);
+
+const Title = z.string().min(1).max(LIMITS.titleMax);
+const Body = z.string().max(LIMITS.bodyMax);
+const Tags = z.array(z.string().min(1).max(LIMITS.tagMax)).max(LIMITS.tagsMax);
+const Vector = z.array(z.number().finite()).min(1);
+const Priority = z.number().int().nullable();
+const Confidence = z.number().min(0).max(1);
+const Cursor = z.string().min(1).optional();
+
+export const MemorySchema = z.object({
+  id: Id,
+  kind: KindSchema,
+  title: z.string(),
+  body: z.string(),
+  tags: z.array(z.string()),
+  status: StatusSchema,
+  origin: OriginSchema,
+  trust: TrustSchema,
+  confidence: Confidence,
+  priority: Priority,
+  createdAt: Iso,
+  updatedAt: Iso,
+  appId: z.string(),
+  recallCount: z.number().int(),
+  lastRecalledAt: Iso.nullable(),
+  helpfulCount: z.number().int(),
+  unhelpfulCount: z.number().int()
+});
+
+export const LinkSchema = z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema, createdAt: Iso });
+
+export const RevisionSchema = z.object({
+  id: Id,
+  memoryId: Id,
+  at: Iso,
+  actor: z.enum(['user', 'model', 'import']),
+  changes: z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() })),
+  reason: z.string().nullable()
+});
+
+export const NearMatchSchema = z.object({ id: Id, title: z.string(), kind: KindSchema, score: z.number() });
+
+export const RecallItemSchema = z.object({
+  id: Id,
+  kind: KindSchema,
+  title: z.string(),
+  body: z.string(),
+  trust: TrustSchema,
+  confidence: Confidence,
+  score: z.number().optional()
+});
+
+export const EventSchema = z.object({
+  id: Id,
+  at: Iso,
+  type: EventTypeSchema,
+  memoryId: Id.nullable(),
+  data: z.unknown()
+});
+
+export const GraphFiltersSchema = z.object({
+  kinds: z.array(KindSchema).optional(),
+  status: z.array(StatusSchema).optional(),
+  trust: z.array(TrustSchema).optional(),
+  tags: z.array(z.string()).optional(),
+  from: Iso.optional(),
+  to: Iso.optional(),
+  search: z.string().max(LIMITS.titleMax * 4).optional()
+});
+
+export const GNodeSchema = z.object({
+  id: z.string(),
+  type: z.enum(['memory', 'cluster']),
+  kind: KindSchema.optional(),
+  title: z.string(),
+  confidence: Confidence.optional(),
+  recallCount: z.number().int().optional(),
+  status: StatusSchema.optional(),
+  trust: TrustSchema.optional(),
+  memberCount: z.number().int().optional()
+});
+
+export const GEdgeSchema = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  type: z.union([LinkTypeSchema, z.literal('cluster_member')])
+});
+
+const Ok = z.object({ ok: z.literal(true) });
+const MemoryResult = z.object({ memory: MemorySchema });
+const ById = z.object({ id: Id });
+
+// ---- methods -------------------------------------------------------------------------------------
+
+export const METHODS = {
+  hello: {
+    scope: 'model',
+    params: z.object({ clientProtocol: z.string().min(1) }),
+    result: z.object({
+      serviceVersion: z.string(),
+      protocolVersion: z.string(),
+      formatVersion: z.number().int(),
+      appId: z.string(),
+      readOnly: z.boolean()
+    })
+  },
+  shutdown: { scope: 'user', params: z.object({}), result: Ok },
+
+  'memory.write': {
+    scope: 'model',
+    params: z.object({
+      kind: KindSchema,
+      title: Title,
+      body: Body,
+      tags: Tags.optional(),
+      origin: OriginSchema,
+      trust: TrustSchema,
+      priority: Priority.optional(),
+      // Only read for origin 'import', which keeps the imported value.
+      confidence: Confidence.optional(),
+      links: z.array(z.object({ to: Id, type: LinkTypeSchema })).max(64).optional(),
+      embedding: z.object({ modelId: z.string().min(1), vector: Vector }).optional()
+    }),
+    result: z.object({ memory: MemorySchema, nearMatches: z.array(NearMatchSchema) })
+  },
+  'memory.get': { scope: 'model', params: ById, result: MemorySchema },
+  'memory.list': {
+    scope: 'model',
+    params: z.object({
+      kinds: z.array(KindSchema).optional(),
+      status: z.array(StatusSchema).optional(),
+      trust: z.array(TrustSchema).optional(),
+      tags: z.array(z.string()).optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      cursor: Cursor
+    }),
+    result: z.object({ items: z.array(MemorySchema), nextCursor: z.string().nullable() })
+  },
+  'memory.revise': {
+    scope: 'user',
+    params: z.object({
+      id: Id,
+      title: Title.optional(),
+      body: Body.optional(),
+      tags: Tags.optional(),
+      priority: Priority.optional(),
+      reason: z.string().min(1).max(LIMITS.titleMax * 4),
+      actor: z.enum(['user', 'model'])
+    }),
+    result: MemoryResult
+  },
+  'memory.history': { scope: 'user', params: ById, result: z.object({ items: z.array(RevisionSchema) }) },
+  'memory.archive': { scope: 'user', params: ById, result: MemoryResult },
+  'memory.delete': { scope: 'user', params: ById, result: Ok },
+
+  'links.add': {
+    scope: 'model',
+    params: z.object({ from: Id, to: Id, type: LinkTypeSchema }),
+    result: z.object({ link: LinkSchema })
+  },
+  'links.remove': { scope: 'user', params: ById, result: Ok },
+
+  recall: {
+    scope: 'model',
+    params: z.object({
+      query: z.string().max(LIMITS.bodyMax),
+      queryEmbedding: Vector.optional(),
+      modelId: z.string().min(1).optional(),
+      tokenBudget: z.number().int().min(0),
+      kinds: z.array(KindSchema).optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+      charsPerToken: z.number().positive().optional()
+    }),
+    result: z.object({
+      rules: z.array(RecallItemSchema),
+      rulesTokenEstimate: z.number().int(),
+      rulesExceedBudget: z.boolean(),
+      memories: z.array(RecallItemSchema),
+      usedTokens: z.number().int(),
+      searchMode: z.enum(['hybrid', 'text', 'hybrid-partial'])
+    })
+  },
+  'recall.feedback': {
+    scope: 'model',
+    params: z.object({ memoryIds: z.array(Id).min(1).max(500), helpful: z.boolean() }),
+    result: z.object({ updated: z.number().int() })
+  },
+
+  'rules.list': {
+    scope: 'model',
+    params: z.object({ status: z.enum(['active', 'proposed']).optional() }),
+    result: z.object({
+      items: z.array(MemorySchema.extend({
+        motivatedBy: z.array(z.object({ id: Id, title: z.string(), kind: KindSchema }))
+      }))
+    })
+  },
+  'rules.approve': { scope: 'user', params: ById, result: MemoryResult },
+  'rules.reject': {
+    scope: 'user',
+    params: z.object({ id: Id, reason: z.string().max(LIMITS.titleMax * 4).optional() }),
+    result: MemoryResult
+  },
+
+  'embeddings.missing': {
+    scope: 'model',
+    params: z.object({ modelId: z.string().min(1), limit: z.number().int().min(1).max(256) }),
+    result: z.object({ items: z.array(z.object({ memoryId: Id, text: z.string() })), remaining: z.number().int() })
+  },
+  'embeddings.put': {
+    scope: 'model',
+    params: z.object({
+      items: z.array(z.object({ memoryId: Id, modelId: z.string().min(1), vector: Vector })).min(1).max(256)
+    }),
+    result: z.object({ stored: z.number().int() })
+  },
+
+  'events.list': {
+    scope: 'user',
+    params: z.object({
+      from: Iso.optional(),
+      to: Iso.optional(),
+      types: z.array(EventTypeSchema).optional(),
+      memoryId: Id.optional(),
+      limit: z.number().int().min(1).max(1000),
+      cursor: Cursor
+    }),
+    result: z.object({ items: z.array(EventSchema), nextCursor: z.string().nullable() })
+  },
+
+  'graph.snapshot': {
+    scope: 'user',
+    params: z.object({
+      filters: GraphFiltersSchema.optional(),
+      mode: z.enum(['clusters', 'full']),
+      limit: z.number().int().min(1).max(5000).optional()
+    }),
+    result: z.object({
+      nodes: z.array(GNodeSchema),
+      edges: z.array(GEdgeSchema),
+      truncated: z.boolean(),
+      totalMatching: z.number().int()
+    })
+  },
+  'graph.expand': {
+    scope: 'user',
+    params: z.object({
+      clusterId: z.string().min(1),
+      filters: GraphFiltersSchema.optional(),
+      limit: z.number().int().min(1).max(2000).optional()
+    }),
+    result: z.object({ nodes: z.array(GNodeSchema), edges: z.array(GEdgeSchema) })
+  },
+
+  'vault.export': {
+    scope: 'user',
+    params: z.object({ path: z.string().min(1), includeEmbeddings: z.boolean().optional() }),
+    result: z.object({ path: z.string(), counts: z.record(z.string(), z.number().int()) })
+  },
+  'vault.import': {
+    scope: 'user',
+    params: z.object({ path: z.string().min(1) }),
+    result: z.object({ imported: z.record(z.string(), z.number().int()), skipped: z.record(z.string(), z.number().int()) })
+  }
+} as const satisfies Record<string, { scope: 'model' | 'user'; params: z.ZodType; result: z.ZodType }>;
+
+export type MethodName = keyof typeof METHODS;
+export type Scope = 'model' | 'user';
+export type ParamsOf<M extends MethodName> = z.input<(typeof METHODS)[M]['params']>;
+export type ResultOf<M extends MethodName> = z.output<(typeof METHODS)[M]['result']>;
+
+export type Memory = z.infer<typeof MemorySchema>;
+export type Link = z.infer<typeof LinkSchema>;
+export type Revision = z.infer<typeof RevisionSchema>;
+export type NearMatch = z.infer<typeof NearMatchSchema>;
+export type RecallItem = z.infer<typeof RecallItemSchema>;
+export type VaultEvent = z.infer<typeof EventSchema>;
+export type GraphFilters = z.infer<typeof GraphFiltersSchema>;
+export type GNode = z.infer<typeof GNodeSchema>;
+export type GEdge = z.infer<typeof GEdgeSchema>;
+
+export const METHOD_NAMES = Object.keys(METHODS) as MethodName[];
+export const METHOD_SCOPES: Record<MethodName, Scope> = Object.fromEntries(
+  METHOD_NAMES.map((name) => [name, METHODS[name].scope])
+) as Record<MethodName, Scope>;
+export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope === 'model');
+
+// Methods that change the vault; everything else may run on a read-only vault.
+const READ_METHODS: readonly MethodName[] = [
+  'hello', 'memory.get', 'memory.list', 'memory.history', 'recall', 'rules.list',
+  'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export'
+];
+export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));
