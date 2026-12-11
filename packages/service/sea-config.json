@@ -1,0 +1,6 @@
+{
+  "main": "dist\\service.cjs",
+  "output": "dist\\memory-vault-service.exe",
+  "disableExperimentalSEAWarning": true,
+  "useCodeCache": false
+}

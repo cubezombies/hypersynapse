@@ -12,7 +12,9 @@
   "scripts": {
     "test": "vitest run",
     "schema": "tsx packages/protocol/scripts/emit-schema.ts",
-    "typecheck": "tsc -p tsconfig.base.json --noEmit"
+    "typecheck": "tsc -p tsconfig.base.json --noEmit",
+    "build:service": "node packages/service/scripts/build-sea.mjs",
+    "docs": "tsx packages/protocol/scripts/emit-docs.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
