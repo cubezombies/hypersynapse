@@ -6,6 +6,8 @@ import { el, clear, button, alertBox, fmtDate } from './text.js';
 import { renderDetail } from './views/detail.js';
 import { renderRules } from './views/rules.js';
 import { createFilters } from './views/filters.js';
+import { renderGraph } from './views/graph.js';
+import { renderTimeline } from './views/timeline.js';
 
 export type View = 'memories' | 'rules';
 
@@ -21,6 +23,15 @@ const extraViews: Array<{ id: string; label: string; render(container: HTMLEleme
 export function registerView(view: (typeof extraViews)[number]): void {
   extraViews.push(view);
 }
+
+registerView({ id: 'graph', label: 'Graph', render: async (container, shell) => {
+  await renderGraph(container, {
+    filters: () => shell.filters.get(),
+    onOpenMemory: shell.openMemory,
+    onShowFilters: () => shell.filters.element.querySelector<HTMLElement>('input, select')?.focus()
+  });
+} });
+registerView({ id: 'timeline', label: 'Timeline', render: (container, shell) => renderTimeline(container, { onOpenMemory: shell.openMemory }) });
 
 /** Start the UI. Without a host bridge it shows one message and does nothing else. */
 export async function boot(): Promise<void> {

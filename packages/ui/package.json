@@ -3,5 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "vite build", "dev": "vite" }
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "cytoscape": "^3.35.1",
+    "cytoscape-fcose": "^2.2.0"
+  }
 }

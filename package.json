@@ -14,7 +14,8 @@
     "schema": "tsx packages/protocol/scripts/emit-schema.ts",
     "typecheck": "tsc -p tsconfig.base.json --noEmit",
     "build:service": "node packages/service/scripts/build-sea.mjs",
-    "docs": "tsx packages/protocol/scripts/emit-docs.ts"
+    "docs": "tsx packages/protocol/scripts/emit-docs.ts",
+    "build:ui": "vite build packages/ui"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
