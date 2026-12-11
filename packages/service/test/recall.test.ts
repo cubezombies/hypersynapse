@@ -131,3 +131,14 @@ test('feedback adjusts confidence with bounds', () => {
   for (let i = 0; i < 12; i += 1) recallFeedback(ctx, { memoryIds: [m.id], helpful: false });
   expect(getMemory(ctx, { id: m.id }).confidence).toBe(0);
 });
+
+test('unicode round-trip and search', () => {
+  const titles = ['Rust 所有権', 'café rules 😀', 'Ñandú'];
+  const ids = titles.map((title) => w({ title, body: 'notes' }).id);
+  ids.forEach((id, i) => expect(getMemory(ctx, { id }).title).toBe(titles[i]));
+  const find = (query: string) => recall({ query, tokenBudget: 1000 });
+  expect(find('所有権').memories.map((m) => m.id)).toEqual([ids[0]]);
+  expect(find('café').memories.map((m) => m.id)).toEqual([ids[1]]);
+  expect(find('Ñandú').memories.map((m) => m.id)).toEqual([ids[2]]);
+  expect(Number.isFinite(find('😀 所有権').usedTokens)).toBe(true);
+});
