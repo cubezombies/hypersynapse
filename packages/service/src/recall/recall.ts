@@ -1,0 +1,124 @@
+import { type ParamsOf, type RecallItem, type Kind } from '@memory-vault/protocol';
+import { tx } from '../store/db.js';
+import { ftsQuery } from '../search/fts.js';
+import { appendEvent } from '../events/events.js';
+import { vectorsFor, cosine } from '../embeddings/embeddings.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+interface Row { id: string; kind: Kind; title: string; body: string; trust: RecallItem['trust']; confidence: number; updated_at: string; priority: number | null }
+
+const DAY_MS = 86_400_000;
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+export function tokenEstimate(item: { title: string; body: string }, charsPerToken: number): number {
+  return Math.ceil((item.title.length + item.body.length + 16) / charsPerToken);
+}
+
+const toItem = (r: Row, score?: number): RecallItem => {
+  const item: RecallItem = { id: r.id, kind: r.kind, title: r.title, body: r.body, trust: r.trust, confidence: r.confidence };
+  if (score !== undefined) item.score = score;
+  return item;
+};
+
+/**
+ * What to put in front of the model: every active rule (always, even over budget), then the best-scoring
+ * active memories that fit the remaining token budget.
+ */
+export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
+  const charsPerToken = p.charsPerToken ?? 4;
+  const limit = p.limit ?? 20;
+  const db = ctx.db;
+
+  const ruleRows = db.prepare(`SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories
+    WHERE kind = 'rule' AND status = 'active' ORDER BY priority IS NULL, priority, created_at, id`).all() as unknown as Row[];
+  const rules = ruleRows.map((r) => toItem(r));
+  const rulesTokenEstimate = ruleRows.reduce((sum, r) => sum + tokenEstimate(r, charsPerToken), 0);
+
+  // Candidates: active, not rules, in the requested kinds.
+  const kindFilter = p.kinds?.length ? `AND m.kind IN (${p.kinds.map(() => '?').join(', ')})` : '';
+  const kindArgs = p.kinds ?? [];
+  const base = `m.status = 'active' AND m.kind != 'rule' ${kindFilter}`;
+
+  // Text term: bm25 over FTS hits, min-max normalised to 0..1 (bm25 is lower-is-better).
+  const text = new Map<string, number>();
+  const query = ftsQuery(p.query);
+  if (query) {
+    const hits = db.prepare(`SELECT m.id, bm25(memories_fts) AS s FROM memories_fts f JOIN memories m ON m.seq = f.rowid
+      WHERE memories_fts MATCH ? AND ${base}`).all(query, ...kindArgs) as Array<{ id: string; s: number }>;
+    if (hits.length) {
+      const min = Math.min(...hits.map((h) => h.s));
+      const max = Math.max(...hits.map((h) => h.s));
+      for (const h of hits) text.set(h.id, max === min ? 1 : (max - h.s) / (max - min));
+    }
+  }
+
+  // Vector term: cosine against the query vector for this model.
+  const vec = new Map<string, number>();
+  const vectors = p.queryEmbedding && p.modelId ? vectorsFor(db, p.modelId) : new Map<string, Float32Array>();
+  const hybrid = vectors.size > 0;
+  if (hybrid) {
+    const q = new Float32Array(p.queryEmbedding!);
+    for (const [id, v] of vectors) vec.set(id, clamp01(cosine(q, v)));
+  }
+
+  const allCandidates = db.prepare(`SELECT m.id, m.kind, m.title, m.body, m.trust, m.confidence, m.updated_at, m.priority FROM memories m WHERE ${base}`)
+    .all(...kindArgs) as unknown as Row[];
+  let searchMode: 'hybrid' | 'text' | 'hybrid-partial' = 'text';
+  if (hybrid) searchMode = allCandidates.every((r) => vectors.has(r.id)) ? 'hybrid' : 'hybrid-partial';
+
+  const now = ctx.now().getTime();
+  const scored = allCandidates
+    // Only memories the query actually reaches: a text hit or a positive vector similarity.
+    .filter((r) => text.has(r.id) || (vec.get(r.id) ?? 0) > 0)
+    .map((r) => {
+      const t = text.get(r.id) ?? 0;
+      const v = vec.get(r.id) ?? 0;
+      const recency = Math.exp(-Math.max(0, now - Date.parse(r.updated_at)) / DAY_MS / 90);
+      const score = hybrid
+        ? 0.5 * v + 0.3 * t + 0.1 * r.confidence + 0.1 * recency
+        : 0.6 * t + 0.2 * r.confidence + 0.2 * recency;
+      return { r, score };
+    })
+    .sort((a, b) => b.score - a.score || (a.r.id < b.r.id ? -1 : 1));
+
+  const memories: RecallItem[] = [];
+  let usedTokens = 0;
+  for (const { r, score } of scored) {
+    if (memories.length >= limit) break;
+    const cost = tokenEstimate(r, charsPerToken);
+    if (usedTokens + cost + rulesTokenEstimate > p.tokenBudget) break;
+    memories.push(toItem(r, score));
+    usedTokens += cost;
+  }
+
+  // Usage stats and one event. A read-only vault is read, not written.
+  if (!ctx.readOnly && memories.length) {
+    const at = ctx.now();
+    tx(db, () => {
+      const bump = db.prepare('UPDATE memories SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
+      for (const m of memories) bump.run(at.toISOString(), m.id);
+      appendEvent(db, { type: 'recalled', data: { ids: memories.map((m) => m.id), searchMode }, at });
+    });
+  }
+
+  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > p.tokenBudget, memories, usedTokens, searchMode };
+}
+
+export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recall.feedback'>) {
+  return tx(ctx.db, () => {
+    const sql = helpful
+      ? 'UPDATE memories SET confidence = min(1.0, confidence + 0.05), helpful_count = helpful_count + 1 WHERE id = ?'
+      : 'UPDATE memories SET confidence = max(0.0, confidence - 0.1), unhelpful_count = unhelpful_count + 1 WHERE id = ?';
+    const stmt = ctx.db.prepare(sql);
+    let updated = 0;
+    for (const id of new Set(memoryIds)) updated += Number(stmt.run(id).changes);
+    return { updated };
+  });
+}
+
+export function recallHandlers(): Handlers {
+  return {
+    recall: (p, ctx) => recall(ctx, p),
+    'recall.feedback': (p, ctx) => recallFeedback(ctx, p)
+  };
+}
