@@ -1,0 +1,238 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { VaultError, ERROR_CODES, type Memory, type ParamsOf, type Kind, type LinkType } from '@memory-vault/protocol';
+import { tx } from '../store/db.js';
+import { newId } from '../ids.js';
+import { scanSecrets } from '../safety/secrets.js';
+import { appendEvent } from '../events/events.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+// ---- rows ----------------------------------------------------------------------------------------
+
+interface MemoryRow {
+  id: string; kind: string; title: string; body: string; tags: string; status: string; origin: string; trust: string;
+  confidence: number; priority: number | null; created_at: string; updated_at: string; app_id: string;
+  recall_count: number; last_recalled_at: string | null; helpful_count: number; unhelpful_count: number;
+}
+
+export function rowToMemory(r: MemoryRow): Memory {
+  return {
+    id: r.id,
+    kind: r.kind as Memory['kind'],
+    title: r.title,
+    body: r.body,
+    tags: JSON.parse(r.tags),
+    status: r.status as Memory['status'],
+    origin: r.origin as Memory['origin'],
+    trust: r.trust as Memory['trust'],
+    confidence: r.confidence,
+    priority: r.priority,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    appId: r.app_id,
+    recallCount: r.recall_count,
+    lastRecalledAt: r.last_recalled_at,
+    helpfulCount: r.helpful_count,
+    unhelpfulCount: r.unhelpful_count
+  };
+}
+
+export const MEMORY_COLUMNS =
+  'id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count';
+
+export function findMemory(db: DatabaseSync, id: string): Memory | null {
+  const row = db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories WHERE id = ?`).get(id) as MemoryRow | undefined;
+  return row ? rowToMemory(row) : null;
+}
+
+export function requireMemory(db: DatabaseSync, id: string): Memory {
+  const m = findMemory(db, id);
+  if (!m) throw new VaultError(ERROR_CODES.NOT_FOUND, `no memory with id ${id}`, { id });
+  return m;
+}
+
+export function assertNoSecrets(title: string, body: string, tags: string[]): void {
+  const hit = scanSecrets([title, body, ...tags].join('\n'));
+  if (hit) throw new VaultError(ERROR_CODES.SECRET_DETECTED, `the memory contains a credential (${hit.type}) and was not stored`, { type: hit.type });
+}
+
+export function recordRevision(
+  db: DatabaseSync,
+  memoryId: string,
+  at: Date,
+  actor: 'user' | 'model' | 'import',
+  changes: Record<string, { from: unknown; to: unknown }>,
+  reason: string | null
+): void {
+  db.prepare('INSERT INTO revisions(id, memory_id, at, actor, changes_json, reason) VALUES(?, ?, ?, ?, ?, ?)')
+    .run(newId(), memoryId, at.toISOString(), actor, JSON.stringify(changes), reason);
+}
+
+// ---- hooks later modules attach -------------------------------------------------------------------
+
+/** Links named in memory.write; replaced by the links module's full add (supersede semantics, events). */
+export type LinkAdder = (ctx: Ctx, link: { from: string; to: string; type: LinkType }) => unknown;
+export type EmbeddingPutter = (db: DatabaseSync, memoryId: string, modelId: string, vector: number[]) => void;
+export type NearMatcher = (db: DatabaseSync, input: { title: string; body: string; embedding?: { modelId: string; vector: number[] }; excludeId?: string }) => Array<{ id: string; title: string; kind: Kind; score: number }>;
+
+const hooks: { addLink: LinkAdder; putEmbedding: EmbeddingPutter | null; nearMatches: NearMatcher | null } = {
+  addLink: (ctx, { from, to, type }) => {
+    requireMemory(ctx.db, to);
+    ctx.db.prepare('INSERT OR IGNORE INTO links(id, from_id, to_id, type, created_at) VALUES(?, ?, ?, ?, ?)')
+      .run(newId(), from, to, type, ctx.now().toISOString());
+  },
+  putEmbedding: null,
+  nearMatches: null
+};
+
+export function setMemoryHooks(next: Partial<typeof hooks>): void {
+  Object.assign(hooks, next);
+}
+
+// ---- operations ----------------------------------------------------------------------------------
+
+function initialConfidence(p: ParamsOf<'memory.write'>): number {
+  if (p.origin === 'import') return p.confidence ?? (p.trust === 'trusted' ? 0.6 : 0.4);
+  if (p.trust === 'untrusted') return 0.4;
+  return p.origin === 'user' ? 0.9 : 0.6;
+}
+
+export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
+  const tags = p.tags ?? [];
+  assertNoSecrets(p.title, p.body, tags);
+  if (p.kind === 'rule' && p.trust === 'untrusted') {
+    throw new VaultError(ERROR_CODES.UNTRUSTED_RULE, 'a rule cannot come from untrusted content');
+  }
+  const status = p.kind === 'rule' && p.origin === 'model' ? 'proposed' : 'active';
+  const confidence = initialConfidence(p);
+  const now = ctx.now().toISOString();
+  const id = newId();
+
+  return tx(ctx.db, () => {
+    ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, p.kind, p.title, p.body, JSON.stringify(tags), status, p.origin, p.trust, confidence, p.priority ?? null, now, now, ctx.appId);
+    if (p.embedding && hooks.putEmbedding) hooks.putEmbedding(ctx.db, id, p.embedding.modelId, p.embedding.vector);
+    for (const link of p.links ?? []) hooks.addLink(ctx, { from: id, to: link.to, type: link.type });
+    appendEvent(ctx.db, { type: 'written', memoryId: id, data: { kind: p.kind, origin: p.origin, trust: p.trust, status }, at: ctx.now() });
+    const nearMatches = hooks.nearMatches
+      ? hooks.nearMatches(ctx.db, { title: p.title, body: p.body, embedding: p.embedding, excludeId: id })
+      : [];
+    return { memory: requireMemory(ctx.db, id), nearMatches };
+  });
+}
+
+export function getMemory(ctx: Ctx, { id }: { id: string }): Memory {
+  return requireMemory(ctx.db, id);
+}
+
+export function listMemories(ctx: Ctx, p: ParamsOf<'memory.list'>) {
+  const where: string[] = [];
+  const args: Array<string | number> = [];
+  const inList = (column: string, values?: readonly string[]) => {
+    if (values && values.length) {
+      where.push(`${column} IN (${values.map(() => '?').join(', ')})`);
+      args.push(...values);
+    }
+  };
+  inList('kind', p.kinds);
+  inList('status', p.status);
+  inList('trust', p.trust);
+  for (const tag of p.tags ?? []) {
+    where.push('EXISTS (SELECT 1 FROM json_each(memories.tags) WHERE value = ?)');
+    args.push(tag);
+  }
+  if (p.cursor) {
+    where.push('id < ?');
+    args.push(p.cursor);
+  }
+  const limit = p.limit ?? 100;
+  const sql = `SELECT ${MEMORY_COLUMNS} FROM memories ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
+  const rows = ctx.db.prepare(sql).all(...args, limit + 1) as unknown as MemoryRow[];
+  const items = rows.slice(0, limit).map(rowToMemory);
+  return { items, nextCursor: rows.length > limit ? items[items.length - 1].id : null };
+}
+
+export function reviseMemory(ctx: Ctx, p: ParamsOf<'memory.revise'>) {
+  return tx(ctx.db, () => {
+    const before = requireMemory(ctx.db, p.id);
+    const after = {
+      title: p.title ?? before.title,
+      body: p.body ?? before.body,
+      tags: p.tags ?? before.tags,
+      priority: p.priority === undefined ? before.priority : p.priority
+    };
+    assertNoSecrets(after.title, after.body, after.tags);
+
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    for (const field of ['title', 'body', 'tags', 'priority'] as const) {
+      if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) changes[field] = { from: before[field], to: after[field] };
+    }
+    if (Object.keys(changes).length === 0) return { memory: before };
+
+    const now = ctx.now();
+    ctx.db.prepare('UPDATE memories SET title = ?, body = ?, tags = ?, priority = ?, updated_at = ? WHERE id = ?')
+      .run(after.title, after.body, JSON.stringify(after.tags), after.priority, now.toISOString(), p.id);
+    recordRevision(ctx.db, p.id, now, p.actor, changes, p.reason);
+    appendEvent(ctx.db, { type: 'revised', memoryId: p.id, data: { fields: Object.keys(changes), actor: p.actor }, at: now });
+    return { memory: requireMemory(ctx.db, p.id) };
+  });
+}
+
+export function memoryHistory(ctx: Ctx, { id }: { id: string }) {
+  requireMemory(ctx.db, id);
+  const rows = ctx.db.prepare('SELECT id, memory_id, at, actor, changes_json, reason FROM revisions WHERE memory_id = ? ORDER BY at DESC, id DESC')
+    .all(id) as Array<{ id: string; memory_id: string; at: string; actor: string; changes_json: string; reason: string | null }>;
+  return {
+    items: rows.map((r) => ({
+      id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor as 'user' | 'model' | 'import', changes: JSON.parse(r.changes_json), reason: r.reason
+    }))
+  };
+}
+
+/** Change a memory's status with a revision and an event. Used by archive, supersede and rule decisions. */
+export function setStatus(
+  ctx: Ctx,
+  id: string,
+  status: Memory['status'],
+  opts: { actor: 'user' | 'model' | 'import'; reason: string; event: 'archived' | 'revised' | 'rule_approved' | 'rule_rejected'; extra?: Record<string, unknown> }
+): Memory {
+  const before = requireMemory(ctx.db, id);
+  const now = ctx.now();
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  if (before.status !== status) changes.status = { from: before.status, to: status };
+  for (const [key, value] of Object.entries(opts.extra ?? {})) {
+    if ((before as Record<string, unknown>)[key] !== value) changes[key] = { from: (before as Record<string, unknown>)[key], to: value };
+  }
+  if (Object.keys(changes).length === 0) return before;
+  const sets = Object.keys(changes).map((k) => `${k} = ?`).join(", ");
+  ctx.db.prepare(`UPDATE memories SET ${sets}, updated_at = ? WHERE id = ?`)
+    .run(...Object.values(changes).map((c) => c.to as string), now.toISOString(), id);
+  recordRevision(ctx.db, id, now, opts.actor, changes, opts.reason);
+  appendEvent(ctx.db, { type: opts.event, memoryId: id, data: { status, fields: Object.keys(changes) }, at: now });
+  return requireMemory(ctx.db, id);
+}
+
+export function archiveMemory(ctx: Ctx, { id }: { id: string }) {
+  return tx(ctx.db, () => ({ memory: setStatus(ctx, id, 'archived', { actor: 'user', reason: 'archived', event: 'archived' }) }));
+}
+
+export function deleteMemory(ctx: Ctx, { id }: { id: string }) {
+  return tx(ctx.db, () => {
+    const m = requireMemory(ctx.db, id);
+    ctx.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+    appendEvent(ctx.db, { type: 'deleted', memoryId: id, data: { kind: m.kind }, at: ctx.now() });
+    return { ok: true as const };
+  });
+}
+
+export function memoryHandlers(): Handlers {
+  return {
+    'memory.write': (p, ctx) => writeMemory(ctx, p),
+    'memory.get': (p, ctx) => getMemory(ctx, p),
+    'memory.list': (p, ctx) => listMemories(ctx, p),
+    'memory.revise': (p, ctx) => reviseMemory(ctx, p),
+    'memory.history': (p, ctx) => memoryHistory(ctx, p),
+    'memory.archive': (p, ctx) => archiveMemory(ctx, p),
+    'memory.delete': (p, ctx) => deleteMemory(ctx, p)
+  };
+}

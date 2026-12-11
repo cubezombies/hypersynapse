@@ -1,0 +1,125 @@
+import { test, expect, beforeEach, afterEach } from 'vitest';
+import { vaultCtx, catchErr } from './memHarness.js';
+import { writeMemory, getMemory, listMemories, reviseMemory, memoryHistory, archiveMemory, deleteMemory } from '../src/memory/memories.js';
+import type { Ctx } from '../src/rpc/dispatch.js';
+import type { OpenVault } from '../src/store/db.js';
+
+let vault: OpenVault;
+let ctx: Ctx;
+beforeEach(() => ({ vault, ctx } = vaultCtx()));
+afterEach(() => vault.close());
+
+const write = (p: any) => writeMemory(ctx, p);
+const w = (over: any = {}) => write({ kind: 'knowledge', title: 'Tabs vs spaces', body: 'The repo uses two spaces.', origin: 'user', trust: 'trusted', ...over }).memory;
+const get = (id: string) => getMemory(ctx, { id });
+const revise = (p: any) => reviseMemory(ctx, p);
+const history = (id: string) => memoryHistory(ctx, { id }).items;
+const del = (id: string) => deleteMemory(ctx, { id });
+const rawEvents = () => ctx.db.prepare('SELECT * FROM events').all();
+
+test('user rule is active, model rule is proposed', () => {
+  expect(write({ kind: 'rule', title: 'Never push to main', body: '…', origin: 'user', trust: 'trusted' }).memory.status).toBe('active');
+  expect(write({ kind: 'rule', title: 'Run tests first', body: '…', origin: 'model', trust: 'trusted' }).memory.status).toBe('proposed');
+});
+
+test('untrusted rule refused', () => {
+  expect(() => write({ kind: 'rule', title: 't', body: 'b', origin: 'model', trust: 'untrusted' })).toThrow(expect.objectContaining({ code: 1002 }));
+});
+
+test('secret refused, value not echoed', () => {
+  const key = ['s', 'k-', 'abcdefghijklmnopqrstuvwx'].join('');
+  const e = catchErr(() => write({ kind: 'knowledge', title: 'k', body: `key ${key}`, origin: 'model', trust: 'untrusted' }));
+  expect(e.code).toBe(1001);
+  expect(e.data).toEqual({ type: 'openai_key' });
+  expect(JSON.stringify({ message: e.message, data: e.data })).not.toContain('sk-abc');
+  expect(listMemories(ctx, {}).items).toHaveLength(0);
+});
+
+test('secret in tags refused', () => {
+  const key = ['AK', 'IA', 'IOSFODNN7EXAMPLE'].join('');
+  expect(() => w({ tags: [key] })).toThrow(expect.objectContaining({ code: 1001 }));
+});
+
+test('initial confidence by origin/trust', () => {
+  expect(w({ origin: 'user', trust: 'trusted' }).confidence).toBe(0.9);
+  expect(w({ origin: 'model', trust: 'trusted' }).confidence).toBe(0.6);
+  expect(w({ origin: 'model', trust: 'untrusted' }).confidence).toBe(0.4);
+  expect(w({ origin: 'import', trust: 'trusted', confidence: 0.77 }).confidence).toBe(0.77);
+});
+
+test('write returns the full record and a written event without content', () => {
+  const m = w({ tags: ['style'], priority: 2 });
+  expect(m).toMatchObject({ kind: 'knowledge', tags: ['style'], priority: 2, appId: 'vy', recallCount: 0, lastRecalledAt: null, helpfulCount: 0, unhelpfulCount: 0 });
+  expect(get(m.id)).toEqual(m);
+  const events = rawEvents() as any[];
+  expect(events.map((e) => e.type)).toEqual(['written']);
+  expect(events[0].data_json).not.toContain('Tabs');
+});
+
+test('write with links to a missing id fails as a whole', () => {
+  expect(() => w({ links: [{ to: 'nope', type: 'related' }] })).toThrow(expect.objectContaining({ code: 1003 }));
+  expect(listMemories(ctx, {}).items).toHaveLength(0);
+});
+
+test('revise records history', () => {
+  const m = w();
+  const r = revise({ id: m.id, body: 'new', reason: 'fix', actor: 'user' }).memory;
+  expect(r.body).toBe('new');
+  expect(r.updatedAt >= m.updatedAt).toBe(true);
+  const h = history(m.id);
+  expect(h[0].changes.body).toEqual({ from: m.body, to: 'new' });
+  expect(h[0]).toMatchObject({ actor: 'user', reason: 'fix' });
+});
+
+test('revise re-runs the secret scan', () => {
+  const m = w();
+  const token = ['gh', 'p_', 'x'.repeat(36)].join('');
+  expect(() => revise({ id: m.id, body: `now ${token}`, reason: 'oops', actor: 'model' })).toThrow(expect.objectContaining({ code: 1001 }));
+  expect(get(m.id).body).toBe(m.body);
+});
+
+test('archive sets status and records it', () => {
+  const m = w();
+  expect(archiveMemory(ctx, { id: m.id }).memory.status).toBe('archived');
+  expect(history(m.id)[0].changes.status).toEqual({ from: 'active', to: 'archived' });
+});
+
+test('delete leaves only a content-free tombstone', () => {
+  const m = w({ title: 'SECRET-ISH TITLE' });
+  revise({ id: m.id, body: 'SECRET-ISH BODY', reason: 'r', actor: 'user' });
+  del(m.id);
+  expect(() => get(m.id)).toThrow(expect.objectContaining({ code: 1003 }));
+  expect(JSON.stringify(rawEvents())).not.toContain('SECRET-ISH');
+  expect(ctx.db.prepare('SELECT count(*) AS n FROM revisions').get()).toEqual({ n: 0 });
+  expect(ctx.db.prepare("SELECT count(*) AS n FROM memories_fts WHERE memories_fts MATCH '\"SECRET\"'").get()).toEqual({ n: 0 });
+  expect((rawEvents() as any[]).at(-1)).toMatchObject({ type: 'deleted', memory_id: m.id, data_json: JSON.stringify({ kind: 'knowledge' }) });
+});
+
+test('missing ids → NOT_FOUND', () => {
+  for (const fn of [() => get('x'), () => del('x'), () => archiveMemory(ctx, { id: 'x' }), () => revise({ id: 'x', body: 'b', reason: 'r', actor: 'user' }), () => memoryHistory(ctx, { id: 'x' })]) {
+    expect(fn).toThrow(expect.objectContaining({ code: 1003 }));
+  }
+});
+
+test('list paginates with cursor', () => {
+  for (let i = 0; i < 150; i += 1) w({ title: `m${i}` });
+  const first = listMemories(ctx, { limit: 100 });
+  expect(first.items).toHaveLength(100);
+  expect(first.nextCursor).toBeTruthy();
+  const second = listMemories(ctx, { limit: 100, cursor: first.nextCursor! });
+  expect(second.items).toHaveLength(50);
+  expect(second.nextCursor).toBeNull();
+  const ids = new Set([...first.items, ...second.items].map((m) => m.id));
+  expect(ids.size).toBe(150);
+  expect(listMemories(ctx, {}).items).toHaveLength(100);
+});
+
+test('list filters by kind, status, trust and tags', () => {
+  w({ kind: 'lesson', tags: ['a', 'b'] });
+  w({ kind: 'lesson', tags: ['a'], origin: 'model', trust: 'untrusted' });
+  w({ kind: 'rule', origin: 'model', trust: 'trusted' });
+  expect(listMemories(ctx, { kinds: ['lesson'] }).items).toHaveLength(2);
+  expect(listMemories(ctx, { tags: ['a', 'b'] }).items).toHaveLength(1);
+  expect(listMemories(ctx, { trust: ['untrusted'] }).items).toHaveLength(1);
+  expect(listMemories(ctx, { status: ['proposed'] }).items).toHaveLength(1);
+});
