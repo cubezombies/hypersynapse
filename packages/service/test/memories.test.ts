@@ -123,3 +123,9 @@ test('list filters by kind, status, trust and tags', () => {
   expect(listMemories(ctx, { trust: ['untrusted'] }).items).toHaveLength(1);
   expect(listMemories(ctx, { status: ['proposed'] }).items).toHaveLength(1);
 });
+
+test('write is atomic: a failing link leaves no memory and no written event', () => {
+  expect(() => w({ links: [{ to: 'missing-id', type: 'about' }] })).toThrow();
+  expect(listMemories(ctx, {}).items).toHaveLength(0);
+  expect(rawEvents()).toHaveLength(0);
+});
