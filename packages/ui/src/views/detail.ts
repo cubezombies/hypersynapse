@@ -1,0 +1,153 @@
+import type { Memory } from '@memory-vault/protocol';
+import { api } from '../bridge.js';
+import { el, clear, button, fmtDate, alertBox } from '../text.js';
+
+export interface DetailOptions {
+  onNavigate?: (id: string) => void;
+  onDeleted?: () => void;
+  onChanged?: (memory: Memory) => void;
+}
+
+type History = Awaited<ReturnType<typeof api.history>>['items'];
+type Links = Awaited<ReturnType<typeof api.listLinks>>['items'];
+
+const badge = (text: string, tone = '') => el('span', { class: `badge ${tone}`.trim() }, text);
+const field = (label: string, value: string) => el('div', { class: 'field' }, el('dt', {}, label), el('dd', {}, value));
+const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+
+/** The full record for one memory, with edit, archive and delete. */
+export async function renderDetail(container: HTMLElement, memoryId: string, opts: DetailOptions = {}): Promise<void> {
+  clear(container);
+  container.append(el('p', { class: 'muted', 'aria-live': 'polite' }, 'Loading…'));
+
+  let memory: Memory;
+  let history: History;
+  let links: Links;
+  try {
+    const [m, h, l] = await Promise.all([api.get({ id: memoryId }), api.history({ id: memoryId }), api.listLinks({ memoryId })]);
+    memory = m;
+    history = h.items;
+    links = l.items;
+  } catch (error) {
+    clear(container);
+    container.append(alertBox(error));
+    return;
+  }
+
+  const rerender = () => renderDetail(container, memoryId, opts);
+  const status = el('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  const work = el('div', { class: 'work' });
+
+  const run = async (task: () => Promise<unknown>, after: () => void) => {
+    status.replaceChildren();
+    try {
+      await task();
+      after();
+    } catch (error) {
+      status.replaceChildren(alertBox(error));
+    }
+  };
+
+  const edit = () => {
+    const title = el('input', { name: 'title', id: 'edit-title', value: memory.title, maxlength: 300 });
+    const body = el('textarea', { name: 'body', id: 'edit-body', rows: 8 });
+    body.value = memory.body;
+    const tags = el('input', { name: 'tags', id: 'edit-tags', value: memory.tags.join(', ') });
+    const reason = el('input', { name: 'reason', id: 'edit-reason', required: true, 'aria-describedby': 'edit-reason-help' });
+    const reasonError = el('p', { class: 'field-error', id: 'edit-reason-help' });
+    const save = button('Save', () => {
+      if (!reason.value.trim()) {
+        reasonError.textContent = 'A reason is required, so the history says why this changed.';
+        reason.focus();
+        return;
+      }
+      void run(
+        () => api.revise({
+          id: memory.id,
+          title: title.value,
+          body: body.value,
+          tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean),
+          reason: reason.value.trim(),
+          actor: 'user'
+        }).then((r) => opts.onChanged?.(r.memory)),
+        rerender
+      );
+    }, 'primary');
+    work.replaceChildren(el('form', { class: 'stack', onsubmit: ((e: Event) => e.preventDefault()) as EventListener },
+      el('label', { for: 'edit-title' }, 'Title'), title,
+      el('label', { for: 'edit-body' }, 'Body'), body,
+      el('label', { for: 'edit-tags' }, 'Tags (comma separated)'), tags,
+      el('label', { for: 'edit-reason' }, 'Reason for the change'), reason, reasonError,
+      el('div', { class: 'actions' }, save, button('Cancel', () => work.replaceChildren()))
+    ));
+    title.focus();
+  };
+
+  const del = () => {
+    const confirm = el('input', { name: 'confirm-title', id: 'confirm-title', autocomplete: 'off' });
+    const err = el('p', { class: 'field-error' });
+    const go = button('Delete permanently', () => {
+      if (confirm.value !== memory.title) {
+        err.textContent = 'The title does not match. Nothing was deleted.';
+        return;
+      }
+      void run(() => api.delete({ id: memory.id }), () => {
+        clear(container);
+        container.append(el('p', { class: 'muted' }, 'Deleted. Only a content-free entry remains in the timeline.'));
+        opts.onDeleted?.();
+      });
+    }, 'danger');
+    work.replaceChildren(el('div', { class: 'stack danger-zone' },
+      el('p', {}, 'This removes the memory, its history, links and vectors for good. Type its title to confirm:'),
+      el('p', { class: 'mono' }, memory.title),
+      el('label', { for: 'confirm-title' }, 'Title'), confirm, err,
+      el('div', { class: 'actions' }, go, button('Cancel', () => work.replaceChildren()))
+    ));
+    confirm.focus();
+  };
+
+  const actions = el('div', { class: 'actions' },
+    button('Edit', edit),
+    memory.status !== 'archived' ? button('Archive', () => void run(() => api.archive({ id: memory.id }), rerender)) : null,
+    button('Delete', del, 'danger-quiet')
+  );
+
+  const linkList = links.length
+    ? el('ul', { class: 'links' }, ...links.map((l) =>
+        el('li', {},
+          el('span', { class: 'muted' }, l.direction === 'out' ? `${l.type} →` : `← ${l.type}`), ' ',
+          button(l.other.title, () => opts.onNavigate?.(l.other.id), 'link'), ' ',
+          badge(l.other.kind))))
+    : el('p', { class: 'muted' }, 'No links.');
+
+  const revisions = history.length
+    ? el('ol', { class: 'revisions' }, ...history.map((r) =>
+        el('li', {},
+          el('div', { class: 'muted' }, `${fmtDate(r.at)} · ${r.actor}${r.reason ? ` · ${r.reason}` : ''}`),
+          ...Object.entries(r.changes).map(([name, c]) =>
+            el('div', { class: 'change' }, el('span', { class: 'mono' }, name), ': ', el('del', {}, show(c.from)), ' → ', el('ins', {}, show(c.to)))))))
+    : el('p', { class: 'muted' }, 'No revisions.');
+
+  clear(container);
+  container.append(
+    el('header', { class: 'detail-head' },
+      el('h2', {}, memory.title),
+      el('div', { class: 'badges' },
+        badge(memory.kind),
+        badge(memory.status, `status-${memory.status}`),
+        badge(memory.trust, memory.trust === 'untrusted' ? 'warn' : 'ok'))),
+    actions,
+    status,
+    work,
+    el('dl', { class: 'fields' },
+      field('Confidence', memory.confidence.toFixed(2)),
+      field('Origin', memory.origin),
+      field('Created', fmtDate(memory.createdAt)),
+      field('Updated', fmtDate(memory.updatedAt)),
+      field('Tags', memory.tags.length ? memory.tags.join(', ') : '—'),
+      field('Usage', `Recalled ${memory.recallCount} · helpful ${memory.helpfulCount} · unhelpful ${memory.unhelpfulCount} · last ${fmtDate(memory.lastRecalledAt)}`)),
+    el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
+    el('section', {}, el('h3', {}, 'Links'), linkList),
+    el('section', {}, el('h3', {}, 'Revisions'), revisions)
+  );
+}

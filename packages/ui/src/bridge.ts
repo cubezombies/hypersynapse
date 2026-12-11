@@ -1,0 +1,40 @@
+import type { MethodName, ParamsOf, ResultOf } from '@memory-vault/protocol';
+
+declare global {
+  interface Window {
+    vaultCall?: (method: string, params: unknown) => Promise<unknown>;
+  }
+}
+
+export const hasBridge = (): boolean => typeof window.vaultCall === 'function';
+
+function call<M extends MethodName>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>> {
+  if (!hasBridge()) return Promise.reject(new Error('no Memory Vault bridge'));
+  return window.vaultCall!(method, params) as Promise<ResultOf<M>>;
+}
+
+const fn = <M extends MethodName>(m: M) => (params: ParamsOf<M>) => call(m, params);
+
+/** One function per protocol method, each going through window.vaultCall (backed by the host's userApi). */
+export const api = {
+  hello: fn('hello'),
+  get: fn('memory.get'),
+  list: fn('memory.list'),
+  revise: fn('memory.revise'),
+  history: fn('memory.history'),
+  archive: fn('memory.archive'),
+  delete: fn('memory.delete'),
+  addLink: fn('links.add'),
+  removeLink: fn('links.remove'),
+  listLinks: fn('links.list'),
+  recall: fn('recall'),
+  feedback: fn('recall.feedback'),
+  listRules: fn('rules.list'),
+  approveRule: fn('rules.approve'),
+  rejectRule: fn('rules.reject'),
+  listEvents: fn('events.list'),
+  graphSnapshot: fn('graph.snapshot'),
+  graphExpand: fn('graph.expand'),
+  exportVault: fn('vault.export'),
+  importVault: fn('vault.import')
+};
