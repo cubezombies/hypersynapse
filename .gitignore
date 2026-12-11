@@ -3,3 +3,4 @@ dist
 *.db*
 *.lock
 .superpowers/
+tmp/
