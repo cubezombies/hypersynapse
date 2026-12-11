@@ -48,3 +48,31 @@ test('a handler that throws a plain Error → INTERNAL without a stack', async (
   expect(err.code).toBe(-32603);
   expect(JSON.stringify(err)).not.toContain('secret internals');
 });
+
+test('pipelined requests resolve by id', async () => {
+  // memory.get stands in for a handler whose latency varies: odd ids are slowed by 10 ms.
+  h = harness({
+    'memory.get': async ({ id }: { id: string }) => {
+      if (Number(id) % 2 === 1) await new Promise((r) => setTimeout(r, 10));
+      return { echoed: id };
+    }
+  });
+  const lines = Array.from({ length: 20 }, (_, i) =>
+    JSON.stringify({ jsonrpc: '2.0', id: i + 1, method: 'memory.get', params: { id: String(i + 1) } })
+  ).join('\n') + '\n';
+  h.input.write(lines);
+  while (h.responses.length < 20) await new Promise((r) => setTimeout(r, 5));
+  const ids = h.responses.map((r) => r.id).sort((a, b) => a - b);
+  expect(ids).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  for (const r of h.responses) expect(r.result).toEqual({ echoed: String(r.id) });
+  // Slow odd ids finished after fast even ones: the order really was mixed.
+  expect(h.responses.map((r) => r.id)).not.toEqual(ids);
+});
+
+test('oversized line → REQUEST_TOO_LARGE, then serves next', async () => {
+  h = harness();
+  const next = h.nextResponse();
+  h.input.write('x'.repeat(1048577) + '\n');
+  expect(await next).toMatchObject({ id: null, error: { code: 1008 } });
+  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: '1.0.0' });
+});
