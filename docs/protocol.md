@@ -1478,6 +1478,142 @@ Result:
 }
 ```
 
+### `links.list`
+
+Scope: **user**
+
+Params:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "memoryId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "memoryId"
+  ]
+}
+```
+
+Result:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "about",
+              "learned_from",
+              "supersedes",
+              "contradicts",
+              "derived_from",
+              "part_of",
+              "related"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "out",
+              "in"
+            ]
+          },
+          "other": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "title": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rule",
+                  "preference",
+                  "knowledge",
+                  "skill",
+                  "episode",
+                  "lesson",
+                  "goal",
+                  "entity",
+                  "source"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "proposed",
+                  "superseded",
+                  "archived"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "kind",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to",
+          "type",
+          "createdAt",
+          "direction",
+          "other"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### `recall`
 
 Scope: **model**

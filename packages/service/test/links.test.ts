@@ -1,7 +1,7 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
 import { vaultCtx } from './memHarness.js';
 import { writeMemory, getMemory, listMemories } from '../src/memory/memories.js';
-import { addLink, removeLink, findNearMatches } from '../src/memory/links.js';
+import { addLink, removeLink, findNearMatches, listLinks } from '../src/memory/links.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
 
@@ -82,4 +82,16 @@ test('findNearMatches excludes the given id and scores in 0..1', () => {
   expect(hits[0].score).toBeGreaterThan(0.99);
   expect(hits[0].score).toBeLessThanOrEqual(1);
   expect(findNearMatches(ctx.db, { title: 'Docker compose build', body: 'Use plain docker compose build for code changes.', excludeId: a.id })).toEqual([]);
+});
+
+test('links.list returns both directions with the other end', () => {
+  const a = w({ title: 'Alpha' }), b = w({ title: 'Beta', kind: 'lesson' }), c = w({ title: 'Gamma' });
+  addLink(ctx, { from: a.id, to: b.id, type: 'related' });
+  addLink(ctx, { from: c.id, to: a.id, type: 'supersedes' });
+  const items = listLinks(ctx, { memoryId: a.id }).items;
+  expect(items).toEqual([
+    expect.objectContaining({ from: a.id, to: b.id, type: 'related', direction: 'out', other: { id: b.id, title: 'Beta', kind: 'lesson', status: 'active' } }),
+    expect.objectContaining({ from: c.id, to: a.id, type: 'supersedes', direction: 'in', other: { id: c.id, title: 'Gamma', kind: 'knowledge', status: 'active' } })
+  ]);
+  expect(() => listLinks(ctx, { memoryId: 'nope' })).toThrow(expect.objectContaining({ code: 1003 }));
 });

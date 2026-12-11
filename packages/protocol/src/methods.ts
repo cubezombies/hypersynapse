@@ -173,6 +173,16 @@ export const METHODS = {
     result: z.object({ link: LinkSchema })
   },
   'links.remove': { scope: 'user', params: ById, result: Ok },
+  'links.list': {
+    scope: 'user',
+    params: z.object({ memoryId: Id }),
+    result: z.object({
+      items: z.array(LinkSchema.extend({
+        direction: z.enum(['out', 'in']),
+        other: z.object({ id: Id, title: z.string(), kind: KindSchema, status: StatusSchema })
+      }))
+    })
+  },
 
   recall: {
     scope: 'model',
@@ -301,7 +311,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'memory.get', 'memory.list', 'memory.history', 'recall', 'rules.list',
+  'hello', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));

@@ -28,6 +28,7 @@ export interface UserApi {
   delete: Fn<'memory.delete'>;
   addLink: Fn<'links.add'>;
   removeLink: Fn<'links.remove'>;
+  listLinks: Fn<'links.list'>;
   recall: Fn<'recall'>;
   feedback: Fn<'recall.feedback'>;
   listRules: Fn<'rules.list'>;
@@ -85,6 +86,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     delete: bind('memory.delete'),
     addLink: bind('links.add'),
     removeLink: bind('links.remove'),
+    listLinks: bind('links.list'),
     recall: bind('recall'),
     feedback: bind('recall.feedback'),
     listRules: bind('rules.list'),
