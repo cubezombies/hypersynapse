@@ -1,8 +1,8 @@
 {
   "name": "@engram/service",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "src/main.ts",
-  "dependencies": { "@engram/protocol": "0.3.0", "zod": "^4.6.7", "ulid": "^3.0.2" }
+  "dependencies": { "@engram/protocol": "0.4.0", "zod": "^4.6.7", "ulid": "^3.0.2" }
 }
