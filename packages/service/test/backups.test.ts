@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
-import { writeFileSync, readdirSync, mkdirSync, rmSync, existsSync, copyFileSync } from 'node:fs';
+import { writeFileSync, readdirSync, mkdirSync, rmSync, existsSync, copyFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { vaultCtx } from './memHarness.js';
@@ -140,4 +140,22 @@ test('a backup stamped in the future does not stop daily backups', () => {
   mkdirSync(dir, { recursive: true });
   copyFileSync(vault.path, join(dir, 'vault-20270101000000.db'));
   expect(backupDue(vault.path, NOW)).toBe(true);
+});
+
+test('rotation ignores a backup stamped in the future: it neither counts nor is removed', () => {
+  const dir = backupDir(vault.path);
+  mkdirSync(dir, { recursive: true });
+  for (let d = 1; d <= 3; d += 1) writeFileSync(join(dir, `vault-2026050${d}030000.db`), 'x');
+  writeFileSync(join(dir, 'vault-20990101030000.db'), 'x');
+  rotateBackups(vault.path, 3, 0, new Date('2026-05-03T12:00:00Z'));
+  expect(readdirSync(dir).sort()).toEqual(['vault-20260501030000.db', 'vault-20260502030000.db', 'vault-20260503030000.db', 'vault-20990101030000.db']);
+});
+
+test('a restore keeps the vault lock the whole time', () => {
+  w('keep');
+  const { file } = takeBackup(ctx, NOW);
+  const lock = () => readFileSync(`${vault.path}.lock`, 'utf8');
+  const before = lock();
+  restoreBackup(ctx, file, new Date(NOW.getTime() + HOUR));
+  expect(lock()).toBe(before);
 });

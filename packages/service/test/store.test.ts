@@ -1,5 +1,5 @@
 import { test, expect, beforeEach } from 'vitest';
-import { writeFileSync, readdirSync, utimesSync } from 'node:fs';
+import { writeFileSync, readdirSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openVault, tx } from '../src/store/db.js';
@@ -173,5 +173,33 @@ test('the format-2 backfill counts a newer link as use', () => {
   const used = (id: string) => (v.db.prepare('SELECT last_used_at AS u FROM memories WHERE id = ?').get(id) as any).u;
   expect(used('01A')).toBe('2026-05-01T00:00:00.000Z');
   expect(used('01B')).toBe('2026-05-01T00:00:00.000Z');
+  v.close();
+});
+
+test('the format-2 backfill treats a future timestamp as used now, not later', () => {
+  const raw = new DatabaseSync(p);
+  raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  MIGRATIONS[0](raw);
+  raw.exec("INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy')");
+  raw.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count)
+    VALUES('01F', 'episode', 't', 'b', '[]', 'active', 'model', 'untrusted', 0.4, NULL, '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z', 'vy', 0, NULL, 0, 0)`).run();
+  raw.close();
+  const v = openVault(p, 'vy');
+  const used = (v.db.prepare("SELECT last_used_at AS u FROM memories WHERE id = '01F'").get() as any).u as string;
+  expect(Date.parse(used)).toBeLessThanOrEqual(Date.now());
+  expect(Date.parse(used)).toBeGreaterThan(Date.now() - 60_000);
+  v.close();
+});
+
+test('the write log shrinks back after a burst instead of staying at its largest size', () => {
+  const v = openVault(p, 'vy');
+  v.db.exec('PRAGMA wal_autocheckpoint=0; CREATE TABLE burst(x TEXT)');
+  const ins = v.db.prepare('INSERT INTO burst(x) VALUES(?)');
+  v.db.exec('BEGIN');
+  for (let i = 0; i < 20_000; i += 1) ins.run('x'.repeat(1000));
+  v.db.exec('COMMIT');
+  v.db.exec('PRAGMA wal_checkpoint(PASSIVE)');
+  ins.run('after'); // restarts the log, which is where SQLite trims it
+  expect(statSync(`${p}-wal`).size).toBeLessThanOrEqual(8 * 1024 * 1024);
   v.close();
 });

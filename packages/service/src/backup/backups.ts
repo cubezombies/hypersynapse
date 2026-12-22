@@ -74,8 +74,9 @@ function isoWeek(at: Date): string {
 }
 
 /** Keep the newest backup of each of the last `keepDaily` days and of the last `keepWeekly` ISO weeks. */
-export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: number): { removed: string[] } {
-  const scheduled = files(vaultPath).filter((f) => f.kind === 'scheduled');
+/** A backup stamped after `now` (clock skew) is left alone: it neither counts towards the keep limits nor is removed. */
+export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: number, now = new Date()): { removed: string[] } {
+  const scheduled = files(vaultPath).filter((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
   const keep = new Set<string>();
   const pick = (key: (at: Date) => string, count: number) => {
     const seen = new Set<string>();
@@ -95,12 +96,13 @@ export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: 
 }
 
 export function listBackups(vaultPath: string) {
-  return files(vaultPath).map((f) => ({
-    file: f.file,
-    kind: f.kind,
-    at: f.at.toISOString(),
-    bytes: statSync(join(backupDir(vaultPath), f.file)).size
-  }));
+  const out: Array<{ file: string; kind: Kind; at: string; bytes: number }> = [];
+  for (const f of files(vaultPath)) {
+    // A backup removed since the folder was read is simply not listed.
+    const st = statSync(join(backupDir(vaultPath), f.file), { throwIfNoEntry: false });
+    if (st) out.push({ file: f.file, kind: f.kind, at: f.at.toISOString(), bytes: st.size });
+  }
+  return out;
 }
 
 function checkBackup(path: string, appId: string): void {
@@ -140,17 +142,23 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   const saved = join(backupDir(vault.path), savedCurrentAs);
   copyTo(ctx, saved);
 
+  // The lock is held from close to reopen, so no other process can take the vault in between.
+  const release = vault.closeKeepingLock();
   const swapIn = (from: string): OpenVault => {
-    vault.close();
     for (const suffix of ['-wal', '-shm']) rmSync(vault.path + suffix, { force: true });
     copyFileSync(from, vault.path);
-    return openVault(vault.path, ctx.appId);
+    return openVault(vault.path, ctx.appId, { heldLock: release });
   };
   let fresh: OpenVault;
   try {
     fresh = swapIn(source);
   } catch (error) {
-    fresh = swapIn(saved); // put the vault back as it was, then report the failure
+    try {
+      fresh = swapIn(saved); // put the vault back as it was, then report the failure
+    } catch (rollback) {
+      release();
+      throw rollback;
+    }
     Object.assign(vault, fresh);
     Object.assign(ctx, { db: fresh.db, readOnly: fresh.readOnly, formatVersion: fresh.formatVersion });
     throw error;
@@ -165,7 +173,7 @@ export function backupHandlers(): Handlers {
   return {
     'backup.now': (_p, ctx) => {
       const result = takeBackup(ctx, ctx.now());
-      rotateBackups(vaultOf(ctx).path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'));
+      rotateBackups(vaultOf(ctx).path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'), ctx.now());
       return result;
     },
     'backup.list': (_p, ctx) => ({ items: listBackups(vaultOf(ctx).path) }),

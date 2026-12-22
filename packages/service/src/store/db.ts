@@ -15,15 +15,18 @@ export interface OpenVault {
   formatVersion: number;
   path: string;
   close(): void;
+  /** Close the database but keep the lock; returns its release. A restore swaps the file under the lock. */
+  closeKeepingLock(): () => void;
 }
 
 /** Close once: a second close (a restore rolling back, say) does nothing. */
-function closer(handle: DatabaseSync, release: () => void): () => void {
+function closer(handle: DatabaseSync, release: () => void): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
   let closed = false;
-  return () => {
-    if (closed) return;
-    closed = true;
-    try { handle.close(); } finally { release(); }
+  let lockHeld = true;
+  const closeDb = () => { if (!closed) { closed = true; handle.close(); } };
+  return {
+    close: () => { try { closeDb(); } finally { if (lockHeld) { lockHeld = false; release(); } } },
+    closeKeepingLock: () => { closeDb(); lockHeld = false; return release; }
   };
 }
 
@@ -63,7 +66,11 @@ function applyPragmas(db: DatabaseSync, readOnly: boolean): void {
   if (!readOnly) db.exec('PRAGMA journal_mode=WAL');
   db.exec('PRAGMA foreign_keys=ON');
   db.exec('PRAGMA busy_timeout=5000');
+  // After a burst (a big sweep) SQLite trims the write log back to this size when it next restarts it.
+  if (!readOnly) db.exec(`PRAGMA journal_size_limit=${WAL_SIZE_LIMIT}`);
 }
+
+const WAL_SIZE_LIMIT = 8 * 1024 * 1024;
 
 function migrate(db: DatabaseSync, from: number): void {
   tx(db, () => {
@@ -76,10 +83,12 @@ function migrate(db: DatabaseSync, from: number): void {
  * Open (creating if needed) the vault at `path` for `appId`: take the lock, open, apply pragmas and migrate.
  * A vault written by a newer format opens read-only. A vault that belongs to a different app is refused.
  */
-export function openVault(path: string, appId: string): OpenVault {
+export function openVault(path: string, appId: string, opts: { heldLock?: () => void } = {}): OpenVault {
   const full = resolve(path);
   mkdirSync(dirname(full), { recursive: true });
-  const release = acquireLock(full);
+  // A caller that already holds the lock (a restore) passes its release; on failure the lock stays with it.
+  const release = opts.heldLock ?? acquireLock(full);
+  const releaseOnFailure = opts.heldLock ? () => {} : release;
   let db: DatabaseSync | null = null;
 
   try {
@@ -114,7 +123,7 @@ export function openVault(path: string, appId: string): OpenVault {
         db = new DatabaseSync(full, { readOnly: true });
         applyPragmas(db, true);
         const handle = db;
-        return { db: handle, readOnly: true, formatVersion: version, path: full, close: closer(handle, release) };
+        return { db: handle, readOnly: true, formatVersion: version, path: full, ...closer(handle, release) };
       }
       if (version < CURRENT_FORMAT) {
         const backup = `${full}.bak-${version}-${stamp(new Date())}`;
@@ -125,10 +134,10 @@ export function openVault(path: string, appId: string): OpenVault {
     }
 
     const handle = db;
-    return { db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, close: closer(handle, release) };
+    return { db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release) };
   } catch (error) {
     try { db?.close(); } catch { /* already closed */ }
-    release();
+    releaseOnFailure();
     throw error;
   }
 }

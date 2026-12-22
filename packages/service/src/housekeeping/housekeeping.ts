@@ -53,7 +53,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
   if (ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
     try {
       result.backup = { file: takeBackup(ctx, now).file };
-      rotateBackups(ctx.vault.path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'));
+      rotateBackups(ctx.vault.path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'), now);
     } catch (error) {
       result.backup = { error: (error as Error).message };
       result.warnings.push(`backup: ${(error as Error).message}`);
