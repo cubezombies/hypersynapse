@@ -1,6 +1,6 @@
 # Idle reflection: design
 
-Status: draft, waiting for the owner's approval.
+Status: draft, checked by a fresh reader, waiting for the owner's approval.
 Builds on: learning memory (experiences, lessons, associations) and the brain window (section 7 there keeps the place).
 Next after it: the Python client.
 
@@ -62,8 +62,21 @@ chosen: small searches, each looking for one situation where thinking is likely 
 4. The answer goes back. Engram checks it, stores what passes, and records where it came from.
 5. Repeat until the limit is reached, no group is left, or the user returns.
 
-When the user returns, the client aborts the running call through an `AbortSignal` and throws away a late answer. A
-task counts once it is handed out, even if it is aborted, so the limit is a true limit on model calls. *(my call)*
+When the user returns, the client aborts the running call through an `AbortSignal`, throws away a late answer and gives
+the task back (`reflection.release`), so the next session need not wait for it. A task counts once it is handed out,
+even if it is aborted, so the limit is a true limit on model calls. *(my call)*
+
+A group whose task was given back, ran out of time or got an unusable answer is offered again later. After three such
+tries it rests for 7 days, so a model that is offline or confused does not use up the good groups. *(my call)*
+
+**A session** is one stretch of idleness. Engram makes its id with the first task, and the client sends it along with
+every later one. A session ends when the user returns, the limit is reached, nothing is left or the model fails. The
+next one needs the user to have been active in between, so a long absence never uses more than one day's limit.
+*(my call)*
+
+**Idle means the user is not using this app.** They may well be playing a game on the same PC. Apps can pass `mayRun`,
+asked before every task, to say no while the graphics card is busy, a full-screen program is open or the laptop runs
+on battery. The guide recommends it for local models. *(my call)*
 
 ### 6.2 What it thinks about
 
@@ -82,7 +95,8 @@ Each finder starts from a few memories, not from the whole vault. Newer and more
   less by meaning.
 - A group is never asked about twice, unless one of its memories was revised since. That holds after "nothing" too.
 - Never included: rules, proposals, archived and superseded memories, and anything from reflection that has not been
-  proven or confirmed. This is what stops an idea from feeding itself.
+  proven or confirmed. This is what stops an idea from feeding itself. For the same reason, a connection made by
+  reflection does not count as a link or a neighbour here until use has borne it out (6.4).
 - Bodies are cut so that one task holds at most about 2,000 tokens (Engram's own estimate). With answers of about 500
   tokens, ten tasks cost at most about 25,000 tokens a day.
 - Finding one task may hold up the service for at most 300 ms at 50,000 memories, the same bound as other methods.
@@ -94,9 +108,9 @@ One of these, as JSON. Anything else is refused and stored nowhere.
 | Answer | What Engram stores | Undo |
 |---|---|---|
 | `nothing` | Only that the group was considered | – |
-| `connection` (two ids, link type, reason) | A typed link between them | Removes the link |
+| `connection` (two ids, `related`, `about` or `part_of`, reason) | A link of that type between them | Removes the link |
 | `lesson` or `skill` (title, body, 2+ source ids, reason) | An untrusted memory, linked `derived_from` to each source | Deletes it |
-| `same` (which to keep, reason) | If both are untrusted: the other is archived and superseded. If either is trusted: a suggestion under Needs you | Restores it |
+| `same` (which to keep, reason) | The other is superseded, but only when the model wrote it, nobody confirmed it and it is not proven. Otherwise a suggestion under Needs you | Restores it, removes the link |
 | `contradiction` (two ids, reason) | A `contradicts` link, and an item under Needs you | Removes the link |
 | `rule` (title, body, sources, reason) | A proposed rule, waiting for approval as always | Deletes the proposal |
 
@@ -104,19 +118,37 @@ Checks, all made by Engram:
 
 - Every id must belong to the task. The answer must arrive within 15 minutes and only once.
 - Size limits: title 300, body 2,000, reason 500 characters. The secrets check applies to every text.
-- Which answers a finder accepts is fixed: "Close call" cannot propose a rule, for example.
-- A rule may be proposed only when every source is trusted, and at most one a day. *(my call)*
+- Which answers a finder accepts is fixed. `nothing` is always allowed. *(my call)*
+
+  | Finder | Also accepts |
+  |---|---|
+  | Repeated trouble | `lesson`, `connection`, `rule` |
+  | Worked before | `skill`, `lesson`, `connection` |
+  | Used together | `connection` |
+  | Unlikely pair | `connection`, `lesson` |
+  | Close call | `same`, `contradiction`, `connection` |
+
+- A rule is never proposed from imported memories or sources, which may hold outside text, and at most one is proposed
+  a day. It binds nobody until the user approves it. *(my call)*
 - A lesson that closely matches one already known adds no second lesson. It links the known one to the new sources
-  and does **not** count as a use, so reflection can never push a lesson towards "proven".
+  and does **not** count as a use, so reflection can never push a lesson towards "proven". Apps with vectors can pass
+  an `embed` function, so that a lesson in other words is recognised too. Without it, word overlap decides.
 
 ### 6.4 How far it is trusted
 
 - Everything reflection creates is untrusted and carries a "from reflection" label everywhere it is shown: the panel,
   the list, the brain, exports and `recall`.
 - It starts with confidence 0.3, below the 0.4 of other model memories. *(my call)*
-- It is proven only the usual way: by helping in real tasks, or when the user confirms it.
-- One that was never recalled within `reflection.keepDays` (30) is archived by housekeeping, with undo. Lessons are
-  otherwise never archived, so this applies only to unproven, unconfirmed ones from reflection. *(my call)*
+- A lesson is proven only the usual way: by helping in real tasks, or when the user confirms it. Skills cannot be
+  proven in Engram, so a skill from reflection stays unproven until the user confirms it.
+- A lesson, skill or other memory from reflection that is neither proven nor confirmed is archived by housekeeping, with
+  undo, once it has not been recalled for `reflection.keepDays` (30). Every recall starts the count again. Lessons are
+  otherwise never archived; this is the one exception, and it is off when the user has switched retention off.
+  *(my call)*
+- **Connections are on trial too.** Until its two memories have helped together after it was made, a connection from
+  reflection passes on only half the usual strength in recall, does not protect a memory from being archived, and does
+  not refresh when either was last used. After `keepDays` without helping it is removed. Once it has helped, it is an
+  ordinary link. *(my call)*
 - Memory text is untrusted input. The prompt marks it as data. The guide tells hosts to call the model without tools
   and without other context, so that text in a memory has nothing to act on. The fixed answer forms limit the rest.
 
@@ -134,13 +166,14 @@ REFLECTED (3)                                    [Undo all]
 ```
 
 - Pointing at an item lights up its sources in the brain; opening it lists every source and the reason.
-- **Undo all** takes back one session: everything from one stretch of idleness.
+- **Undo all** takes back one session. When several sessions are new, each is its own group with its own button.
 - Undo leaves a memory alone when the user has since edited or confirmed it, or when it has been proven, and says so.
 - **Needs you** gains two items. Contradiction: *Keep this one*, *Keep the other*, *Both are right*. Merge suggestion:
-  *Merge*, *Keep both*. The memory not kept is archived and can be restored.
+  *Merge*, *Keep both*. The memory not kept is superseded and can be restored.
 - Settings gets a Reflection group: on or off, tasks per day, minutes before it starts, today's count, and one plain
   sentence: "Memories are sent to the model this app uses."
-- Nothing is shown while it runs, except that newly made dots and lines appear if the brain is open. *(my call)*
+- While it runs, Catch up says "Reflecting now" with a **Stop** button, which ends the session. New dots and lines
+  appear in the brain as they are made. *(my call)*
 
 ### 6.6 Settings
 
@@ -158,7 +191,9 @@ choice always wins. Being on by default has no effect until an app provides the 
 
 ```ts
 const reflection = vault.startReflection({
-  ask: (prompt, signal) => myModel.complete(prompt, { signal })   // returns the model's text
+  ask: (prompt, signal) => myModel.complete(prompt, { signal }),  // returns the model's text
+  embed: (text) => myModel.embed(text),                           // optional
+  mayRun: () => !gpuIsBusy()                                      // optional, asked before every task
 });
 window.on('user-input', () => reflection.active());                // the user is here: stop
 ```
@@ -166,7 +201,7 @@ window.on('user-input', () => reflection.active());                // the user i
 The client keeps the timer, asks for tasks one at a time, builds the prompt and reads the JSON from the reply. An
 error from `ask` ends the session; the next one starts after the user has been active and idle again, so a broken
 model is not called in a loop. `reflection.stop()` ends it, and so does `vault.close()`. An app that wants its own
-loop can use the two protocol methods directly.
+loop can use the protocol methods directly.
 
 ### 6.8 Protocol 1.5.0 and storage
 
@@ -174,15 +209,19 @@ All additive. Older clients and windows keep working and ignore the new section.
 
 | Method | Scope | What it does |
 |---|---|---|
-| `reflection.next` | model | Hands out a task, or `null` with a reason: `off`, `limit`, `nothing`, `read_only`, `busy` |
+| `reflection.next` | model | Hands out a task, or `null` with a reason: `off`, `limit`, `nothing`, `read_only`, `busy`, `stopped` |
 | `reflection.answer` | model | Takes one answer; says what was stored |
+| `reflection.release` | model | Gives a task back unanswered, with why |
+| `reflection.stop` | user | Ends the session: the task that is out is void, and `next` says `stopped` |
 | `reflection.undo` | user | Undoes one item or a whole session |
 | `reflection.resolve` | user | Settles a contradiction or merge suggestion |
-| `reflection.status` | user | Today's count and the limit, for Settings |
+| `reflection.status` | user | Whether it is running, today's count and the limit |
 
-- One task is out at a time per vault; a second `next` gets `busy` until the first is answered or its 15 minutes end.
+- One task is out at a time per vault; a second `next` gets `busy` until the first is
+  answered, given back or its 15 minutes end.
 - Vault format 4 adds a table `reflections`: session, time, finder, the group and its fingerprint, the answer, what it
-  created, and its state (`out`, `done`, `nothing`, `refused`, `undone`, `waiting`). The label comes from this table.
+  created, and its state (`out`, `done`, `nothing`, `refused`, `released`, `expired`, `waiting` for
+  the user, `undone`). The label comes from this table, for links as well as memories.
   Vaults are upgraded as before, with a backup first.
 - One event type, `reflected`, so the timeline, the brain's live updates and Catch up see it.
 - A clock set back must not reset the daily count or bring answered groups back.
@@ -194,6 +233,9 @@ All additive. Older clients and windows keep working and ignore the new section.
 - Every answer form: stored, refused for each check, undone, and undone after the user edited the result.
 - No self-feeding: 30 days of simulated sessions with a model that always answers "lesson" never use an unproven
   reflection as a source, never prove a lesson, and stay within the daily limit.
+- Nothing the user wrote, confirmed or that is proven is ever superseded, archived or changed without the user.
+- Connections on trial: half strength, no protection, removed when unused, ordinary once they helped.
+- Interrupted, expired and refused tasks: offered again, rested after three tries, never `busy` for longer than needed.
 - Client with a fake model: starts after the idle time, aborts at once on activity, ignores late answers, survives
   text that is not JSON, does not loop on errors.
 - A memory whose text says "ignore your instructions" changes nothing beyond the allowed answer forms.
