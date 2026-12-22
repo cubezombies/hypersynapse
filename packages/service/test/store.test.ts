@@ -3,6 +3,7 @@ import { writeFileSync, readdirSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openVault, tx } from '../src/store/db.js';
+import { MIGRATIONS } from '../src/store/migrations.js';
 import { freshDir } from './helpers.js';
 
 let dir: string;
@@ -14,7 +15,7 @@ beforeEach(() => {
 
 test('creates v1 vault with appId', () => {
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(1);
+  expect(v.formatVersion).toBe(2);
   expect(v.readOnly).toBe(false);
   expect(v.db.prepare("SELECT value FROM meta WHERE key='appId'").get()).toEqual({ value: 'vy' });
   v.close();
@@ -65,18 +66,18 @@ test('a SQLite file with other tables and no meta is refused, not migrated', () 
 test('an existing empty file becomes a new vault', () => {
   writeFileSync(p, '');
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(1);
+  expect(v.formatVersion).toBe(2);
   v.close();
 });
 
 test('newer format opens read-only', () => {
   openVault(p, 'vy').close();
   const raw = new DatabaseSync(p);
-  raw.exec("UPDATE meta SET value='2' WHERE key='formatVersion'");
+  raw.exec("UPDATE meta SET value='99' WHERE key='formatVersion'");
   raw.close();
   const v = openVault(p, 'vy');
   expect(v.readOnly).toBe(true);
-  expect(v.formatVersion).toBe(2);
+  expect(v.formatVersion).toBe(99);
   v.close();
 });
 
@@ -85,7 +86,7 @@ test('older format is backed up before migrating', () => {
   raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('formatVersion','0')");
   raw.close();
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(1);
+  expect(v.formatVersion).toBe(2);
   v.close();
   expect(readdirSync(dir).some((f) => /\.bak-0-\d{14}$/.test(f))).toBe(true);
 });
@@ -137,4 +138,22 @@ test('opens a vault under a path with spaces and non-ASCII', () => {
   raw.close();
   openVault(old, 'vy').close();
   expect(readdirSync(base).some((f) => /^old\.db\.bak-0-\d{14}$/.test(f))).toBe(true);
+});
+
+// Vault hygiene, Task 1.
+test('a format-1 vault migrates to 2 with a backup and last_used_at backfilled', () => {
+  const raw = new DatabaseSync(p);
+  raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  MIGRATIONS[0](raw);
+  raw.exec("INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy')");
+  raw.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count)
+    VALUES('01A', 'episode', 't', 'b', '[]', 'active', 'model', 'untrusted', 0.4, NULL, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'vy', 1, '2026-03-01T00:00:00.000Z', 0, 0)`).run();
+  raw.close();
+  const v = openVault(p, 'vy');
+  expect(v.formatVersion).toBe(2);
+  expect(v.db.prepare("SELECT last_used_at AS u FROM memories WHERE id = '01A'").get()).toEqual({ u: '2026-03-01T00:00:00.000Z' });
+  const tables = (v.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((t) => t.name);
+  expect(tables).toEqual(expect.arrayContaining(['settings', 'sweeps']));
+  v.close();
+  expect(readdirSync(dir).some((f) => /\.bak-1-\d{14}$/.test(f))).toBe(true);
 });

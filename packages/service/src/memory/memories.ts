@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { VaultError, ERROR_CODES, type Memory, type ParamsOf, type Kind, type LinkType } from '@engram/protocol';
+import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { scanSecrets } from '../safety/secrets.js';
@@ -65,7 +65,7 @@ export function recordRevision(
   db: DatabaseSync,
   memoryId: string,
   at: Date,
-  actor: 'user' | 'model' | 'import',
+  actor: Actor,
   changes: Record<string, { from: unknown; to: unknown }>,
   reason: string | null
 ): void {
@@ -195,7 +195,7 @@ export function memoryHistory(ctx: Ctx, { id }: { id: string }) {
     .all(id) as Array<{ id: string; memory_id: string; at: string; actor: string; changes_json: string; reason: string | null }>;
   return {
     items: rows.map((r) => ({
-      id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor as 'user' | 'model' | 'import', changes: JSON.parse(r.changes_json), reason: r.reason
+      id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor as Actor, changes: JSON.parse(r.changes_json), reason: r.reason
     }))
   };
 }
@@ -205,7 +205,7 @@ export function setStatus(
   ctx: Ctx,
   id: string,
   status: Memory['status'],
-  opts: { actor: 'user' | 'model' | 'import'; reason: string; event: 'archived' | 'revised' | 'rule_approved' | 'rule_rejected'; extra?: Record<string, unknown> }
+  opts: { actor: Actor; reason: string; event: 'archived' | 'revised' | 'rule_approved' | 'rule_rejected'; extra?: Record<string, unknown> }
 ): Memory {
   const before = requireMemory(ctx.db, id);
   const now = ctx.now();

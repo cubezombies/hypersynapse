@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { KINDS, STATUSES, ORIGINS, TRUST, LINK_TYPES, EVENT_TYPES, LIMITS } from './constants.js';
+import { KINDS, STATUSES, ORIGINS, ACTORS, TRUST, LINK_TYPES, EVENT_TYPES, LIMITS, PROTECTED_KINDS, SETTING_KEYS } from './constants.js';
 
 // ---- shared pieces -------------------------------------------------------------------------------
 
@@ -46,7 +46,7 @@ export const RevisionSchema = z.object({
   id: Id,
   memoryId: Id,
   at: Iso,
-  actor: z.enum(['user', 'model', 'import']),
+  actor: z.enum(ACTORS),
   changes: z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() })),
   reason: z.string().nullable()
 });
@@ -100,6 +100,35 @@ export const GEdgeSchema = z.object({
   type: z.union([LinkTypeSchema, z.literal('cluster_member')])
 });
 
+// ---- settings --------------------------------------------------------------------------------------
+
+const Days = z.number().int().min(1).max(36500);
+const Keep = z.number().int().min(0).max(100);
+const SweepKinds = z.array(KindSchema.refine((k) => !(PROTECTED_KINDS as readonly string[]).includes(k), {
+  message: `protected kinds (${PROTECTED_KINDS.join(', ')}) are never archived or deleted`
+})).max(KINDS.length);
+
+/** One schema per setting key; a value outside it is refused. */
+export const SETTING_SCHEMAS = {
+  'retention.enabled': z.boolean(),
+  'retention.kinds': SweepKinds,
+  'retention.archiveAfterDays': Days,
+  'deletion.enabled': z.boolean(),
+  'deletion.afterDays': Days.min(7),
+  'deletion.kinds': SweepKinds,
+  'events.compactRecallsAfterDays': z.number().int().min(0).max(36500),
+  'backup.enabled': z.boolean(),
+  'backup.keepDaily': Keep,
+  'backup.keepWeekly': Keep
+} as const;
+export const SettingValuesSchema = z.object(
+  Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTING_SCHEMAS[k].optional()])) as { [K in keyof typeof SETTING_SCHEMAS]: z.ZodOptional<(typeof SETTING_SCHEMAS)[K]> }
+).strict();
+export const SettingKeySchema = z.enum(SETTING_KEYS as [string, ...string[]]);
+const SettingsResult = z.object({
+  items: z.array(z.object({ key: SettingKeySchema, value: z.unknown(), source: z.enum(['builtin', 'host', 'user']) }))
+});
+
 const Ok = z.object({ ok: z.literal(true) });
 const MemoryResult = z.object({ memory: MemorySchema });
 const ById = z.object({ id: Id });
@@ -119,6 +148,14 @@ export const METHODS = {
     })
   },
   shutdown: { scope: 'user', params: z.object({}), result: Ok },
+
+  'settings.get': { scope: 'model', params: z.object({}), result: SettingsResult },
+  'settings.set': {
+    scope: 'user',
+    params: z.object({ values: SettingValuesSchema, clear: z.array(SettingKeySchema).optional() }),
+    result: SettingsResult
+  },
+  'settings.defaults': { scope: 'user', params: z.object({ values: SettingValuesSchema }), result: SettingsResult },
 
   'memory.write': {
     scope: 'model',
@@ -314,7 +351,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
+  'hello', 'settings.get', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));

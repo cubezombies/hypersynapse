@@ -1,6 +1,6 @@
 {
-  "protocolVersion": "1.0.0",
-  "formatVersion": 1,
+  "protocolVersion": "1.1.0",
+  "formatVersion": 2,
   "methods": {
     "hello": {
       "scope": "model",
@@ -67,6 +67,352 @@
         },
         "required": [
           "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "settings.get": {
+      "scope": "model",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "retention.enabled",
+                    "retention.kinds",
+                    "retention.archiveAfterDays",
+                    "deletion.enabled",
+                    "deletion.afterDays",
+                    "deletion.kinds",
+                    "events.compactRecallsAfterDays",
+                    "backup.enabled",
+                    "backup.keepDaily",
+                    "backup.keepWeekly"
+                  ]
+                },
+                "value": {},
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "builtin",
+                    "host",
+                    "user"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "settings.set": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "properties": {
+              "retention.enabled": {
+                "type": "boolean"
+              },
+              "retention.kinds": {
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "preference",
+                    "knowledge",
+                    "skill",
+                    "episode",
+                    "lesson",
+                    "goal",
+                    "entity",
+                    "source"
+                  ]
+                }
+              },
+              "retention.archiveAfterDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 36500
+              },
+              "deletion.enabled": {
+                "type": "boolean"
+              },
+              "deletion.afterDays": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 36500
+              },
+              "deletion.kinds": {
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "preference",
+                    "knowledge",
+                    "skill",
+                    "episode",
+                    "lesson",
+                    "goal",
+                    "entity",
+                    "source"
+                  ]
+                }
+              },
+              "events.compactRecallsAfterDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 36500
+              },
+              "backup.enabled": {
+                "type": "boolean"
+              },
+              "backup.keepDaily": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "backup.keepWeekly": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          },
+          "clear": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "retention.enabled",
+                "retention.kinds",
+                "retention.archiveAfterDays",
+                "deletion.enabled",
+                "deletion.afterDays",
+                "deletion.kinds",
+                "events.compactRecallsAfterDays",
+                "backup.enabled",
+                "backup.keepDaily",
+                "backup.keepWeekly"
+              ]
+            }
+          }
+        },
+        "required": [
+          "values"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "retention.enabled",
+                    "retention.kinds",
+                    "retention.archiveAfterDays",
+                    "deletion.enabled",
+                    "deletion.afterDays",
+                    "deletion.kinds",
+                    "events.compactRecallsAfterDays",
+                    "backup.enabled",
+                    "backup.keepDaily",
+                    "backup.keepWeekly"
+                  ]
+                },
+                "value": {},
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "builtin",
+                    "host",
+                    "user"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "settings.defaults": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "properties": {
+              "retention.enabled": {
+                "type": "boolean"
+              },
+              "retention.kinds": {
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "preference",
+                    "knowledge",
+                    "skill",
+                    "episode",
+                    "lesson",
+                    "goal",
+                    "entity",
+                    "source"
+                  ]
+                }
+              },
+              "retention.archiveAfterDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 36500
+              },
+              "deletion.enabled": {
+                "type": "boolean"
+              },
+              "deletion.afterDays": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 36500
+              },
+              "deletion.kinds": {
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "preference",
+                    "knowledge",
+                    "skill",
+                    "episode",
+                    "lesson",
+                    "goal",
+                    "entity",
+                    "source"
+                  ]
+                }
+              },
+              "events.compactRecallsAfterDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 36500
+              },
+              "backup.enabled": {
+                "type": "boolean"
+              },
+              "backup.keepDaily": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "backup.keepWeekly": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "values"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "retention.enabled",
+                    "retention.kinds",
+                    "retention.archiveAfterDays",
+                    "deletion.enabled",
+                    "deletion.afterDays",
+                    "deletion.kinds",
+                    "events.compactRecallsAfterDays",
+                    "backup.enabled",
+                    "backup.keepDaily",
+                    "backup.keepWeekly"
+                  ]
+                },
+                "value": {},
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "builtin",
+                    "host",
+                    "user"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
         ],
         "additionalProperties": false
       }
@@ -1026,7 +1372,8 @@
                   "enum": [
                     "user",
                     "model",
-                    "import"
+                    "import",
+                    "policy"
                   ]
                 },
                 "changes": {
@@ -2776,7 +3123,10 @@
                 "rule_rejected",
                 "linked",
                 "unlinked",
-                "imported"
+                "imported",
+                "swept",
+                "recalls_compacted",
+                "restored"
               ]
             }
           },
@@ -2830,7 +3180,10 @@
                     "rule_rejected",
                     "linked",
                     "unlinked",
-                    "imported"
+                    "imported",
+                    "swept",
+                    "recalls_compacted",
+                    "restored"
                   ]
                 },
                 "memoryId": {

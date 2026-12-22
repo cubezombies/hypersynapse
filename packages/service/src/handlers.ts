@@ -7,6 +7,7 @@ import { ruleHandlers } from './rules/rules.js';
 import { graphHandlers } from './graph/graph.js';
 import { listEvents } from './events/events.js';
 import { transferHandlers } from './vault/transfer.js';
+import { settingsHandlers } from './settings/settings.js';
 
 /** Every vault method handler beyond hello/shutdown. */
 export function registerHandlers(): Handlers {
@@ -18,6 +19,7 @@ export function registerHandlers(): Handlers {
     ...ruleHandlers(),
     ...graphHandlers(),
     'events.list': (p, ctx) => listEvents(ctx, p),
-    ...transferHandlers()
+    ...transferHandlers(),
+    ...settingsHandlers()
   };
 }

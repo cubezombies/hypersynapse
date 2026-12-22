@@ -78,6 +78,26 @@ export const MIGRATIONS: ReadonlyArray<(db: DatabaseSync) => void> = [
       CREATE INDEX events_at ON events(at);
       CREATE INDEX events_memory ON events(memory_id, at);
     `);
+  },
+  // Format 2: housekeeping. Settings the host or user changed, a record of each sweep, and when each
+  // memory was last used (written, revised, recalled, given feedback, linked or imported).
+  (db) => {
+    db.exec(`
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('host', 'user'))
+      );
+      CREATE TABLE sweeps (
+        id TEXT PRIMARY KEY,
+        at TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      ALTER TABLE memories ADD COLUMN last_used_at TEXT;
+      UPDATE memories SET last_used_at = max(updated_at, coalesce(last_recalled_at, ''));
+      CREATE INDEX memories_retention ON memories(status, kind, last_used_at);
+    `);
   }
 ];
 
