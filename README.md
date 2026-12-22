@@ -20,7 +20,7 @@ Engram gives an app's model a memory that lasts: what the user asked for, what t
 did not. Each app gets its own vault, a single file on the user's machine. Engram has no model of its own; it is the
 memory for whichever model your app already uses.
 
-![The vault window: a list of memories, with one proven lesson open](docs/images/vault-window.png)
+![The vault window: every memory is a dot in the shape of a brain, coloured by kind, with a Catch up panel beside it](docs/images/brain.jpg)
 
 ## Why use it
 
@@ -34,6 +34,8 @@ memory for whichever model your app already uses.
 - **It refuses secrets.** A memory that contains a recognised kind of credential is not stored.
 - **It looks after itself.** Daily backups with restore, archiving of memories nobody uses, and optional deletion.
 - **Nothing is hidden.** The vault window shows every memory, where it came from, how it is linked and what changed.
+- **You can see it think.** The window opens on a brain in which every memory is a dot. Zoom in until a single dot is
+  easy to click, watch it grow from the first day, or read what the app learned and used since you last looked.
 
 ## How it works
 
@@ -98,6 +100,8 @@ encryption and teaching your app.
 | [`packages/client-ts`](packages/client-ts) | `@engram/client`: starts the service, restarts it if it fails, and formats memories for the prompt |
 | [`packages/ui`](packages/ui) | The vault window: a static page your app hosts |
 | [`packages/protocol`](packages/protocol) | The protocol's methods, limits and error codes, shared by all of the above |
+
+![The list view, with one proven lesson open](docs/images/vault-window.png)
 
 ## Status
 

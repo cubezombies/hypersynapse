@@ -109,7 +109,8 @@ test('search is shared between the top bar and the filters, and lists its hits',
   type(top, 'zebra');
   expect(side.value).toBe('zebra');
   await until(() => document.querySelector('aside.detail h2')?.textContent === '2 found');
-  expect([...document.querySelectorAll('aside.detail .catch-item')].map((b) => b.textContent)).toEqual(['Title m2', 'Title m1']);
+  expect(text()).toContain('Best match first.');
+  expect([...document.querySelectorAll('aside.detail .catch-item')].map((b) => b.textContent)).toEqual(['Title m1', 'Title m2']); // as the service ranked them
   expect((calls('brain.match').at(-1) as any)[1].filters.search).toBe('zebra');
   type(side, '');
   expect(top.value).toBe('');

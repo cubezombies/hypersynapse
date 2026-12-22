@@ -134,6 +134,16 @@ test('match uses the same filters as the graph', () => {
   expect(matched.total).toBe(1);
 });
 
+test('a search gives the best match first', () => {
+  w({ title: 'zebra notes', body: 'nothing else' });
+  w({ title: 'crossing notes', body: 'nothing else' });
+  const best = w({ title: 'zebra crossing', body: 'both words' });
+  w({ title: 'a zebra in a long title about very many other things', body: 'zebra' });
+  const seqs = brainMatch(ctx, { filters: { search: 'zebra crossing' } }).seqs;
+  expect(seqs).toHaveLength(4);
+  expect(brainPage(ctx, { limit: 1, ids: [best.id] }).columns.seq).toEqual([seqs[0]]);
+});
+
 test('50,000 memories page out without holding up recall', () => {
   seed(50_000);
   allPages(10_000);

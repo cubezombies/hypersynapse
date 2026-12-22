@@ -21,7 +21,7 @@ export interface BrainView {
   flyTo(ids: string[]): void;
   setFilters(f: GraphFilters | null): Promise<void>;
   isolate(kind: Kind | null): void;
-  /** What the filters keep, most used first; null without filters. */
+  /** What the filters keep, best match first when searching; null without filters. */
   matches(max: number): { ids: string[]; total: number } | null;
   /** Stop drawing and polling while another view is open. */
   pause(): void;
@@ -43,6 +43,8 @@ const SMALL = 300;
 const LINES = 200;
 const NAMES_FROM = 5;
 const NAMES = 24;
+/** With this many dots in view or fewer, single dots can be clicked, so names keep off them. */
+const APART = 600;
 const LISTED = 200;
 const MARKED = 8;
 const CLICK_PX = 5;
@@ -115,6 +117,7 @@ export function createBrainView(o: BrainOptions): BrainView {
   let listTimer: ReturnType<typeof setTimeout> | undefined;
   let namesAt = 0;
   let near: number[] = [];
+  let clear: number[] = [];
   let active = -1;
   let listed: number[] = [];
   let hover: { x: number; y: number } | null = null;
@@ -198,7 +201,10 @@ export function createBrainView(o: BrainOptions): BrainView {
       namesAt = at;
       const crowdFits = camera.zoom >= NAMES_FROM || (small() && !front);
       // With something chosen, only its own neighbours are named; the rest is background.
-      near = crowdFits ? inView(front ? { ...dots(), shown: live.map((v, i) => (v && front!.has(i) ? 1 : 0)) } : dots(), camera, size, NAMES).items : [];
+      const lit = front ? { ...dots(), shown: live.map((v, i) => (v && front!.has(i) ? 1 : 0)) } : dots();
+      near = crowdFits ? inView(lit, camera, size, NAMES).items : [];
+      const seen = near.length || marked.length ? inView(lit, camera, size, APART) : null;
+      clear = seen && seen.total <= APART ? seen.items : [];
     }
     const wanted = [...new Set([...marked, ...near])].slice(0, NAMES);
     const missing = wanted.map((i) => source.data.ids[i]).filter((id) => source.data.title(id) === undefined);
@@ -209,7 +215,7 @@ export function createBrainView(o: BrainOptions): BrainView {
       project(camera, size, ...point(i), out);
       const [x, y, z] = out;
       return { x, y, visible: live[i] === 1 && x >= 0 && x <= size.w && y >= 0 && y <= size.h && (camera.zoom < 3.5 || z > 0) };
-    });
+    }, clear);
   }
 
   // ---- choosing ----
@@ -291,7 +297,8 @@ export function createBrainView(o: BrainOptions): BrainView {
   canvas.addEventListener('pointerleave', () => { hover = null; tip.hidden = true; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('dblclick', (e) => { const p = local(e); goal = zoomAt(goal, size, 3, p.x, p.y); touched(); });
-  canvas.addEventListener('wheel', (e) => {
+  // Names lie over the picture: the wheel means the same there.
+  for (const over of [canvas, labels.element]) over.addEventListener('wheel', (e) => {
     e.preventDefault();
     const p = local(e);
     goal = zoomAt(goal, size, Math.exp(-e.deltaY * 0.0022), p.x, p.y);
@@ -448,7 +455,7 @@ export function createBrainView(o: BrainOptions): BrainView {
     matches(max) {
       if (!matched) return null;
       const d = source.data;
-      const found = [...matched].filter((i) => d.shown[i]).sort((a, b) => d.recalls[b] - d.recalls[a] || a - b);
+      const found = [...matched].filter((i) => d.shown[i]); // in the order the service ranked them
       return { ids: found.slice(0, max).map((i) => d.ids[i]), total: found.length };
     },
     pause() {

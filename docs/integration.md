@@ -125,6 +125,15 @@ contextBridge.exposeInMainWorld('vaultCall', (method, params) => ipcRenderer.inv
 
 Only the vault window should get this bridge; it carries user scope.
 
+The window opens on the brain, where every memory is a dot. It needs:
+
+- **A service with protocol 1.4 or later.** Ship the window and the service from the same Engram version.
+- **Every method passed through.** If your bridge has a list of allowed methods, add `brain.page`, `brain.titles`,
+  `brain.connections`, `brain.match`, `catchup.get` and `catchup.seen`. The bridge above passes them already.
+- **WebGL2 in the webview.** Without it the window says so and shows the memory list instead; everything else works.
+
+The page still needs no script, style or network permission beyond the CSP it ships with. A host can load it as before.
+
 ## 7. Housekeeping and backups
 
 Each vault looks after itself. Shortly after the first `hello` (at the host's next call, which is where the

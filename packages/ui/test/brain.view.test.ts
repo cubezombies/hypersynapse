@@ -209,6 +209,25 @@ test('markup and odd text in a title stay text', async () => {
   expect(label.getAttribute('dir')).toBe('auto');
 });
 
+test('the wheel zooms with the pointer over a name too', async () => {
+  seed(30);
+  await open();
+  await advance(500);
+  $('.brain-label').dispatchEvent(new WheelEvent('wheel', { deltaY: -800, clientX: 500, clientY: 350, cancelable: true, bubbles: true }));
+  await advance(1500);
+  expect(camera().zoom).toBeGreaterThan(4);
+});
+
+test('a chosen memory keeps its name among many dimmed dots', async () => {
+  seed(600);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(240);
+  await open();
+  view.select('m1');
+  await advance(1500);
+  const own = [...view.element.querySelectorAll<HTMLElement>('.brain-label')].find((l) => l.textContent === memories[1].title)!;
+  expect(own.style.visibility).toBe('visible');
+});
+
 test('an empty vault says how memories arrive; a small one shows the outline and larger dots; a large one does not', async () => {
   memories = [];
   await open();

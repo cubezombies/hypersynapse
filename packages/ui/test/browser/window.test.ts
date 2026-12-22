@@ -1,7 +1,7 @@
 import { test, expect, describe, beforeAll, afterAll, afterEach } from 'vitest';
 import { resolve } from 'node:path';
 import { build } from 'vite';
-import { PROTOCOL_VERSION } from '@engram/protocol';
+import { KINDS, PROTOCOL_VERSION } from '@engram/protocol';
 import { freshDir } from '../../../service/test/helpers.js';
 import { vaultCtx } from '../../../service/test/memHarness.js';
 import { registerHandlers } from '../../../service/src/handlers.js';
@@ -11,6 +11,7 @@ import { writeMemory } from '../../../service/src/memory/memories.js';
 import { recall } from '../../../service/src/recall/recall.js';
 import { project, type Camera } from '../../src/brain/camera.js';
 import { position } from '../../src/brain/layout.js';
+import { newId } from '../../../service/src/ids.js';
 import type { OpenVault } from '../../../service/src/store/db.js';
 import { findBrowser, openWindow, type Page } from './driver.js';
 
@@ -153,4 +154,82 @@ describe.skipIf(!browser)('in a real browser', () => {
     expect(await page.eval('document.activeElement.textContent')).toContain('Catch up');
     expect(await page.eval('document.documentElement.scrollWidth')).toBe(700);
   }, 30_000);
+
+  /** A vault of `n` memories opened in the window: how long until the first dots, and until all of them. */
+  async function openBig(n: number): Promise<{ ids: string[]; first: number; all: number; gpu: string }> {
+    const big = vaultCtx('demo-assistant');
+    small = { vault, ctx };
+    ({ vault, ctx } = big);
+    const now = Date.now();
+    const insert = ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, last_used_at)
+      VALUES(?, ?, ?, ?, '[]', 'active', 'model', 'untrusted', 0.5, NULL, ?, ?, 'demo-assistant', ?)`);
+    const ids: string[] = [];
+    ctx.db.exec('BEGIN');
+    for (let i = 0; i < n; i += 1) {
+      const id = newId(), at = new Date(now - (n - i) * 60_000).toISOString();
+      ids.push(id);
+      insert.run(id, KINDS[i % KINDS.length], `Big memory ${i}`, `Body number ${i}.`, at, at, at);
+    }
+    ctx.db.exec('COMMIT');
+    let asked = 0;
+    page = await openWindow({ dist, reducedMotion: true, call: (m, p) => { if (m === 'brain.page') asked ||= Date.now(); return call(m, p); } });
+    const text = `(document.querySelector('.brain-status')?.textContent ?? '')`;
+    await page.until(`/^Loading [1-9]|memories$/.test(${text})`, 20_000);
+    const first = Date.now() - asked;
+    await page.until(`${text} === '${n.toLocaleString('en-US')} memories'`, 40_000);
+    const all = Date.now() - asked;
+    const gpu = await page.eval(`(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); })()`);
+    console.log(`${n} memories: first dots after ${first} ms, all after ${all} ms, drawn by ${gpu}`);
+    return { ids, first, all, gpu };
+  }
+  let small: { vault: OpenVault; ctx: Ctx } | null = null;
+  const closeBig = () => { if (small) { vault.close(); ({ vault, ctx } = small); small = null; } };
+  afterEach(closeBig);
+
+  /** Fly to a memory through the search, zoom in to 40x at its dot, click the dot, and read what opened. */
+  async function clickAt40(id: string, n: number): Promise<string> {
+    await search(`"Big memory ${n}"`);
+    await page.until(`${HEADING}?.endsWith('found') && [...document.querySelectorAll('.catch-item')].some((b) => b.textContent === 'Big memory ${n}')`);
+    await page.eval(`[...document.querySelectorAll('.catch-item')].find((b) => b.textContent === 'Big memory ${n}').click()`);
+    await page.until(`document.querySelector('aside.detail').innerText.includes('Body number ${n}.')`);
+    await search('');
+    await page.eval(`document.querySelector('.back').click()`);
+    await page.until(`${HEADING} === 'Catch up'`);
+    await new Promise((r) => setTimeout(r, 300)); // the cleared search settles
+    let p = await spot(id, KINDS[n % KINDS.length]);
+    const zoom = Number(await page.eval(`document.querySelector('.brain-canvas').dataset.camera.split(',')[4]`));
+    await page.wheel(p.x, p.y, -Math.log(40 / zoom) / 0.0022);
+    await page.until(`Math.abs(Number(document.querySelector('.brain-canvas').dataset.camera?.split(',')[4]) - 40) < 0.5`);
+    p = await spot(id, KINDS[n % KINDS.length]);
+    // Nothing may lie over a dot that is close enough to pick: names, which arrive a little later, keep clear of it.
+    await page.until(`document.querySelector('.brain-label') !== null`);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await page.eval(`(e => e.classList.contains('brain-canvas') ? 'the brain' : e.outerHTML.slice(0, 200))(document.elementFromPoint(${p.x}, ${p.y}))`)).toBe('the brain');
+    await page.click(p.x, p.y);
+    await page.until(`document.querySelector('aside.detail').innerText.includes('Body number') || ${HEADING}?.endsWith('memories here')`);
+    const opened = await page.eval<string>(`document.querySelector('aside.detail').innerText`);
+    await page.eval(`document.querySelector('.back').click()`);
+    await page.key('Home');
+    await page.eval(`document.querySelector('.brain-canvas').focus()`);
+    await page.key('Home');
+    return opened;
+  }
+
+  test('50,000 memories show first dots within 1 s and all within 4 s, and dots open what they are', async () => {
+    const { ids, first, all, gpu } = await openBig(50_000);
+    if (!/swiftshader|software|basic render/i.test(gpu)) { expect(first).toBeLessThan(1000); expect(all).toBeLessThan(4000); }
+    let alone = 0;
+    for (let k = 0; k < 20; k += 1) {
+      const n = k * 2467 + 11;
+      const opened = await clickAt40(ids[n], n);
+      // Two dots can line up exactly from one side: then a short list names both.
+      if (opened.includes(`Body number ${n}.`)) alone += 1; else expect(opened).toContain(`Big memory ${n}`);
+    }
+    expect(alone).toBeGreaterThanOrEqual(18);
+  }, 90_000);
+
+  test('100,000 memories still load completely and stay usable', async () => {
+    const { ids } = await openBig(100_000);
+    expect(await clickAt40(ids[77_777], 77_777)).toContain('77777');
+  }, 90_000);
 });

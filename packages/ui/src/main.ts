@@ -122,7 +122,7 @@ export async function boot(): Promise<() => void> {
   function showHits(): boolean {
     const found = filters.search.value.trim() ? brain?.matches(HITS) : null;
     if (!found) return false;
-    void showList('hits', `${found.total.toLocaleString()} found`, found.ids, found.total > found.ids.length ? `The ${HITS} used most are listed.` : 'Most used first.');
+    void showList('hits', `${found.total.toLocaleString()} found`, found.ids, found.total > found.ids.length ? `The ${HITS} best matches are listed.` : 'Best match first.');
     return true;
   }
 

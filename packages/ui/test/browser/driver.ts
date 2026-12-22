@@ -126,7 +126,7 @@ export async function openWindow(opts: {
       const end = Date.now() + ms;
       let last: unknown;
       for (;;) {
-        try { const v = await evaluate(js); if (v) return v; last = v; } catch (e) { last = e; }
+        try { const v = await evaluate(js); if (v) return v; last = v; } catch (e) { if (String(e).includes('SyntaxError')) throw e; last = e; }
         if (Date.now() > end) throw new Error(`timed out waiting for ${js} (last: ${String(last)}; page errors: ${errors.join(' | ') || 'none'})`);
         await wait(50);
       }

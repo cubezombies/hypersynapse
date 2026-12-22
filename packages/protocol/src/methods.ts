@@ -481,6 +481,7 @@ export const METHODS = {
       total: z.number().int()
     })
   },
+  // Which memories the filters keep; best match first when there is a search.
   'brain.match': {
     scope: 'user',
     params: z.object({ filters: GraphFiltersSchema }),

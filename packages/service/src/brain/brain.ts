@@ -1,5 +1,6 @@
 import { KINDS, STATUSES, BRAIN_FLAGS, type Kind, type LinkType, type ParamsOf, type Status } from '@engram/protocol';
 import { filterSql } from '../graph/graph.js';
+import { ftsQuery } from '../search/fts.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 interface Row {
@@ -62,10 +63,14 @@ export function brainConnections(ctx: Ctx, p: ParamsOf<'brain.connections'>) {
   return { links, associations, total };
 }
 
-/** Which memories the filters keep, as `seq` numbers, so a search can dim dots that are already loaded. */
+/** Which memories the filters keep, as `seq` numbers, so a search can dim dots that are already loaded. Best match first when searching. */
 export function brainMatch(ctx: Ctx, p: ParamsOf<'brain.match'>) {
   const w = filterSql(p.filters);
-  const seqs = (ctx.db.prepare(`SELECT m.seq FROM memories m WHERE ${w.sql} ORDER BY m.seq`).all(...w.args) as Array<{ seq: number }>).map((r) => r.seq);
+  const query = p.filters.search === undefined ? null : ftsQuery(p.filters.search);
+  const rows = query
+    ? ctx.db.prepare(`SELECT m.seq FROM memories_fts JOIN memories m ON m.seq = memories_fts.rowid WHERE memories_fts MATCH ? AND ${w.sql} ORDER BY bm25(memories_fts), m.seq`).all(query, ...w.args)
+    : ctx.db.prepare(`SELECT m.seq FROM memories m WHERE ${w.sql} ORDER BY m.seq`).all(...w.args);
+  const seqs = (rows as Array<{ seq: number }>).map((r) => r.seq);
   return { seqs, total: seqs.length };
 }
 
