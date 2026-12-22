@@ -13,7 +13,13 @@ export const ERROR_CODES = {
   IMPORT_INVALID: 1007,
   REQUEST_TOO_LARGE: 1008,
   NOT_ALLOWED: 1009,
-  NOT_A_VAULT: 1010
+  NOT_A_VAULT: 1010,
+  /** The vault is encrypted and no key was given (or the file is not a vault at all). */
+  KEY_REQUIRED: 1011,
+  /** The key does not open the vault: wrong key, or a damaged file. */
+  KEY_WRONG: 1012,
+  /** A key was given for a vault that is not encrypted. */
+  NOT_ENCRYPTED: 1013
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

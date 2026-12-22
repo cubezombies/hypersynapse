@@ -4,7 +4,7 @@ import { openVault, type OpenVault } from '../src/store/db.js';
 import { createDispatcher, type Ctx, type Handlers } from '../src/rpc/dispatch.js';
 import { serveStdio } from '../src/rpc/server.js';
 import { createCoreHandlers } from '../src/rpc/core.js';
-import { freshDir } from './helpers.js';
+import { freshDir, TEST_KEY } from './helpers.js';
 
 export interface Harness {
   input: PassThrough;
@@ -20,7 +20,7 @@ export interface Harness {
 
 /** A vault, a dispatcher over the given handlers, and stdio streams held in memory. */
 export function harness(extra: Handlers = {}, opts: { readOnly?: boolean; lineMaxBytes?: number } = {}): Harness {
-  const vault = openVault(join(freshDir('rpc'), 'vault.db'), 'test');
+  const vault = openVault(join(freshDir('rpc'), 'vault.db'), 'test', { key: TEST_KEY });
   const ctx: Ctx = { db: vault.db, readOnly: opts.readOnly ?? vault.readOnly, appId: 'test', formatVersion: vault.formatVersion, now: () => new Date(), vault };
   const dispatch = createDispatcher({ ...createCoreHandlers({ requestShutdown: () => {} }), ...extra }, ctx);
   const input = new PassThrough();

@@ -2,6 +2,7 @@ import { test, expect, beforeEach, afterEach } from 'vitest';
 import { writeFileSync, readdirSync, mkdirSync, rmSync, existsSync, copyFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { Db } from '../src/store/sqlite.js';
+import { TEST_KEY } from './helpers.js';
 import { vaultCtx } from './memHarness.js';
 import { writeMemory, listMemories } from '../src/memory/memories.js';
 import { recall } from '../src/recall/recall.js';
@@ -25,7 +26,7 @@ test('takeBackup writes a consistent copy into backups/', () => {
   const { file, bytes } = takeBackup(ctx, NOW);
   expect(file).toBe('vault-20260601120000.db');
   expect(bytes).toBeGreaterThan(0);
-  const copy = new Db(join(backupDir(vault.path), file), { readOnly: true });
+  const copy = new Db(join(backupDir(vault.path), file), { readOnly: true, key: TEST_KEY });
   expect(copy.prepare('SELECT count(*) AS c FROM memories').get()).toEqual({ c: 2 });
   copy.close();
 });
@@ -83,7 +84,7 @@ test('restore round trip keeps a before-restore copy and leaves a working vault'
   expect(r.restoredFrom).toBe(file);
   expect(r.savedCurrentAs).toBe('vault-before-restore-20260601130000.db');
   expect(titles()).toEqual(['A']);
-  const saved = new Db(join(backupDir(vault.path), r.savedCurrentAs), { readOnly: true });
+  const saved = new Db(join(backupDir(vault.path), r.savedCurrentAs), { readOnly: true, key: TEST_KEY });
   expect((saved.prepare('SELECT title FROM memories ORDER BY title').all() as any[]).map((m) => m.title)).toEqual(['A', 'B']);
   saved.close();
   expect(ctx.db.prepare("SELECT count(*) AS c FROM events WHERE type = 'restored'").get()).toEqual({ c: 1 });
@@ -126,7 +127,7 @@ test('a restore that fails after the swap puts the vault back and keeps serving'
   const dir = backupDir(vault.path);
   mkdirSync(dir, { recursive: true });
   // Passes the checks (right app, older format, has a memories relation) but cannot be migrated.
-  const raw = new Db(join(dir, 'vault-20260104000000.db'));
+  const raw = new Db(join(dir, 'vault-20260104000000.db'), { key: TEST_KEY });
   raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy'); CREATE VIEW memories AS SELECT 1 AS id");
   raw.close();
   expect(() => restoreBackup(ctx, 'vault-20260104000000.db', NOW)).toThrow();

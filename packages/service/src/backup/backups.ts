@@ -1,8 +1,8 @@
 import { mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { Db } from '../store/sqlite.js';
+import { Db, type Key } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES } from '@engram/protocol';
-import { openVault, stamp, type OpenVault } from '../store/db.js';
+import { isPlainDatabase, openVault, stamp, type OpenVault } from '../store/db.js';
 import { housekeepingIdle } from '../housekeeping/flight.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
 import { appendEvent } from '../events/events.js';
@@ -105,11 +105,14 @@ export function listBackups(vaultPath: string) {
   return out;
 }
 
-function checkBackup(path: string, appId: string): void {
+function checkBackup(path: string, appId: string, key: Key | undefined): void {
   const refuse = (why: string) => new VaultError(ERROR_CODES.NOT_A_VAULT, `this backup cannot be restored: ${why}`, { reason: why });
   let db: Db | null = null;
   try {
-    db = new Db(path, { readOnly: true });
+    const plain = isPlainDatabase(path);
+    if (key && plain) throw refuse('it is not encrypted, and this vault is');
+    if (!key && !plain) throw refuse('it is encrypted, or it is not an Engram vault');
+    db = new Db(path, { readOnly: true, key });
     const meta = new Map((db.prepare('SELECT key, value FROM meta').all() as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
     if (meta.get('appId') !== appId) throw refuse(`it belongs to "${meta.get('appId') ?? 'no app'}"`);
     const format = Number(meta.get('formatVersion'));
@@ -118,7 +121,7 @@ function checkBackup(path: string, appId: string): void {
     db.prepare('SELECT 1 FROM memories LIMIT 1').get();
   } catch (error) {
     if (error instanceof VaultError) throw error;
-    throw refuse('it is not an Engram vault');
+    throw refuse(key ? 'it was made with another key, or it is not an Engram vault' : 'it is not an Engram vault');
   } finally {
     db?.close();
   }
@@ -136,7 +139,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
     throw new VaultError(ERROR_CODES.INVALID_PARAMS, `no backup named ${file}; use backup.list`, { file });
   }
   const source = join(backupDir(vault.path), file);
-  checkBackup(source, ctx.appId);
+  checkBackup(source, ctx.appId, vault.key);
 
   const savedCurrentAs = `${baseName(vault.path)}-before-restore-${stamp(now)}.db`;
   const saved = join(backupDir(vault.path), savedCurrentAs);
@@ -147,7 +150,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   const swapIn = (from: string): OpenVault => {
     for (const suffix of ['-wal', '-shm']) rmSync(vault.path + suffix, { force: true });
     copyFileSync(from, vault.path);
-    return openVault(vault.path, ctx.appId, { heldLock: release });
+    return openVault(vault.path, ctx.appId, { heldLock: release, key: vault.key });
   };
   let fresh: OpenVault;
   try {

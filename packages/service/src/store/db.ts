@@ -1,5 +1,5 @@
-import { Db } from './sqlite.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { Db, type Key } from './sqlite.js';
+import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@engram/protocol';
 import { acquireLock } from './lock.js';
@@ -14,10 +14,45 @@ export interface OpenVault {
   readOnly: boolean;
   formatVersion: number;
   path: string;
+  /** Set for an encrypted vault. Not enumerable, so it never lands in a log or in JSON. */
+  readonly key?: Key;
   close(): void;
   /** Close the database but keep the lock; returns its release. A restore swaps the file under the lock. */
   closeKeepingLock(): () => void;
 }
+
+/** Whether the file is an ordinary, readable SQLite database: an encrypted one starts with random bytes. */
+export function isPlainDatabase(path: string): boolean {
+  const head = Buffer.alloc(16);
+  const fd = openSync(path, 'r');
+  try { readSync(fd, head, 0, 16, 0); } finally { closeSync(fd); }
+  return head.toString('latin1') === 'SQLite format 3\0';
+}
+
+/** Refuse a key that cannot be right before anything touches the file. */
+function checkKey(path: string, key: Key | undefined): void {
+  if (statSync(path).size === 0) return;
+  const plain = isPlainDatabase(path);
+  if (plain && key) throw new VaultError(ERROR_CODES.NOT_ENCRYPTED, 'a key was given, but this vault is not encrypted');
+  if (!plain && !key) throw new VaultError(ERROR_CODES.KEY_REQUIRED, 'this vault is encrypted and needs its key (or the file is not a vault)');
+}
+
+/** Open a connection and make sure the key fits. */
+function connect(path: string, opts: { readOnly?: boolean; key?: Key }): Db {
+  const db = new Db(path, opts);
+  try {
+    db.prepare('SELECT count(*) FROM sqlite_master').get();
+    return db;
+  } catch (error) {
+    db.close();
+    if (opts.key && (error as { code?: string }).code === 'SQLITE_NOTADB') {
+      throw new VaultError(ERROR_CODES.KEY_WRONG, 'the key does not open this vault: it is the wrong key, or the file is damaged');
+    }
+    throw error;
+  }
+}
+
+const withKey = <T extends object>(vault: T, key: Key | undefined): T => Object.defineProperty(vault, 'key', { value: key, enumerable: false });
 
 /** Close once: a second close (a restore rolling back, say) does nothing. */
 function closer(handle: Db, release: () => void): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
@@ -83,7 +118,7 @@ function migrate(db: Db, from: number): void {
  * Open (creating if needed) the vault at `path` for `appId`: take the lock, open, apply pragmas and migrate.
  * A vault written by a newer format opens read-only. A vault that belongs to a different app is refused.
  */
-export function openVault(path: string, appId: string, opts: { heldLock?: () => void } = {}): OpenVault {
+export function openVault(path: string, appId: string, opts: { heldLock?: () => void; key?: Key } = {}): OpenVault {
   const full = resolve(path);
   mkdirSync(dirname(full), { recursive: true });
   // A caller that already holds the lock (a restore) passes its release; on failure the lock stays with it.
@@ -93,7 +128,8 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
 
   try {
     const isNew = !existsSync(full);
-    db = new Db(full);
+    if (!isNew) checkKey(full, opts.key);
+    db = connect(full, { key: opts.key });
     // Another program's database passed by mistake is refused before anything (even WAL mode) changes it.
     if (!isNew && !tableExists(db, 'meta') && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get() !== undefined) {
       throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this file is a SQLite database but not an Engram vault', { path: full });
@@ -120,10 +156,10 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
       }
       if (version > CURRENT_FORMAT) {
         db.close();
-        db = new Db(full, { readOnly: true });
+        db = connect(full, { readOnly: true, key: opts.key });
         applyPragmas(db, true);
         const handle = db;
-        return { db: handle, readOnly: true, formatVersion: version, path: full, ...closer(handle, release) };
+        return withKey({ db: handle, readOnly: true, formatVersion: version, path: full, ...closer(handle, release) }, opts.key);
       }
       if (version < CURRENT_FORMAT) {
         const backup = `${full}.bak-${version}-${stamp(new Date())}`;
@@ -134,7 +170,7 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
     }
 
     const handle = db;
-    return { db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release) };
+    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release) }, opts.key);
   } catch (error) {
     try { db?.close(); } catch { /* already closed */ }
     releaseOnFailure();

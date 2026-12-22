@@ -2,6 +2,7 @@ import { test, expect, beforeEach, afterEach } from 'vitest';
 import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
 import { Db } from '../src/store/sqlite.js';
+import { TEST_KEY } from './helpers.js';
 import { vaultCtx } from './memHarness.js';
 import { writeMemory } from '../src/memory/memories.js';
 import { appendEvent } from '../src/events/events.js';
@@ -35,7 +36,7 @@ test('order is backup, archive, delete, compact, and results are stored', async 
   const r = await runHousekeeping(ctx, new Date(clock));
   expect(r).toMatchObject({ skipped: false, archived: 1, deleted: 0, compactedDays: 1, warnings: [] });
   // The backup was taken before the sweep: in it, the episode is still active.
-  const copy = new Db(join(backupDir(vault.path), (r.backup as { file: string }).file), { readOnly: true });
+  const copy = new Db(join(backupDir(vault.path), (r.backup as { file: string }).file), { readOnly: true, key: TEST_KEY });
   expect(copy.prepare('SELECT status FROM memories WHERE id = ?').get(a.id)).toEqual({ status: 'active' });
   copy.close();
   expect(housekeepingStatus(ctx)).toMatchObject({ lastRun: { at: new Date(clock).toISOString(), archived: 1 }, nextRunAt: new Date(clock + DAY).toISOString() });

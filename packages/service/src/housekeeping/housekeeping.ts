@@ -63,7 +63,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
     }
   }
   if (!ctx.readOnly) {
-    const checkpointer = ctx.vault ? startCheckpointer(ctx.db, ctx.vault.path) : null;
+    const checkpointer = ctx.vault ? startCheckpointer(ctx.db, ctx.vault.path, { key: ctx.vault.key }) : null;
     try {
       await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });
       await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });

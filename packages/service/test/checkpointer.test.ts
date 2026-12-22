@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { test, expect } from 'vitest';
+import { TEST_KEY } from './helpers.js';
 import { vaultCtx } from './memHarness.js';
 import { startCheckpointer } from '../src/store/checkpointer.js';
 
@@ -7,7 +8,7 @@ const pragma = (db: import('../src/store/sqlite.js').Db, sql: string) => db.prep
 
 test('the checkpointer moves WAL checkpoints off the service thread and restores auto-checkpoint on stop', async () => {
   const { vault, ctx } = vaultCtx();
-  const cp = startCheckpointer(ctx.db, vault.path, 20);
+  const cp = startCheckpointer(ctx.db, vault.path, { intervalMs: 20, key: TEST_KEY });
   expect(pragma(ctx.db, 'PRAGMA wal_autocheckpoint').wal_autocheckpoint).toBe(0);
   ctx.db.exec('CREATE TABLE IF NOT EXISTS ckpt_probe(x TEXT)');
   const sizeBefore = statSync(vault.path).size;
