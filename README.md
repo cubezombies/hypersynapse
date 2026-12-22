@@ -11,6 +11,7 @@
 ![TypeScript](https://img.shields.io/badge/client-TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Encryption](https://img.shields.io/badge/encryption-optional-16a34a)
 ![Network](https://img.shields.io/badge/network-none-16a34a)
+![Licence](https://img.shields.io/badge/licence-Apache%202.0-3b82f6)
 
 [Quick start](#quick-start) · [Integration guide](docs/integration.md) · [Protocol reference](docs/protocol.md)
 
@@ -116,7 +117,7 @@ Engram is still young, so expect the API to change before 1.0.
 | | |
 |---|---|
 | Windows x64 | Tested, including the packaged program |
-| macOS and Linux | Not tested yet |
+| macOS and Linux | Not tested yet. If you try it there, please open an issue and say how it went |
 | TypeScript, Node, Electron | Supported |
 | Python | Planned next |
 | Tauri | Planned: a guide for hosting the vault window |
@@ -132,3 +133,7 @@ npm run docs           # regenerate docs/protocol.md
 
 `docs/protocol.md` and `protocol.json` are generated from `packages/protocol/src`, so change the source and not those
 files. The design notes are in [docs/superpowers/specs](docs/superpowers/specs).
+
+## Licence
+
+Engram is released under the [Apache License 2.0](LICENSE).
