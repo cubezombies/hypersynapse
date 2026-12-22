@@ -487,6 +487,28 @@ export const METHODS = {
     result: z.object({ seqs: z.array(z.number().int()), total: z.number().int() })
   },
 
+  // What happened since the user last looked. Section ids and item types are open: a client skips those it does not know.
+  'catchup.get': {
+    scope: 'user',
+    params: z.object({ since: Iso.optional() }),
+    result: z.object({
+      since: Iso,
+      until: Iso,
+      sections: z.array(z.object({
+        id: z.string(),
+        total: z.number().int(),
+        items: z.array(z.object({
+          type: z.string(),
+          at: Iso,
+          memoryIds: z.array(Id),
+          count: z.number().int(),
+          undo: z.object({ sweepId: Id }).optional()
+        }))
+      }))
+    })
+  },
+  'catchup.seen': { scope: 'user', params: z.object({ until: Iso }), result: Ok },
+
   'vault.export': {
     scope: 'user',
     params: z.object({ path: z.string().min(1), includeEmbeddings: z.boolean().optional() }),
@@ -524,6 +546,6 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 const READ_METHODS: readonly MethodName[] = [
   'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export',
-  'brain.page', 'brain.titles', 'brain.connections', 'brain.match'
+  'brain.page', 'brain.titles', 'brain.connections', 'brain.match', 'catchup.get'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));

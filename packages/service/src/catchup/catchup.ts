@@ -1,0 +1,88 @@
+import type { ParamsOf } from '@engram/protocol';
+import { readMeta, writeMeta } from '../store/db.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+const SEEN_KEY = 'catchup_seen_at';
+const FIRST_LOOK_MS = 7 * 86_400_000;
+/** Most items per section, and most memories named per item; the counts stay whole. */
+const SHOWN = 50;
+
+interface Item { type: string; at: string; memoryIds: string[]; count: number; undo?: { sweepId: string } }
+interface Section { id: string; total: number; items: Item[] }
+
+/** Proposed rules wait for the user however old they are. */
+function needsYou(ctx: Ctx): Section {
+  const rows = ctx.db.prepare("SELECT id, created_at FROM memories WHERE kind = 'rule' AND status = 'proposed' ORDER BY seq DESC").all() as Array<{ id: string; created_at: string }>;
+  return { id: 'needs_you', total: rows.length, items: rows.slice(0, SHOWN).map((r) => ({ type: 'rule_proposed', at: r.created_at, memoryIds: [r.id], count: 1 })) };
+}
+
+function learned(ctx: Ctx, since: string, until: string): Section {
+  // Of the episodes only recorded experiences are news: an app may write a plain episode every turn.
+  const from = `FROM events e JOIN memories m ON m.id = e.memory_id AND m.status = 'active'
+    WHERE e.at > ? AND e.at <= ? AND (e.type IN ('lesson_promoted', 'lesson_demoted')
+      OR (e.type = 'written' AND (m.kind IN ('lesson', 'knowledge', 'skill')
+        OR (m.kind = 'episode' AND EXISTS (SELECT 1 FROM experiences x WHERE x.memory_id = m.id)))))`;
+  const total = (ctx.db.prepare(`SELECT count(*) AS n ${from}`).get(since, until) as { n: number }).n;
+  const rows = ctx.db.prepare(`SELECT e.type, e.at, e.memory_id ${from} ORDER BY e.id DESC LIMIT ${SHOWN}`).all(since, until) as Array<{ type: string; at: string; memory_id: string }>;
+  return { id: 'learned', total, items: rows.map((r) => ({ type: r.type, at: r.at, memoryIds: [r.memory_id], count: 1 })) };
+}
+
+/** Recalls as one item. Compacted days keep only a count and the distinct ids, so each id counts once there. */
+function used(ctx: Ctx, since: string, until: string): Section {
+  const rows = ctx.db.prepare("SELECT at, type, data_json FROM events WHERE at > ? AND at <= ? AND type IN ('recalled', 'recalls_compacted') ORDER BY id DESC")
+    .all(since, until) as Array<{ at: string; type: string; data_json: string }>;
+  let total = 0;
+  let newest = '';
+  const uses = new Map<string, number>();
+  for (const r of rows) {
+    const data = JSON.parse(r.data_json) as { ids?: string[]; count?: number };
+    total += r.type === 'recalled' ? 1 : data.count ?? 0;
+    if (r.at > newest) newest = r.at;
+    for (const id of data.ids ?? []) uses.set(id, (uses.get(id) ?? 0) + 1);
+  }
+  const memoryIds = [...uses].sort((a, b) => b[1] - a[1]).slice(0, SHOWN).map(([id]) => id);
+  return { id: 'used', total, items: total ? [{ type: 'recalls', at: newest, memoryIds, count: total }] : [] };
+}
+
+function tidied(ctx: Ctx, since: string, until: string): Section {
+  const rows = ctx.db.prepare("SELECT at, data_json FROM events WHERE at > ? AND at <= ? AND type = 'swept' ORDER BY id DESC").all(since, until) as Array<{ at: string; data_json: string }>;
+  const stillArchived = ctx.db.prepare("SELECT 1 FROM json_each(?) j JOIN memories m ON m.id = j.value WHERE m.status = 'archived' LIMIT 1");
+  const items = rows.slice(0, SHOWN).map((r): Item => {
+    const data = JSON.parse(r.data_json) as { sweepId: string; kind: string; count: number; ids: string[] };
+    if (data.kind !== 'archive') return { type: 'deleted', at: r.at, memoryIds: [], count: data.count };
+    const item: Item = { type: 'archived', at: r.at, memoryIds: data.ids.slice(0, SHOWN), count: data.count };
+    if (stillArchived.get(JSON.stringify(data.ids))) item.undo = { sweepId: data.sweepId };
+    return item;
+  });
+  return { id: 'tidied', total: rows.length, items };
+}
+
+function lastSeen(ctx: Ctx, now: string): string | null {
+  const stored = readMeta(ctx.db, SEEN_KEY);
+  return stored && stored <= now ? stored : null; // a clock that once ran ahead must not hide what is new
+}
+
+/** What happened since the user last looked: counted here, put into words by the window. */
+export function catchUp(ctx: Ctx, p: ParamsOf<'catchup.get'>) {
+  const now = ctx.now();
+  const until = now.toISOString();
+  const since = p.since ? new Date(p.since).toISOString() : lastSeen(ctx, until) ?? new Date(now.getTime() - FIRST_LOOK_MS).toISOString();
+  const sections = [needsYou(ctx), learned(ctx, since, until), used(ctx, since, until), tidied(ctx, since, until)].filter((s) => s.total > 0);
+  return { since, until, sections };
+}
+
+export function catchUpSeen(ctx: Ctx, p: ParamsOf<'catchup.seen'>) {
+  const now = ctx.now().toISOString();
+  const until = new Date(p.until).toISOString();
+  const next = until < now ? until : now;
+  const current = lastSeen(ctx, now);
+  if (!current || next > current) writeMeta(ctx.db, SEEN_KEY, next);
+  return { ok: true as const };
+}
+
+export function catchUpHandlers(): Handlers {
+  return {
+    'catchup.get': (p, ctx) => catchUp(ctx, p),
+    'catchup.seen': (p, ctx) => catchUpSeen(ctx, p)
+  };
+}

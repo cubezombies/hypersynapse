@@ -6,6 +6,7 @@ import { recallHandlers } from './recall/recall.js';
 import { ruleHandlers } from './rules/rules.js';
 import { graphHandlers } from './graph/graph.js';
 import { brainHandlers } from './brain/brain.js';
+import { catchUpHandlers } from './catchup/catchup.js';
 import { listEvents } from './events/events.js';
 import { transferHandlers } from './vault/transfer.js';
 import { settingsHandlers } from './settings/settings.js';
@@ -26,6 +27,7 @@ export function registerHandlers(): Handlers {
     ...ruleHandlers(),
     ...graphHandlers(),
     ...brainHandlers(),
+    ...catchUpHandlers(),
     'events.list': (p, ctx) => listEvents(ctx, p),
     ...transferHandlers(),
     ...settingsHandlers(),

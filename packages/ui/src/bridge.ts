@@ -43,6 +43,8 @@ export const api = {
   brainTitles: fn('brain.titles'),
   brainConnections: fn('brain.connections'),
   brainMatch: fn('brain.match'),
+  catchUp: fn('catchup.get'),
+  catchUpSeen: fn('catchup.seen'),
   exportVault: fn('vault.export'),
   importVault: fn('vault.import'),
   settings: fn('settings.get'),

@@ -57,6 +57,8 @@ export interface UserApi {
   brainTitles: Fn<'brain.titles'>;
   brainConnections: Fn<'brain.connections'>;
   brainMatch: Fn<'brain.match'>;
+  catchUp: Fn<'catchup.get'>;
+  catchUpSeen: Fn<'catchup.seen'>;
   exportVault: Fn<'vault.export'>;
   importVault: Fn<'vault.import'>;
   settings: Fn<'settings.get'>;
@@ -136,6 +138,8 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     brainTitles: bind('brain.titles'),
     brainConnections: bind('brain.connections'),
     brainMatch: bind('brain.match'),
+    catchUp: bind('catchup.get'),
+    catchUpSeen: bind('catchup.seen'),
     exportVault: bind('vault.export'),
     importVault: bind('vault.import'),
     settings: bind('settings.get'),
