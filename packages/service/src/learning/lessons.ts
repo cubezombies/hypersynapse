@@ -1,0 +1,78 @@
+import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { tx } from '../store/db.js';
+import { appendEvent } from '../events/events.js';
+import { requireMemory } from '../memory/memories.js';
+import { getSetting } from '../settings/settings.js';
+import { lessonState } from './state.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+type By = 'feedback' | 'housekeeping' | 'user';
+
+/** Promotions still allowed today (UTC). */
+function promotionsLeft(ctx: Ctx): number {
+  const dayStart = `${ctx.now().toISOString().slice(0, 10)}T00:00:00.000Z`;
+  const { c } = ctx.db.prepare("SELECT count(*) AS c FROM events WHERE type = 'lesson_promoted' AND at >= ?").get(dayStart) as { c: number };
+  return getSetting(ctx.db, 'lessons.promotePerDay') - c;
+}
+
+function promote(ctx: Ctx, id: string, net: number, by: By): void {
+  const at = ctx.now();
+  ctx.db.prepare('UPDATE lesson_state SET proven = 1, unhelpful_streak = 0, changed_at = ? WHERE memory_id = ?').run(at.toISOString(), id);
+  appendEvent(ctx.db, { type: 'lesson_promoted', memoryId: id, data: { net, by }, at });
+}
+
+/** Back to an ordinary memory; the count restarts, so it cannot flap straight back. */
+function demote(ctx: Ctx, id: string, net: number, by: By): void {
+  const at = ctx.now();
+  ctx.db.prepare('UPDATE lesson_state SET proven = 0, net = 0, unhelpful_streak = 0, changed_at = ? WHERE memory_id = ?').run(at.toISOString(), id);
+  appendEvent(ctx.db, { type: 'lesson_demoted', memoryId: id, data: { net, by }, at });
+}
+
+/**
+ * Count one helpful (+1) or unhelpful (-1) use of a lesson, then promote or demote it. Does nothing for other
+ * kinds. A lesson the user confirmed is counted but neither promoted nor demoted: it is always proven.
+ */
+export function creditLesson(ctx: Ctx, id: string, delta: 1 | -1): void {
+  const m = ctx.db.prepare("SELECT status, trust FROM memories WHERE id = ? AND kind = 'lesson'").get(id) as { status: string; trust: string } | undefined;
+  if (!m) return;
+  ctx.db.prepare(`INSERT INTO lesson_state(memory_id, net, unhelpful_streak) VALUES(?, ?, ?)
+    ON CONFLICT(memory_id) DO UPDATE SET net = net + excluded.net,
+      unhelpful_streak = CASE WHEN excluded.net > 0 THEN 0 ELSE unhelpful_streak + 1 END`).run(id, delta, delta > 0 ? 0 : 1);
+  if (m.trust === 'trusted' || m.status !== 'active') return;
+  const s = lessonState(ctx.db, id);
+  if (s.proven) {
+    if (s.unhelpfulStreak >= getSetting(ctx.db, 'lessons.demoteAfterUnhelpful')) demote(ctx, id, s.net, 'feedback');
+  } else if (delta > 0 && s.net >= getSetting(ctx.db, 'lessons.promoteAfter') && promotionsLeft(ctx) > 0) {
+    promote(ctx, id, s.net, 'feedback');
+  }
+}
+
+/** Promote lessons that earned it on a day already full, the most helpful first. Returns how many. */
+export function promoteWaiting(ctx: Ctx): number {
+  return tx(ctx.db, () => {
+    const left = promotionsLeft(ctx);
+    if (left <= 0) return 0;
+    const waiting = ctx.db.prepare(`SELECT m.id, s.net FROM lesson_state s JOIN memories m ON m.id = s.memory_id
+      WHERE s.proven = 0 AND s.net >= ? AND m.kind = 'lesson' AND m.status = 'active' AND m.trust != 'trusted'
+      ORDER BY s.net DESC, m.id LIMIT ?`).all(getSetting(ctx.db, 'lessons.promoteAfter'), left) as Array<{ id: string; net: number }>;
+    for (const w of waiting) promote(ctx, w.id, w.net, 'housekeeping');
+    return waiting.length;
+  });
+}
+
+/** User action: take a proven lesson out of "Lessons learned". It can earn its place again. */
+export function demoteLesson(ctx: Ctx, { id }: { id: string }) {
+  return tx(ctx.db, () => {
+    const m = requireMemory(ctx.db, id);
+    if (m.kind !== 'lesson') throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'only a lesson can be demoted', { id });
+    if (m.trust === 'trusted') throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'you confirmed this lesson, so it is always proven; archive it instead', { id });
+    const s = lessonState(ctx.db, id);
+    if (!s.proven) throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'this lesson is not proven', { id });
+    demote(ctx, id, s.net, 'user');
+    return { memory: m };
+  });
+}
+
+export function lessonHandlers(): Handlers {
+  return { 'lessons.demote': (p, ctx) => demoteLesson(ctx, p) };
+}

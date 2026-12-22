@@ -37,7 +37,9 @@ export const MemorySchema = z.object({
   recallCount: z.number().int(),
   lastRecalledAt: Iso.nullable(),
   helpfulCount: z.number().int(),
-  unhelpfulCount: z.number().int()
+  unhelpfulCount: z.number().int(),
+  // Only memory.get fills this, for lessons: how far the lesson has earned its place in "Lessons learned".
+  lesson: z.object({ proven: z.boolean(), net: z.number().int(), unhelpfulStreak: z.number().int(), reinforced: z.number().int() }).optional()
 });
 
 export const LinkSchema = z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema, createdAt: Iso });
@@ -169,6 +171,8 @@ export const HousekeepingResultSchema = z.object({
   archived: z.number().int(),
   deleted: z.number().int(),
   compactedDays: z.number().int(),
+  /** Lessons promoted by this run (absent in results stored before 1.2.0). */
+  promoted: z.number().int().optional(),
   warnings: z.array(z.string())
 });
 
@@ -326,6 +330,8 @@ export const METHODS = {
       searchMode: z.enum(['hybrid', 'text', 'hybrid-partial'])
     })
   },
+  'lessons.demote': { scope: 'user', params: ById, result: MemoryResult },
+
   'recall.feedback': {
     scope: 'model',
     params: z.object({ memoryIds: z.array(Id).min(1).max(500), helpful: z.boolean() }),

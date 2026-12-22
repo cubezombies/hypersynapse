@@ -4,6 +4,7 @@ import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
+import { lessonState } from '../learning/state.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 // ---- rows ----------------------------------------------------------------------------------------
@@ -141,7 +142,9 @@ export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
 }
 
 export function getMemory(ctx: Ctx, { id }: { id: string }): Memory {
-  return requireMemory(ctx.db, id);
+  const memory = requireMemory(ctx.db, id);
+  if (memory.kind === 'lesson') memory.lesson = lessonState(ctx.db, id);
+  return memory;
 }
 
 export function listMemories(ctx: Ctx, p: ParamsOf<'memory.list'>) {

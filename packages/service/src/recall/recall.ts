@@ -5,6 +5,7 @@ import { ftsQuery } from '../search/fts.js';
 import { appendEvent } from '../events/events.js';
 import { vectorsFor, cosine } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
+import { creditLesson } from '../learning/lessons.js';
 import { getSetting } from '../settings/settings.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
 
@@ -121,11 +122,16 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
 export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recall.feedback'>) {
   return tx(ctx.db, () => {
     const sql = helpful
-      ? 'UPDATE memories SET confidence = min(1.0, confidence + 0.05), helpful_count = helpful_count + 1 WHERE id = ?'
-      : 'UPDATE memories SET confidence = max(0.0, confidence - 0.1), unhelpful_count = unhelpful_count + 1 WHERE id = ?';
+      ? 'UPDATE memories SET confidence = min(1.0, confidence + ?), helpful_count = helpful_count + 1 WHERE id = ?'
+      : 'UPDATE memories SET confidence = max(0.0, confidence - ?), unhelpful_count = unhelpful_count + 1 WHERE id = ?';
+    const amount = getSetting(ctx.db, helpful ? 'feedback.helpfulStep' : 'feedback.unhelpfulStep');
     const stmt = ctx.db.prepare(sql);
     let updated = 0;
-    for (const id of new Set(memoryIds)) updated += Number(stmt.run(id).changes);
+    for (const id of new Set(memoryIds)) {
+      const changed = Number(stmt.run(amount, id).changes);
+      updated += changed;
+      if (changed) creditLesson(ctx, id, helpful ? 1 : -1);
+    }
     markUsed(ctx.db, new Set(memoryIds), ctx.now());
     return { updated };
   });

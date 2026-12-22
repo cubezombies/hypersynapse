@@ -1,0 +1,24 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+/** How far a lesson has earned its place. `net` counts from creation or the last demotion. */
+export interface LessonState { proven: boolean; net: number; unhelpfulStreak: number; reinforced: number }
+
+/** SQL: active lesson `m` (joined to lesson_state `s`) is proven. A lesson the user confirmed always is. */
+const PROVEN_SQL = "m.kind = 'lesson' AND m.status = 'active' AND (m.trust = 'trusted' OR s.proven = 1)";
+
+export function lessonState(db: DatabaseSync, id: string): LessonState {
+  const r = db.prepare(`SELECT m.trust, s.proven, s.net, s.unhelpful_streak AS streak, s.reinforced_count AS reinforced
+    FROM memories m LEFT JOIN lesson_state s ON s.memory_id = m.id WHERE m.id = ?`)
+    .get(id) as { trust: string; proven: number | null; net: number | null; streak: number | null; reinforced: number | null } | undefined;
+  return { proven: r?.trust === 'trusted' || r?.proven === 1, net: r?.net ?? 0, unhelpfulStreak: r?.streak ?? 0, reinforced: r?.reinforced ?? 0 };
+}
+
+export function isProven(db: DatabaseSync, id: string): boolean {
+  return db.prepare(`SELECT 1 FROM memories m LEFT JOIN lesson_state s ON s.memory_id = m.id WHERE m.id = ? AND ${PROVEN_SQL}`).get(id) !== undefined;
+}
+
+/** Proven lessons: the user's own first, then the most helpful. */
+export function provenLessons(db: DatabaseSync, limit: number): string[] {
+  return (db.prepare(`SELECT m.id FROM memories m LEFT JOIN lesson_state s ON s.memory_id = m.id WHERE ${PROVEN_SQL}
+    ORDER BY m.trust = 'trusted' DESC, coalesce(s.net, 0) DESC, m.id LIMIT ?`).all(limit) as Array<{ id: string }>).map((r) => r.id);
+}
