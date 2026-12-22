@@ -8,7 +8,7 @@ import { archiveCandidates, deletionCandidates } from './eligibility.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 /** Memories per transaction; the event loop gets a turn between batches so other calls interleave. */
-export const BATCH = 500;
+export const BATCH = 100;
 const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function recordSweep(ctx: Ctx, kind: 'archive' | 'delete', ids: string[], now: Date): string {
@@ -30,7 +30,7 @@ export async function runArchiveSweep(ctx: Ctx, now: Date): Promise<{ sweepId: s
     const batch = archiveCandidates(ctx.db, now, BATCH);
     if (!batch.length) break;
     tx(ctx.db, () => {
-      for (const id of batch) setStatus(ctx, id, 'archived', { actor: 'policy', reason, event: 'archived' });
+      for (const id of batch) setStatus(ctx, id, 'archived', { actor: 'policy', reason, event: null });
     });
     archived.push(...batch);
     await yieldTurn();

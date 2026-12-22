@@ -129,6 +129,16 @@ const SettingsResult = z.object({
   items: z.array(z.object({ key: SettingKeySchema, value: z.unknown(), source: z.enum(['builtin', 'host', 'user']) }))
 });
 
+export const HousekeepingResultSchema = z.object({
+  at: Iso,
+  skipped: z.boolean(),
+  backup: z.union([z.object({ file: z.string() }), z.object({ error: z.string() })]).nullable(),
+  archived: z.number().int(),
+  deleted: z.number().int(),
+  compactedDays: z.number().int(),
+  warnings: z.array(z.string())
+});
+
 const Ok = z.object({ ok: z.literal(true) });
 const MemoryResult = z.object({ memory: MemorySchema });
 const ById = z.object({ id: Id });
@@ -159,6 +169,13 @@ export const METHODS = {
 
   'housekeeping.undo': { scope: 'user', params: z.object({ sweepId: Id }), result: z.object({ restored: z.number().int() }) },
   'housekeeping.previewDeletion': { scope: 'user', params: z.object({}), result: z.object({ count: z.number().int() }) },
+
+  'housekeeping.run': { scope: 'user', params: z.object({}), result: HousekeepingResultSchema },
+  'housekeeping.status': {
+    scope: 'user',
+    params: z.object({}),
+    result: z.object({ lastRun: HousekeepingResultSchema.nullable(), nextRunAt: Iso.nullable(), warnings: z.array(z.string()) })
+  },
 
   'backup.now': { scope: 'user', params: z.object({}), result: z.object({ file: z.string(), bytes: z.number().int() }) },
   'backup.list': {
@@ -366,7 +383,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'settings.get', 'housekeeping.previewDeletion', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
+  'hello', 'settings.get', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));

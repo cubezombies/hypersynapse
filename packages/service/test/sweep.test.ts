@@ -49,6 +49,13 @@ test('archives eligible memories with a policy revision and one swept event', as
   expect(ctx.db.prepare('SELECT count(*) AS c FROM sweeps').get()).toEqual({ c: 1 });
 });
 
+test('a sweep writes no per-memory archived events, only its one swept event', async () => {
+  w(); w(); w();
+  await runArchiveSweep(ctx, later(91));
+  expect(events('archived')).toHaveLength(0);
+  expect(events('swept')).toHaveLength(1);
+});
+
 test('nothing eligible: no event and no sweep id', async () => {
   w();
   expect(await runArchiveSweep(ctx, later(10))).toEqual({ sweepId: null, archived: 0 });

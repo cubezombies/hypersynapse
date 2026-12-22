@@ -37,11 +37,12 @@ function archiveWhere(db: DatabaseSync, now: Date): { sql: string; args: string[
   return { sql, args: [cutoff(now, getSetting(db, 'retention.archiveAfterDays'))] };
 }
 
-/** Ids the next archive sweep would take, least recently used first. */
+/** Ids the next archive sweep would take (in no particular order). */
 export function archiveCandidates(db: DatabaseSync, now: Date, limit: number): string[] {
   const where = archiveWhere(db, now);
   if (!where) return [];
-  return (db.prepare(`SELECT m.id FROM memories m WHERE ${where.sql} ORDER BY m.last_used_at, m.id LIMIT ?`)
+  // No ORDER BY: every eligible memory goes in the same run, and an unsorted LIMIT stops early on big vaults.
+  return (db.prepare(`SELECT m.id FROM memories m WHERE ${where.sql} LIMIT ?`)
     .all(...where.args, limit) as Array<{ id: string }>).map((r) => r.id);
 }
 
@@ -62,5 +63,5 @@ export function deletionCandidates(db: DatabaseSync, now: Date, limit: number, o
     WHERE m.status = 'archived' AND ${kindsIn(getSetting(db, 'deletion.kinds'))}
       AND ${LAST_STATUS('actor')} = 'policy' AND ${LAST_STATUS('at')} < ?
       AND m.last_used_at <= ${LAST_STATUS('at')} AND NOT ${PROTECTED_SQL}
-    ORDER BY m.last_used_at, m.id LIMIT ?`).all(before, limit) as Array<{ id: string }>).map((r) => r.id);
+    LIMIT ?`).all(before, limit) as Array<{ id: string }>).map((r) => r.id);
 }

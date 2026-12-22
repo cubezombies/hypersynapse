@@ -1,0 +1,79 @@
+import { readMeta, writeMeta } from '../store/db.js';
+import { getSetting } from '../settings/settings.js';
+import { takeBackup, backupDue, rotateBackups } from '../backup/backups.js';
+import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
+import { compactRecalls } from '../retention/compact.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+export const HOUSEKEEPING_INTERVAL_MS = 86_400_000;
+
+export interface HousekeepingResult {
+  at: string;
+  skipped: boolean;
+  backup: { file: string } | { error: string } | null;
+  archived: number;
+  deleted: number;
+  compactedDays: number;
+  warnings: string[];
+}
+
+// A read-only vault cannot store its result, so the last one is also kept here.
+const lastInMemory = new WeakMap<Ctx, HousekeepingResult>();
+
+function lastRun(ctx: Ctx): HousekeepingResult | null {
+  const remembered = lastInMemory.get(ctx);
+  if (remembered) return remembered;
+  const raw = readMeta(ctx.db, 'housekeeping.lastResult');
+  return raw ? (JSON.parse(raw) as HousekeepingResult) : null;
+}
+
+/**
+ * Backup (when due) → archive sweep → deletion sweep → recall compaction. Skipped if a run happened in the
+ * last 24 h, unless forced. Each step's failure is a warning, never fatal. A read-only vault is only backed up.
+ */
+export async function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
+  const previous = lastRun(ctx);
+  if (!opts.force && previous && now.getTime() - Date.parse(previous.at) < HOUSEKEEPING_INTERVAL_MS) {
+    return { ...previous, skipped: true };
+  }
+
+  const result: HousekeepingResult = { at: now.toISOString(), skipped: false, backup: null, archived: 0, deleted: 0, compactedDays: 0, warnings: [] };
+  const step = async (name: string, fn: () => Promise<void> | void) => {
+    try { await fn(); } catch (error) { result.warnings.push(`${name}: ${(error as Error).message}`); }
+  };
+
+  if (ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
+    try {
+      result.backup = { file: takeBackup(ctx, now).file };
+      rotateBackups(ctx.vault.path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'));
+    } catch (error) {
+      result.backup = { error: (error as Error).message };
+      result.warnings.push(`backup: ${(error as Error).message}`);
+    }
+  }
+  if (!ctx.readOnly) {
+    await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });
+    await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
+    await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
+    writeMeta(ctx.db, 'housekeeping.lastRunAt', result.at);
+    writeMeta(ctx.db, 'housekeeping.lastResult', JSON.stringify(result));
+  }
+  lastInMemory.set(ctx, result);
+  return result;
+}
+
+export function housekeepingStatus(ctx: Ctx) {
+  const last = lastRun(ctx);
+  return {
+    lastRun: last,
+    nextRunAt: last ? new Date(Date.parse(last.at) + HOUSEKEEPING_INTERVAL_MS).toISOString() : null,
+    warnings: last?.warnings ?? []
+  };
+}
+
+export function housekeepingHandlers(): Handlers {
+  return {
+    'housekeeping.run': (_p, ctx) => runHousekeeping(ctx, ctx.now(), { force: true }),
+    'housekeeping.status': (_p, ctx) => housekeepingStatus(ctx)
+  };
+}

@@ -216,7 +216,7 @@ export function setStatus(
   ctx: Ctx,
   id: string,
   status: Memory['status'],
-  opts: { actor: Actor; reason: string; event: 'archived' | 'revised' | 'rule_approved' | 'rule_rejected'; extra?: Record<string, unknown> }
+  opts: { actor: Actor; reason: string; event: 'archived' | 'revised' | 'rule_approved' | 'rule_rejected' | null; extra?: Record<string, unknown> }
 ): Memory {
   const before = requireMemory(ctx.db, id);
   const now = ctx.now();
@@ -230,7 +230,8 @@ export function setStatus(
   ctx.db.prepare(`UPDATE memories SET ${sets}, updated_at = ? WHERE id = ?`)
     .run(...Object.values(changes).map((c) => c.to as string), now.toISOString(), id);
   recordRevision(ctx.db, id, now, opts.actor, changes, opts.reason);
-  appendEvent(ctx.db, { type: opts.event, memoryId: id, data: { status, fields: Object.keys(changes) }, at: now });
+  // A sweep passes null: it records one event for the whole run instead of one per memory.
+  if (opts.event) appendEvent(ctx.db, { type: opts.event, memoryId: id, data: { status, fields: Object.keys(changes) }, at: now });
   return requireMemory(ctx.db, id);
 }
 

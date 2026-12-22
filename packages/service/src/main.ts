@@ -4,6 +4,7 @@ import { createDispatcher, type Ctx, type Handlers } from './rpc/dispatch.js';
 import { serveStdio } from './rpc/server.js';
 import { createCoreHandlers } from './rpc/core.js';
 import { registerHandlers } from './handlers.js';
+import { runHousekeeping, HOUSEKEEPING_INTERVAL_MS } from './housekeeping/housekeeping.js';
 
 // node:sqlite is experimental in some Node versions; its warning would pollute stderr.
 process.removeAllListeners('warning');
@@ -64,9 +65,26 @@ function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: st
   const dispatch = createDispatcher(handlers, ctx);
 
   log(`vault open: app=${args.app} format=${vault.formatVersion}${vault.readOnly ? ' (read-only)' : ''}`);
+  // Housekeeping starts once the first hello has been answered (start-up is never delayed), then every 24 h.
+  let housekeepingStarted = false;
+  const housekeep = () => {
+    runHousekeeping(ctx, ctx.now())
+      .then((r) => { if (!r.skipped) log(`housekeeping: archived ${r.archived}, deleted ${r.deleted}${r.warnings.length ? `, warnings: ${r.warnings.join('; ')}` : ''}`); })
+      .catch((error) => log(`housekeeping failed: ${(error as Error).message}`));
+  };
+  const startHousekeeping = () => {
+    if (housekeepingStarted) return;
+    housekeepingStarted = true;
+    setImmediate(housekeep);
+    setInterval(housekeep, HOUSEKEEPING_INTERVAL_MS).unref();
+  };
+
   serveStdio(process.stdin, process.stdout, dispatch, {
     lineMaxBytes: LIMITS.lineMaxBytes,
-    onResponse: () => { if (shutdownRequested) finish(0); }
+    onResponse: (req, res) => {
+      if (shutdownRequested) return finish(0);
+      if ((req as { method?: string } | null)?.method === 'hello' && !('error' in res && res.error)) startHousekeeping();
+    }
   }).then(() => finish(0));
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => finish(0));

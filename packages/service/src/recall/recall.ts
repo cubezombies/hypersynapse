@@ -63,11 +63,18 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     for (const [id, v] of vectors) vec.set(id, clamp01(cosine(q, v)));
   }
 
-  // Score on metadata only; bodies are read just for the memories the budget loop looks at.
-  const allCandidates = db.prepare(`SELECT m.id, m.confidence, m.updated_at FROM memories m WHERE ${base}`)
-    .all(...kindArgs) as unknown as Meta[];
+  // Score only the memories the query reaches (a text hit or a positive similarity), on metadata only;
+  // bodies are read just for the memories the budget loop looks at. Large vaults never load every row.
+  const reached = new Set(text.keys());
+  for (const [id, s] of vec) if (s > 0) reached.add(id);
+  const meta = db.prepare(`SELECT m.id, m.confidence, m.updated_at FROM memories m WHERE m.id = ? AND ${base}`);
+  const allCandidates = [...reached].map((id) => meta.get(id, ...kindArgs) as unknown as Meta | undefined).filter((r): r is Meta => !!r);
   let searchMode: 'hybrid' | 'text' | 'hybrid-partial' = 'text';
-  if (hybrid) searchMode = allCandidates.every((r) => vectors.has(r.id)) ? 'hybrid' : 'hybrid-partial';
+  if (hybrid) {
+    const missing = db.prepare(`SELECT 1 FROM memories m WHERE ${base}
+      AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.memory_id = m.id AND e.model_id = ?) LIMIT 1`).get(...kindArgs, p.modelId!);
+    searchMode = missing ? 'hybrid-partial' : 'hybrid';
+  }
 
   const now = ctx.now().getTime();
   const scored = allCandidates

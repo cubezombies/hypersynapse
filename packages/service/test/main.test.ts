@@ -55,3 +55,34 @@ test('a fatal open leaves no stack trace on stderr', async () => {
   expect(r.code).toBe(1);
   for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[engram\] /);
 }, 30000);
+
+// Vault hygiene, Task 7: the service runs housekeeping by itself after the handshake.
+test('the service runs housekeeping after hello', async () => {
+  const { openVault } = await import('../src/store/db.js');
+  const vault = join(freshDir('hk'), 'vault.db');
+  const v = openVault(vault, 'vy');
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString();
+  v.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, last_used_at)
+    VALUES('01OLDEPISODE', 'episode', 'old', 'old episode', '[]', 'active', 'model', 'untrusted', 0.4, NULL, ?, ?, 'vy', ?)`).run(old, old, old);
+  v.close();
+  const lines = [JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'hello', params: { clientProtocol: '1.1.0' } })];
+  for (let i = 0; i < 20; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
+  lines.push(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'memory.get', params: { id: '01OLDEPISODE' } }));
+  lines.push(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'shutdown', params: {} }));
+  const r = await runPaced(['--vault', vault, '--app', 'vy'], lines, 100);
+  const responses = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  expect(responses.some((x) => x.id >= 100 && x.result?.lastRun?.archived === 1)).toBe(true);
+  expect(responses.find((x) => x.id === 2).result.status).toBe('archived');
+}, 60000);
+
+function runPaced(args: string[], lines: string[], gapMs: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', MAIN, ...args], { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('exit', (code) => done({ code, stdout, stderr }));
+    lines.forEach((line, i) => setTimeout(() => child.stdin.write(line + '\n'), i * gapMs));
+  });
+}
