@@ -225,3 +225,19 @@ test("re-importing an app's own export keeps a lesson's helpful count towards it
   imp(v2, p);
   expect(getMemory(v2, { id }).lesson).toMatchObject({ proven: false, net: 4 });
 });
+
+test("imported promotions do not use up this vault's daily allowance", () => {
+  const v1 = fresh('vy');
+  const learned = (ctx: Ctx) => {
+    const id = w(ctx, { kind: 'lesson', origin: 'model', trust: 'untrusted' }).id;
+    for (let i = 0; i < 3; i += 1) recallFeedback(ctx, { memoryIds: [id], helpful: true });
+    return getMemory(ctx, { id }).lesson!.proven;
+  };
+  for (let i = 0; i < 5; i += 1) expect(learned(v1)).toBe(true);
+  expect(learned(v1)).toBe(false);
+  const p = file();
+  exp(v1, p);
+  const v2 = fresh('vy');
+  imp(v2, p);
+  expect(learned(v2)).toBe(true);
+});

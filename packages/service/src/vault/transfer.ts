@@ -127,7 +127,9 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
     let events = 0;
     const insEvent = db.prepare('INSERT OR IGNORE INTO events(id, at, type, memory_id, data_json) VALUES(?, ?, ?, ?, ?)');
     for (const e of file.events) {
-      if (e.memoryId && added.has(e.memoryId)) events += Number(insEvent.run(e.id, e.at, e.type, e.memoryId, JSON.stringify(e.data ?? {})).changes);
+      // Marked, so it does not count against this vault's promotions for the day.
+      const data = e.type === 'lesson_promoted' ? { ...(e.data as object), imported: true } : e.data ?? {};
+      if (e.memoryId && added.has(e.memoryId)) events += Number(insEvent.run(e.id, e.at, e.type, e.memoryId, JSON.stringify(data)).changes);
     }
 
     let embeddings = 0;

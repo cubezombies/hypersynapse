@@ -8,10 +8,10 @@ import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 type By = 'feedback' | 'housekeeping' | 'user';
 
-/** Promotions still allowed today (UTC). */
+/** Promotions still allowed today (UTC). Ones that came with an import happened in another vault. */
 function promotionsLeft(ctx: Ctx): number {
   const dayStart = `${ctx.now().toISOString().slice(0, 10)}T00:00:00.000Z`;
-  const { c } = ctx.db.prepare("SELECT count(*) AS c FROM events WHERE type = 'lesson_promoted' AND at >= ?").get(dayStart) as { c: number };
+  const { c } = ctx.db.prepare("SELECT count(*) AS c FROM events WHERE type = 'lesson_promoted' AND at >= ? AND json_extract(data_json, '$.imported') IS NULL").get(dayStart) as { c: number };
   return getSetting(ctx.db, 'lessons.promotePerDay') - c;
 }
 
@@ -62,14 +62,14 @@ export function reinforceLesson(ctx: Ctx, id: string): boolean {
   return true;
 }
 
-/** Promote lessons that earned it on a day already full, the most helpful first. Returns how many. */
+/** Promote lessons that earned it on a day already full, the most helpful first, unless they are failing now. Returns how many. */
 export function promoteWaiting(ctx: Ctx): number {
   return tx(ctx.db, () => {
     const left = promotionsLeft(ctx);
     if (left <= 0) return 0;
     const waiting = ctx.db.prepare(`SELECT m.id, s.net FROM lesson_state s JOIN memories m ON m.id = s.memory_id
-      WHERE s.proven = 0 AND s.net >= ? AND m.kind = 'lesson' AND m.status = 'active' AND m.trust != 'trusted'
-      ORDER BY s.net DESC, m.id LIMIT ?`).all(getSetting(ctx.db, 'lessons.promoteAfter'), left) as Array<{ id: string; net: number }>;
+      WHERE s.proven = 0 AND s.net >= ? AND s.unhelpful_streak < ? AND m.kind = 'lesson' AND m.status = 'active' AND m.trust != 'trusted'
+      ORDER BY s.net DESC, m.id LIMIT ?`).all(getSetting(ctx.db, 'lessons.promoteAfter'), getSetting(ctx.db, 'lessons.demoteAfterUnhelpful'), left) as Array<{ id: string; net: number }>;
     for (const w of waiting) promote(ctx, w.id, w.net, 'housekeeping');
     return waiting.length;
   });

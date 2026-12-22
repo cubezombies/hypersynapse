@@ -135,3 +135,13 @@ test('memory.get shows lesson state', () => {
   const k = writeMemory(ctx, { kind: 'knowledge', title: 'k', body: 'k', origin: 'user', trust: 'trusted' }).memory.id;
   expect(getMemory(ctx, { id: k }).lesson).toBeUndefined();
 });
+
+test('housekeeping does not promote a waiting lesson that is on an unhelpful streak', async () => {
+  setSettings(ctx, { values: { 'backup.enabled': false, 'lessons.promotePerDay': 0 } });
+  const [failing, good] = [lesson(), lesson()];
+  feed(failing, '++++++--');
+  feed(good, '++++-');
+  setSettings(ctx, { values: { 'lessons.promotePerDay': 5 } });
+  await runHousekeeping(ctx, new Date(clock));
+  expect([proven(failing), proven(good)]).toEqual([false, true]);
+});
