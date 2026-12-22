@@ -1,6 +1,6 @@
 # Ready for any app: encryption, Python client, hosting anywhere — design
 
-Status: draft for approval (2026-12-22). Project 3 of the Engram roadmap. Builds on v0.4.0.
+Status: approved 2026-12-22. Project 3 of the Engram roadmap. Builds on v0.4.0.
 
 ## 1. Why
 
@@ -75,8 +75,9 @@ library. Wrapping the Node client would force Node on every Python app.
   closed. It writes an encrypted copy, checks it row for row, and only then replaces the original. A failure at
   any point leaves the original in place. It reports the older unencrypted backups it found and removes them only
   if the app passes `removePlainBackups: true`, so the user can be asked first.
-- **JSON export** stays readable text, because that is its purpose. The vault window says so before exporting an
-  encrypted vault.
+- **JSON export** stays readable text, because that is its purpose. The guide tells apps to say so before they
+  export an encrypted vault (the vault window itself has no export button). *(Corrected while planning.)*
+- `hello` reports `encrypted`, and the vault window's Settings show it.
 - A lost key means a lost vault. The guide says this plainly.
 
 ### 5.2 The engine swap
