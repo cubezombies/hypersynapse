@@ -11,6 +11,7 @@ import { settingsHandlers } from './settings/settings.js';
 import { sweepHandlers } from './retention/sweep.js';
 import { backupHandlers } from './backup/backups.js';
 import { housekeepingHandlers } from './housekeeping/housekeeping.js';
+import { consolidateHandlers } from './retention/consolidate.js';
 
 /** Every vault method handler beyond hello/shutdown. */
 export function registerHandlers(): Handlers {
@@ -26,6 +27,7 @@ export function registerHandlers(): Handlers {
     ...settingsHandlers(),
     ...sweepHandlers(),
     ...backupHandlers(),
-    ...housekeepingHandlers()
+    ...housekeepingHandlers(),
+    ...consolidateHandlers()
   };
 }
