@@ -1,6 +1,6 @@
 # Idle reflection: design
 
-Status: draft, checked by a fresh reader, waiting for the owner's approval.
+Status: approved by the owner 2026-12-22.
 Builds on: learning memory (experiences, lessons, associations) and the brain window (section 7 there keeps the place).
 Next after it: the Python client.
 
