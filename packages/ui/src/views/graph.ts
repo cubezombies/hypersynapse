@@ -102,7 +102,10 @@ export async function renderGraph(container: HTMLElement, opts: GraphOptions): P
   const canvas = el('div', { class: 'graph', role: 'img', 'aria-label': 'Memory graph. Use the Memories list for a keyboard-friendly view.' });
   const status = el('p', { class: 'muted', role: 'status' });
   const legendSlot = el('div', {});
+  const notice = el('div', {});
   const animate = !opts.headless && !reducedMotion();
+  // On the page first: Cytoscape measures its container as soon as it is created, and fails on a detached one.
+  append(container, el('h2', {}, 'Graph'), notice, legendSlot, canvas, status);
   const cy = cytoscape({
     container: opts.headless ? undefined : canvas,
     headless: opts.headless,
@@ -110,20 +113,19 @@ export async function renderGraph(container: HTMLElement, opts: GraphOptions): P
     minZoom: 0.1, maxZoom: 3, wheelSensitivity: 0.3
   });
 
-  append(container, el('h2', {}, 'Graph'));
   let snap: Snapshot;
   try {
     snap = await api.graphSnapshot({ mode: 'clusters', filters: opts.filters() });
   } catch (error) {
-    append(container, alertBox(error));
+    canvas.remove();
+    notice.replaceChildren(alertBox(error));
     return { cy };
   }
   if (snap.truncated) {
-    append(container, el('div', { class: 'banner', role: 'status' },
+    notice.replaceChildren(el('div', { class: 'banner', role: 'status' },
       `Showing ${snap.nodes.length} of ${snap.totalMatching}. Narrow the filters to see the rest. `,
-      opts.onShowFilters ? button('Show filters', opts.onShowFilters, 'link') : null));
+      ...(opts.onShowFilters ? [button('Show filters', opts.onShowFilters, 'link')] : [])));
   }
-  append(container, legendSlot, canvas, status);
 
   cy.add(toElements(snap));
   legendSlot.replaceChildren(legendFor(cy));

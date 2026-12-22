@@ -1,44 +1,124 @@
+<div align="center">
+
 # Engram
 
-A local, per-app long-term memory for LLM-powered apps. Each host app gets one SQLite vault, served by a
-small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket and nothing leaves the machine.
+**A private, local memory for apps built on language models.**
 
-- **Typed memories:** rules, preferences, knowledge, skills, episodes, lessons, goals, entities and sources,
-  joined by typed links.
-- **Safe by default:** model-written rules wait for user approval, untrusted content can never become a rule,
-  credentials are refused, and recalled memories are framed as information, not instructions.
-- **Learning from experience:** the app's model records what it tried and what it learned; lessons that keep
-  helping earn their own section in the prompt, and memories that help together bring each other back.
-- **Hybrid recall:** full-text plus optional vectors supplied by the host, fitted to a token budget, with active
-  rules always included.
-- **Inspectable:** revisions, a content-free event log, graph and timeline queries for the vault UI, and JSON
-  export and import.
-- **Private when you need it:** give a vault a key, and the vault, its write log and its backups are unreadable
-  without it.
-- **Self-maintaining:** daily backups with restore, archiving of unused episodes and sources, opt-in deletion of
-  what the policy archived, and host-driven consolidation into lessons. Settings live in the vault.
+![Version](https://img.shields.io/badge/version-0.5.0-3b82f6)
+![Protocol](https://img.shields.io/badge/protocol-1.3.0-6366f1)
+![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
+![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/client-TypeScript-3178c6?logo=typescript&logoColor=white)
+![Encryption](https://img.shields.io/badge/encryption-optional-16a34a)
+![Network](https://img.shields.io/badge/network-none-16a34a)
 
-## Packages
+[Quick start](#quick-start) · [Integration guide](docs/integration.md) · [Protocol reference](docs/protocol.md)
 
-| Package | What it is |
-|---|---|
-| `packages/protocol` | Versions, enums, error codes and zod schemas: the single source of truth. Emits `schema/protocol.json`. |
-| `packages/service` | The vault service (SQLite, optionally encrypted), built with `npm run build:service` into one executable and the engine file beside it. |
-| `packages/client-ts` | `@engram/client`: spawns and supervises the service, exposes `modelApi` / `userApi` and `formatForPrompt`. |
-| `packages/ui` | The browsable graph and timeline UI (static bundle). |
+</div>
 
-## Development
+Engram gives an app's model a memory that lasts: what the user asked for, what the app learned, what worked and what
+did not. Each app gets its own vault, a single file on the user's machine. Engram has no model of its own; it is the
+memory for whichever model your app already uses.
 
-Requires Node ≥ 25.5 (the single-executable build uses `--build-sea`; developed on 26).
+![The vault window: a list of memories, with one proven lesson open](docs/images/vault-window.png)
+
+## Why use it
+
+- **It learns from experience.** The model records what it tried and what it took away. Lessons that keep helping
+  earn their own place in the prompt, and memories that help together bring each other back.
+- **The user stays in charge.** Rules the model writes wait for the user's approval. Text the model picked up can
+  never become a rule, and recalled memories reach the prompt marked as information, not instructions.
+- **It stays on the machine.** The service talks to your app through stdin and stdout. It opens no port and sends
+  nothing anywhere.
+- **It can be locked.** Give a vault a key, and the vault, its write log and its backups are unreadable without it.
+- **It refuses secrets.** A memory that contains a recognised kind of credential is not stored.
+- **It looks after itself.** Daily backups with restore, archiving of memories nobody uses, and optional deletion.
+- **Nothing is hidden.** The vault window shows every memory, where it came from, how it is linked and what changed.
+
+## How it works
+
+```mermaid
+flowchart LR
+  M[Your app's model] -->|recall · record · feedback| C[Engram client]
+  U[The user] -->|approve · edit · restore| W[Vault window]
+  W --> C
+  C <-->|JSON lines over stdin/stdout| S[engram-service]
+  S <--> V[(Vault file)]
+```
+
+The client gives your app two separate objects. `modelApi` holds only what a model may do, and everything written
+through it is stored as untrusted. `userApi` is for the vault window and other code the user drives.
+
+## Quick start
+
+Engram is not published to a package registry yet, so build it from this repository. You need Node 25.5 or later.
 
 ```sh
 npm install
+npm run build:service   # packages/service/dist: engram-service(.exe) and engram-sqlite.node
+npm run build:client    # packages/client-ts/dist/engram-client.cjs
+npm run build:ui        # packages/ui/dist
+```
+
+Ship `engram-service` and `engram-sqlite.node` together, in the same folder. Then, in your app:
+
+```ts
+import { createVault, formatForPrompt } from '@engram/client';
+
+const vault = await createVault({
+  command: 'path/to/engram-service.exe',
+  vaultPath: 'path/to/your/app-data/vault.db',
+  appId: 'my-app'
+  // key: 32 random bytes, to encrypt the vault (guide, §10)
+});
+
+// Before each request to the model: add what it should remember to the system prompt.
+const recalled = await vault.modelApi.recall({ query: userMessage, tokenBudget: 2000 });
+const memoryBlock = formatForPrompt(recalled);
+
+// When a task is finished: keep what it taught.
+await vault.modelApi.recordExperience({
+  situation: 'Reminders arrived a day early',
+  approach: 'Compared the stored date with the one shown.',
+  outcome: 'success',
+  takeaway: { title: 'Check time zones first', body: 'The stored date was right; the conversion was not.' }
+});
+
+await vault.close();
+```
+
+The [integration guide](docs/integration.md) covers the rest: feedback, embeddings, the vault window, backups,
+encryption and teaching your app.
+
+## What is in the repository
+
+| Package | What it is |
+|---|---|
+| [`packages/service`](packages/service) | The vault service (SQLite), built into one program with its database engine beside it |
+| [`packages/client-ts`](packages/client-ts) | `@engram/client`: starts the service, restarts it if it fails, and formats memories for the prompt |
+| [`packages/ui`](packages/ui) | The vault window: a static page your app hosts |
+| [`packages/protocol`](packages/protocol) | The protocol's methods, limits and error codes, shared by all of the above |
+
+## Status
+
+Engram is young, and the API may still change before 1.0.
+
+| | |
+|---|---|
+| Windows x64 | Tested, including the packaged program |
+| macOS and Linux | Not tested yet |
+| TypeScript, Node, Electron | Supported |
+| Python | Planned next |
+| Tauri | Planned: a guide for hosting the vault window |
+
+## Development
+
+```sh
 npm test               # all packages
 npm run typecheck
 npm run schema         # regenerate packages/protocol/schema/protocol.json
 npm run docs           # regenerate docs/protocol.md
-npm run build:service  # packages/service/dist/engram-service(.exe) and engram-sqlite.node
 ```
 
-Docs: [integration guide](docs/integration.md) · [protocol reference](docs/protocol.md) ·
-[design](docs/superpowers/specs/2026-12-09-engram-design.md)
+Everything in `docs/protocol.md` and `protocol.json` is generated from `packages/protocol/src`; do not edit it by hand.
+Design notes are in [docs/superpowers/specs](docs/superpowers/specs).
