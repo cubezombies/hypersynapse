@@ -7,6 +7,8 @@ small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket a
   joined by typed links.
 - **Safe by default:** model-written rules wait for user approval, untrusted content can never become a rule,
   credentials are refused, and recalled memories are framed as information, not instructions.
+- **Learning from experience:** the app's model records what it tried and what it learned; lessons that keep
+  helping earn their own section in the prompt, and memories that help together bring each other back.
 - **Hybrid recall:** full-text plus optional vectors supplied by the host, fitted to a token budget, with active
   rules always included.
 - **Inspectable:** revisions, a content-free event log, graph and timeline queries for the vault UI, and JSON
