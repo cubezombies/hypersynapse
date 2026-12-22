@@ -4,7 +4,7 @@ import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
-import { lessonState } from '../learning/state.js';
+import { experienceOf, lessonState } from '../learning/state.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 // ---- rows ----------------------------------------------------------------------------------------
@@ -144,6 +144,7 @@ export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
 export function getMemory(ctx: Ctx, { id }: { id: string }): Memory {
   const memory = requireMemory(ctx.db, id);
   if (memory.kind === 'lesson') memory.lesson = lessonState(ctx.db, id);
+  if (memory.kind === 'episode') memory.experience = experienceOf(ctx.db, id);
   return memory;
 }
 
@@ -196,6 +197,8 @@ export function reviseMemory(ctx: Ctx, p: ParamsOf<'memory.revise'>) {
     const now = ctx.now();
     ctx.db.prepare('UPDATE memories SET title = ?, body = ?, tags = ?, priority = ?, updated_at = ? WHERE id = ?')
       .run(after.title, after.body, JSON.stringify(after.tags), after.priority, now.toISOString(), p.id);
+    // The fields described the old text.
+    if (changes.body) ctx.db.prepare('DELETE FROM experiences WHERE memory_id = ?').run(p.id);
     recordRevision(ctx.db, p.id, now, p.actor, changes, p.reason);
     markUsed(ctx.db, [p.id], now);
     appendEvent(ctx.db, { type: 'revised', memoryId: p.id, data: { fields: Object.keys(changes), actor: p.actor }, at: now });

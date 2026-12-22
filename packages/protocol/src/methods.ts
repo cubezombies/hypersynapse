@@ -16,9 +16,20 @@ const Title = z.string().min(1).max(LIMITS.titleMax);
 const Body = z.string().max(LIMITS.bodyMax);
 const Tags = z.array(z.string().min(1).max(LIMITS.tagMax)).max(LIMITS.tagsMax);
 const Vector = z.array(z.number().finite()).min(1);
+const Embedding = z.object({ modelId: z.string().min(1), vector: Vector });
 const Priority = z.number().int().nullable();
 const Confidence = z.number().min(0).max(1);
 const Cursor = z.string().min(1).optional();
+
+/** What one finished task was and how it went. */
+export const ExperienceSchema = z.object({
+  situation: z.string().max(2000).regex(/\S/, 'must not be blank'),
+  approach: z.string().max(4000),
+  failed: z.array(z.object({ tried: z.string().max(1000), why: z.string().max(1000) })).max(10).optional(),
+  worked: z.string().max(4000).optional(),
+  outcome: z.enum(['success', 'partial', 'failure'])
+});
+export type Experience = z.infer<typeof ExperienceSchema>;
 
 export const MemorySchema = z.object({
   id: Id,
@@ -39,7 +50,9 @@ export const MemorySchema = z.object({
   helpfulCount: z.number().int(),
   unhelpfulCount: z.number().int(),
   // Only memory.get fills this, for lessons: how far the lesson has earned its place in "Lessons learned".
-  lesson: z.object({ proven: z.boolean(), net: z.number().int(), unhelpfulStreak: z.number().int(), reinforced: z.number().int() }).optional()
+  lesson: z.object({ proven: z.boolean(), net: z.number().int(), unhelpfulStreak: z.number().int(), reinforced: z.number().int() }).optional(),
+  // Only memory.get and exports fill this, for an episode recorded with memory.writeExperience.
+  experience: ExperienceSchema.optional()
 });
 
 export const LinkSchema = z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema, createdAt: Iso });
@@ -178,6 +191,7 @@ export const HousekeepingResultSchema = z.object({
 
 const Ok = z.object({ ok: z.literal(true) });
 const MemoryResult = z.object({ memory: MemorySchema });
+const NewLinks = z.array(z.object({ to: Id, type: LinkTypeSchema })).max(64);
 const ById = z.object({ id: Id });
 
 // ---- methods -------------------------------------------------------------------------------------
@@ -254,10 +268,28 @@ export const METHODS = {
       priority: Priority.optional(),
       // Only read for origin 'import', which keeps the imported value.
       confidence: Confidence.optional(),
-      links: z.array(z.object({ to: Id, type: LinkTypeSchema })).max(64).optional(),
-      embedding: z.object({ modelId: z.string().min(1), vector: Vector }).optional()
+      links: NewLinks.optional(),
+      embedding: Embedding.optional()
     }),
     result: z.object({ memory: MemorySchema, nearMatches: z.array(NearMatchSchema) })
+  },
+  // One finished task: stored as an episode, plus the lesson it taught (new, or an existing one made stronger).
+  'memory.writeExperience': {
+    scope: 'model',
+    params: ExperienceSchema.extend({
+      takeaway: z.object({ title: Title, body: z.string().max(2000), embedding: Embedding.optional() }).optional(),
+      tags: Tags.optional(),
+      links: NewLinks.optional(),
+      // Of the situation text.
+      embedding: Embedding.optional(),
+      // Trust follows it; default 'model'.
+      origin: z.enum(['user', 'model']).optional()
+    }),
+    result: z.object({
+      memory: MemorySchema,
+      lesson: z.object({ memory: MemorySchema, reinforced: z.boolean() }).nullable(),
+      nearMatches: z.array(NearMatchSchema)
+    })
   },
   'memory.get': { scope: 'model', params: ById, result: MemorySchema },
   'memory.list': {

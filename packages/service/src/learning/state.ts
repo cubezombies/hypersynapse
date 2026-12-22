@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { Experience } from '@engram/protocol';
 
 /** How far a lesson has earned its place. `net` counts from creation or the last demotion. */
 export interface LessonState { proven: boolean; net: number; unhelpfulStreak: number; reinforced: number }
@@ -21,4 +22,14 @@ export function isProven(db: DatabaseSync, id: string): boolean {
 export function provenLessons(db: DatabaseSync, limit = -1): string[] {
   return (db.prepare(`SELECT m.id FROM memories m LEFT JOIN lesson_state s ON s.memory_id = m.id WHERE ${PROVEN_SQL}
     ORDER BY m.trust = 'trusted' DESC, coalesce(s.net, 0) DESC, m.id LIMIT ?`).all(limit) as Array<{ id: string }>).map((r) => r.id);
+}
+
+/** The fields of an experience, or undefined for any other memory. */
+export function experienceOf(db: DatabaseSync, id: string): Experience | undefined {
+  const r = db.prepare('SELECT data_json FROM experiences WHERE memory_id = ?').get(id) as { data_json: string } | undefined;
+  return r && (JSON.parse(r.data_json) as Experience);
+}
+
+export function saveExperience(db: DatabaseSync, id: string, e: Experience): void {
+  db.prepare('INSERT INTO experiences(memory_id, situation, outcome, data_json) VALUES(?, ?, ?, ?)').run(id, e.situation, e.outcome, JSON.stringify(e));
 }

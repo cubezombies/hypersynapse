@@ -2,10 +2,12 @@ import { test, expect, afterEach } from 'vitest';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { vaultCtx } from './memHarness.js';
-import { writeMemory, listMemories, reviseMemory } from '../src/memory/memories.js';
+import { writeMemory, getMemory, listMemories, reviseMemory } from '../src/memory/memories.js';
 import { addLink } from '../src/memory/links.js';
 import { putEmbeddings } from '../src/embeddings/embeddings.js';
 import { approveRule } from '../src/rules/rules.js';
+import { writeExperience } from '../src/learning/experiences.js';
+import { recallFeedback } from '../src/recall/recall.js';
 import { exportVault, importVault } from '../src/vault/transfer.js';
 import { freshDir } from './helpers.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
@@ -183,4 +185,32 @@ test("imported memories bring their own events; other memories' events stay behi
   // Re-importing adds nothing twice.
   imp(dst, p);
   expect((dst.db.prepare('SELECT count(*) AS n FROM events WHERE memory_id = ?').get(a.id) as any).n).toBe(2);
+});
+
+test('export and import keep experience fields; a promoted lesson imports unproven', () => {
+  const v1 = fresh('vy');
+  const fields = { situation: 'Build broke', approach: 'Bisected.', failed: [{ tried: 'retry', why: 'same' }], outcome: 'failure' as const };
+  const { memory, lesson } = writeExperience(v1, { ...fields, takeaway: { title: 'Bisect early', body: 'Guessing cost a day.' } });
+  const id = lesson!.memory.id;
+  for (let i = 0; i < 3; i += 1) recallFeedback(v1, { memoryIds: [id], helpful: true });
+  expect(getMemory(v1, { id }).lesson!.proven).toBe(true);
+  const p = file();
+  exp(v1, p);
+  const v2 = fresh('kindred');
+  imp(v2, p);
+  expect(getMemory(v2, { id: memory.id }).experience).toEqual(fields);
+  expect(getMemory(v2, { id }).lesson).toMatchObject({ proven: false, net: 0 });
+});
+
+test('a credential hidden in experience fields refuses the import', () => {
+  const v1 = fresh('vy');
+  writeExperience(v1, { situation: 'Build broke', approach: 'Bisected.', outcome: 'failure' });
+  const p = file();
+  exp(v1, p);
+  const doc = JSON.parse(readFileSync(p, 'utf8'));
+  doc.memories[0].experience.approach = `token ghp_${'a1B2'.repeat(9)}`;
+  writeFileSync(p, JSON.stringify(doc));
+  const v2 = fresh('vy');
+  expect(() => imp(v2, p)).toThrow(/credential/);
+  expect(list(v2).items).toEqual([]);
 });

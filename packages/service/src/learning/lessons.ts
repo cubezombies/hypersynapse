@@ -47,6 +47,21 @@ export function creditLesson(ctx: Ctx, id: string, delta: 1 | -1): void {
   }
 }
 
+/**
+ * An experience taught this lesson again: one helpful use towards its place, at most once per UTC day so an app
+ * cannot talk its own lesson up. Helpful count and confidence stay the user's and the feedback's. Returns
+ * whether it counted.
+ */
+export function reinforceLesson(ctx: Ctx, id: string): boolean {
+  const today = ctx.now().toISOString().slice(0, 10);
+  const counted = ctx.db.prepare(`INSERT INTO lesson_state(memory_id, reinforced_count, reinforced_on) VALUES(?, 1, ?)
+    ON CONFLICT(memory_id) DO UPDATE SET reinforced_count = reinforced_count + 1, reinforced_on = excluded.reinforced_on
+      WHERE reinforced_on IS NOT excluded.reinforced_on`).run(id, today).changes;
+  if (!counted) return false;
+  creditLesson(ctx, id, 1);
+  return true;
+}
+
 /** Promote lessons that earned it on a day already full, the most helpful first. Returns how many. */
 export function promoteWaiting(ctx: Ctx): number {
   return tx(ctx.db, () => {

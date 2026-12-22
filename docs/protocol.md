@@ -1397,6 +1397,60 @@ Result:
             "reinforced"
           ],
           "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1868,6 +1922,60 @@ Result:
             "reinforced"
           ],
           "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1934,6 +2042,691 @@ Result:
   },
   "required": [
     "memory",
+    "nearMatches"
+  ],
+  "additionalProperties": false
+}
+```
+
+### `memory.writeExperience`
+
+Scope: **model**
+
+Params:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "situation": {
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "\\S"
+    },
+    "approach": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "failed": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tried": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "tried",
+          "why"
+        ]
+      }
+    },
+    "worked": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "success",
+        "partial",
+        "failure"
+      ]
+    },
+    "takeaway": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "embedding": {
+          "type": "object",
+          "properties": {
+            "modelId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "vector": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "modelId",
+            "vector"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "body"
+      ]
+    },
+    "tags": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "links": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "about",
+              "learned_from",
+              "supersedes",
+              "contradicts",
+              "derived_from",
+              "part_of",
+              "related"
+            ]
+          }
+        },
+        "required": [
+          "to",
+          "type"
+        ]
+      }
+    },
+    "embedding": {
+      "type": "object",
+      "properties": {
+        "modelId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vector": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "modelId",
+        "vector"
+      ]
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "user",
+        "model"
+      ]
+    }
+  },
+  "required": [
+    "situation",
+    "approach",
+    "outcome"
+  ]
+}
+```
+
+Result:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "memory": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "rule",
+            "preference",
+            "knowledge",
+            "skill",
+            "episode",
+            "lesson",
+            "goal",
+            "entity",
+            "source"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "proposed",
+            "superseded",
+            "archived"
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "user",
+            "model",
+            "import"
+          ]
+        },
+        "trust": {
+          "type": "string",
+          "enum": [
+            "trusted",
+            "untrusted"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "appId": {
+          "type": "string"
+        },
+        "recallCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "lastRecalledAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "unhelpfulCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "lesson": {
+          "type": "object",
+          "properties": {
+            "proven": {
+              "type": "boolean"
+            },
+            "net": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "unhelpfulStreak": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "reinforced": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "proven",
+            "net",
+            "unhelpfulStreak",
+            "reinforced"
+          ],
+          "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "body",
+        "tags",
+        "status",
+        "origin",
+        "trust",
+        "confidence",
+        "priority",
+        "createdAt",
+        "updatedAt",
+        "appId",
+        "recallCount",
+        "lastRecalledAt",
+        "helpfulCount",
+        "unhelpfulCount"
+      ],
+      "additionalProperties": false
+    },
+    "lesson": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "memory": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "preference",
+                    "knowledge",
+                    "skill",
+                    "episode",
+                    "lesson",
+                    "goal",
+                    "entity",
+                    "source"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "proposed",
+                    "superseded",
+                    "archived"
+                  ]
+                },
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "model",
+                    "import"
+                  ]
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "trusted",
+                    "untrusted"
+                  ]
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "priority": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "appId": {
+                  "type": "string"
+                },
+                "recallCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "lastRecalledAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "helpfulCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unhelpfulCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "lesson": {
+                  "type": "object",
+                  "properties": {
+                    "proven": {
+                      "type": "boolean"
+                    },
+                    "net": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unhelpfulStreak": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "reinforced": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "proven",
+                    "net",
+                    "unhelpfulStreak",
+                    "reinforced"
+                  ],
+                  "additionalProperties": false
+                },
+                "experience": {
+                  "type": "object",
+                  "properties": {
+                    "situation": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "pattern": "\\S"
+                    },
+                    "approach": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "failed": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tried": {
+                            "type": "string",
+                            "maxLength": 1000
+                          },
+                          "why": {
+                            "type": "string",
+                            "maxLength": 1000
+                          }
+                        },
+                        "required": [
+                          "tried",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "worked": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "success",
+                        "partial",
+                        "failure"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "situation",
+                    "approach",
+                    "outcome"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "body",
+                "tags",
+                "status",
+                "origin",
+                "trust",
+                "confidence",
+                "priority",
+                "createdAt",
+                "updatedAt",
+                "appId",
+                "recallCount",
+                "lastRecalledAt",
+                "helpfulCount",
+                "unhelpfulCount"
+              ],
+              "additionalProperties": false
+            },
+            "reinforced": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "memory",
+            "reinforced"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nearMatches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "preference",
+              "knowledge",
+              "skill",
+              "episode",
+              "lesson",
+              "goal",
+              "entity",
+              "source"
+            ]
+          },
+          "score": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "score"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "memory",
+    "lesson",
     "nearMatches"
   ],
   "additionalProperties": false
@@ -2109,6 +2902,60 @@ Result:
         "net",
         "unhelpfulStreak",
         "reinforced"
+      ],
+      "additionalProperties": false
+    },
+    "experience": {
+      "type": "object",
+      "properties": {
+        "situation": {
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "approach": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "failed": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tried": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "tried",
+              "why"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "worked": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "success",
+            "partial",
+            "failure"
+          ]
+        }
+      },
+      "required": [
+        "situation",
+        "approach",
+        "outcome"
       ],
       "additionalProperties": false
     }
@@ -2367,6 +3214,60 @@ Result:
               "reinforced"
             ],
             "additionalProperties": false
+          },
+          "experience": {
+            "type": "object",
+            "properties": {
+              "situation": {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "approach": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "failed": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tried": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "why": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "tried",
+                    "why"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "worked": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "success",
+                  "partial",
+                  "failure"
+                ]
+              }
+            },
+            "required": [
+              "situation",
+              "approach",
+              "outcome"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2622,6 +3523,60 @@ Result:
             "net",
             "unhelpfulStreak",
             "reinforced"
+          ],
+          "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
           ],
           "additionalProperties": false
         }
@@ -2932,6 +3887,60 @@ Result:
             "reinforced"
           ],
           "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -3137,6 +4146,60 @@ Result:
             "reinforced"
           ],
           "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -3340,6 +4403,60 @@ Result:
             "net",
             "unhelpfulStreak",
             "reinforced"
+          ],
+          "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
           ],
           "additionalProperties": false
         }
@@ -4291,6 +5408,60 @@ Result:
             "reinforced"
           ],
           "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -4550,6 +5721,60 @@ Result:
             ],
             "additionalProperties": false
           },
+          "experience": {
+            "type": "object",
+            "properties": {
+              "situation": {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "approach": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "failed": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tried": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "why": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "tried",
+                    "why"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "worked": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "success",
+                  "partial",
+                  "failure"
+                ]
+              }
+            },
+            "required": [
+              "situation",
+              "approach",
+              "outcome"
+            ],
+            "additionalProperties": false
+          },
           "motivatedBy": {
             "type": "array",
             "items": {
@@ -4792,6 +6017,60 @@ Result:
             "reinforced"
           ],
           "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -4999,6 +6278,60 @@ Result:
             "net",
             "unhelpfulStreak",
             "reinforced"
+          ],
+          "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "situation": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "approach": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "failed": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tried": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "tried",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "worked": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "partial",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "situation",
+            "approach",
+            "outcome"
           ],
           "additionalProperties": false
         }

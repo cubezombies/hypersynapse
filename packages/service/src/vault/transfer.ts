@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, rowToMemory, markUsed } from '../memory/memories.js';
+import { experienceOf, saveExperience } from '../learning/state.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { fromBlob, putEmbedding } from '../embeddings/embeddings.js';
@@ -14,7 +15,8 @@ const FORMAT = 'engram-export';
 export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: ParamsOf<'vault.export'>) {
   const full = resolve(path);
   const db = ctx.db;
-  const memories = (db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories ORDER BY id`).all() as any[]).map(rowToMemory);
+  const memories = (db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories ORDER BY id`).all() as any[]).map(rowToMemory)
+    .map((m) => (m.kind === 'episode' ? { ...m, experience: experienceOf(db, m.id) } : m));
   const revisions = (db.prepare('SELECT id, memory_id, at, actor, changes_json, reason FROM revisions ORDER BY id').all() as any[])
     .map((r) => ({ id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor, changes: JSON.parse(r.changes_json), reason: r.reason }));
   const links = (db.prepare('SELECT id, from_id, to_id, type, created_at FROM links ORDER BY id').all() as any[])
@@ -58,6 +60,9 @@ const ExportFile = z.object({
   embeddings: z.array(z.object({ memoryId: z.string(), modelId: z.string().min(1), vector: z.array(z.number()).min(1) })).optional()
 });
 
+const experienceText = (e: Memory['experience']) =>
+  e ? [e.situation, e.approach, e.worked ?? '', ...(e.failed ?? []).flatMap((f) => [f.tried, f.why])] : [];
+
 function invalid(message: string, data?: unknown): never {
   throw new VaultError(ERROR_CODES.IMPORT_INVALID, message, data);
 }
@@ -77,7 +82,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
 
   // Nothing is imported if any memory carries a credential.
   for (const m of file.memories) {
-    const hit = scanSecrets([m.title, m.body, ...m.tags].join('\n'));
+    const hit = scanSecrets([m.title, m.body, ...m.tags, ...experienceText(m.experience)].join('\n'));
     if (hit) invalid(`memory ${m.id} contains a credential (${hit.type}); nothing was imported`, { memoryId: m.id, type: hit.type });
   }
 
@@ -96,6 +101,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       const status = m.kind === 'rule' && m.status === 'active' && (foreign || m.trust !== 'trusted') ? 'proposed' : m.status;
       insert.run(m.id, m.kind, m.title, m.body, JSON.stringify(m.tags), status, m.origin, m.trust, m.confidence, m.priority,
         m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount);
+      if (m.kind === 'episode' && m.experience) saveExperience(db, m.id, m.experience);
       added.add(m.id);
     }
 
