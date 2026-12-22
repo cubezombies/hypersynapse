@@ -100,6 +100,39 @@ export const MIGRATIONS: ReadonlyArray<(db: DatabaseSync) => void> = [
         coalesce((SELECT max(l.created_at) FROM links l WHERE l.from_id = memories.id OR l.to_id = memories.id), '')));
       CREATE INDEX memories_retention ON memories(status, kind, last_used_at);
     `);
+  },
+  // Format 3: learning. The fields of an experience, how far each lesson has earned its place, and the
+  // associations between memories that helped together (a < b; links stay the deliberate, typed kind).
+  (db) => {
+    db.exec(`
+      CREATE TABLE experiences (
+        memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        situation TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE lesson_state (
+        memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        proven INTEGER NOT NULL DEFAULT 0,
+        net INTEGER NOT NULL DEFAULT 0,
+        unhelpful_streak INTEGER NOT NULL DEFAULT 0,
+        reinforced_count INTEGER NOT NULL DEFAULT 0,
+        reinforced_on TEXT,
+        changed_at TEXT
+      );
+      INSERT INTO lesson_state(memory_id, net) SELECT id, helpful_count - unhelpful_count FROM memories WHERE kind = 'lesson';
+      CREATE TABLE associations (
+        a TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        b TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        strength REAL NOT NULL,
+        uses INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (a, b),
+        CHECK (a < b)
+      );
+      CREATE INDEX associations_a ON associations(a, strength DESC);
+      CREATE INDEX associations_b ON associations(b, strength DESC);
+    `);
   }
 ];
 

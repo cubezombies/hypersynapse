@@ -1,5 +1,5 @@
-export const PROTOCOL_VERSION = '1.1.0';
-export const FORMAT_VERSION = 2;
+export const PROTOCOL_VERSION = '1.2.0';
+export const FORMAT_VERSION = 3;
 
 export const KINDS = ['rule', 'preference', 'knowledge', 'skill', 'episode', 'lesson', 'goal', 'entity', 'source'] as const;
 export const STATUSES = ['active', 'proposed', 'superseded', 'archived'] as const;
@@ -13,10 +13,10 @@ export const LINK_TYPES = ['about', 'learned_from', 'supersedes', 'contradicts',
 export const EVENT_TYPES = [
   'written', 'revised', 'archived', 'deleted', 'recalled',
   'rule_approved', 'rule_rejected', 'linked', 'unlinked', 'imported',
-  'swept', 'recalls_compacted', 'restored'
+  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted'
 ] as const;
 
-/** Built-in housekeeping settings. A vault stores only what the host or the user changed. */
+/** Built-in housekeeping, recall and learning settings. A vault stores only what the host or the user changed. */
 export const SETTING_DEFAULTS = Object.freeze({
   'retention.enabled': true,
   'retention.kinds': ['episode', 'source'],
@@ -27,8 +27,25 @@ export const SETTING_DEFAULTS = Object.freeze({
   'events.compactRecallsAfterDays': 30,
   'backup.enabled': true,
   'backup.keepDaily': 7,
-  'backup.keepWeekly': 4
+  'backup.keepWeekly': 4,
+  'recall.tokenBudget': 2000,
+  'recall.limit': 20,
+  'recall.weights': { similarity: 0.5, text: 0.3, confidence: 0.1, recency: 0.1 },
+  'recall.recencyDays': 90,
+  'feedback.helpfulStep': 0.05,
+  'feedback.unhelpfulStep': 0.1,
+  'lessons.promoteAfter': 3,
+  'lessons.demoteAfterUnhelpful': 2,
+  'lessons.promotePerDay': 5,
+  'lessons.reserved': 3,
+  'lessons.share': 0.15,
+  'associations.enabled': true,
+  'associations.step': 0.2,
+  'associations.spread': 0.3,
+  'associations.spreadFrom': 5,
+  'associations.fadeDays': 60
 } as const);
+export type RecallWeights = { similarity: number; text: number; confidence: number; recency: number };
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
 export const SETTING_KEYS = Object.keys(SETTING_DEFAULTS) as SettingKey[];
 

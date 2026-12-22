@@ -52,3 +52,22 @@ test('protected kinds and out-of-range values are refused', () => {
   expect(() => defaults({ 'retention.kinds': ['goal'] })).toThrow(expect.objectContaining({ code: -32602 }));
   expect(item('retention.kinds').source).toBe('builtin');
 });
+
+test('learning settings validate', () => {
+  const refused = (values: Record<string, unknown>) => expect(() => set(values)).toThrow(expect.objectContaining({ code: -32602 }));
+  refused({ 'recall.weights': { similarity: 0, text: 0, confidence: 0, recency: 0 } });
+  refused({ 'recall.weights': { similarity: 0.5, text: 0.5, confidence: 0 } });
+  refused({ 'recall.weights': { similarity: 1.5, text: 0.3, confidence: 0.1, recency: 0.1 } });
+  refused({ 'lessons.share': 0.6 });
+  refused({ 'associations.step': 0 });
+  set({ 'lessons.promotePerDay': 0 });
+  expect(getSetting(ctx.db, 'lessons.promotePerDay')).toBe(0);
+  const learning = Object.fromEntries(Object.entries(SETTING_DEFAULTS).filter(([k]) => /^(recall|feedback|lessons|associations)\./.test(k)));
+  expect(learning).toEqual({
+    'recall.tokenBudget': 2000, 'recall.limit': 20,
+    'recall.weights': { similarity: 0.5, text: 0.3, confidence: 0.1, recency: 0.1 }, 'recall.recencyDays': 90,
+    'feedback.helpfulStep': 0.05, 'feedback.unhelpfulStep': 0.1,
+    'lessons.promoteAfter': 3, 'lessons.demoteAfterUnhelpful': 2, 'lessons.promotePerDay': 5, 'lessons.reserved': 3, 'lessons.share': 0.15,
+    'associations.enabled': true, 'associations.step': 0.2, 'associations.spread': 0.3, 'associations.spreadFrom': 5, 'associations.fadeDays': 60
+  });
+});

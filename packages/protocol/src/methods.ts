@@ -108,6 +108,11 @@ const SweepKinds = z.array(KindSchema.refine((k) => !(PROTECTED_KINDS as readonl
   message: `protected kinds (${PROTECTED_KINDS.join(', ')}) are never archived or deleted`
 })).max(KINDS.length);
 
+const Fraction = (min: number, max: number) => z.number().min(min).max(max);
+const Count = (min: number, max: number) => z.number().int().min(min).max(max);
+const Weights = z.object({ similarity: Fraction(0, 1), text: Fraction(0, 1), confidence: Fraction(0, 1), recency: Fraction(0, 1) }).strict()
+  .refine((w) => w.similarity + w.text + w.confidence + w.recency > 0, { message: 'at least one weight must be above 0' });
+
 /** One schema per setting key; a value outside it is refused. */
 export const SETTING_SCHEMAS = {
   'retention.enabled': z.boolean(),
@@ -119,7 +124,23 @@ export const SETTING_SCHEMAS = {
   'events.compactRecallsAfterDays': z.number().int().min(0).max(36500),
   'backup.enabled': z.boolean(),
   'backup.keepDaily': Keep,
-  'backup.keepWeekly': Keep
+  'backup.keepWeekly': Keep,
+  'recall.tokenBudget': Count(0, 200_000),
+  'recall.limit': Count(1, 50),
+  'recall.weights': Weights,
+  'recall.recencyDays': Count(1, 3650),
+  'feedback.helpfulStep': Fraction(0, 0.5),
+  'feedback.unhelpfulStep': Fraction(0, 0.5),
+  'lessons.promoteAfter': Count(1, 100),
+  'lessons.demoteAfterUnhelpful': Count(1, 100),
+  'lessons.promotePerDay': Count(0, 100),
+  'lessons.reserved': Count(0, 20),
+  'lessons.share': Fraction(0, 0.5),
+  'associations.enabled': z.boolean(),
+  'associations.step': Fraction(0.01, 1),
+  'associations.spread': Fraction(0, 1),
+  'associations.spreadFrom': Count(0, 20),
+  'associations.fadeDays': Count(1, 3650)
 } as const;
 export const SettingValuesSchema = z.object(
   Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTING_SCHEMAS[k].optional()])) as { [K in keyof typeof SETTING_SCHEMAS]: z.ZodOptional<(typeof SETTING_SCHEMAS)[K]> }

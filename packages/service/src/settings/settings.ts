@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { SETTING_DEFAULTS, SETTING_KEYS, SettingValuesSchema, VaultError, ERROR_CODES, type SettingKey } from '@engram/protocol';
+import { SETTING_DEFAULTS, SETTING_KEYS, SettingValuesSchema, VaultError, ERROR_CODES, type SettingKey, type RecallWeights } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 type Source = 'builtin' | 'host' | 'user';
 type Values = Partial<Record<SettingKey, unknown>>;
-type Value<K extends SettingKey> = (typeof SETTING_DEFAULTS)[K] extends readonly unknown[]
+type Value<K extends SettingKey> = K extends 'recall.weights' ? RecallWeights : (typeof SETTING_DEFAULTS)[K] extends readonly unknown[]
   ? string[]
   : (typeof SETTING_DEFAULTS)[K] extends boolean ? boolean : number;
 
