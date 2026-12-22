@@ -1,5 +1,6 @@
 import { type ParamsOf, type RecallItem, type Kind } from '@engram/protocol';
 import { tx } from '../store/db.js';
+import { markUsed } from '../memory/memories.js';
 import { ftsQuery } from '../search/fts.js';
 import { appendEvent } from '../events/events.js';
 import { vectorsFor, cosine } from '../embeddings/embeddings.js';
@@ -102,6 +103,7 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     tx(db, () => {
       const bump = db.prepare('UPDATE memories SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
       for (const m of memories) bump.run(at.toISOString(), m.id);
+      markUsed(db, memories.map((m) => m.id), at);
       appendEvent(db, { type: 'recalled', data: { ids: memories.map((m) => m.id), searchMode }, at });
     });
   }
@@ -117,6 +119,7 @@ export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recal
     const stmt = ctx.db.prepare(sql);
     let updated = 0;
     for (const id of new Set(memoryIds)) updated += Number(stmt.run(id).changes);
+    markUsed(ctx.db, new Set(memoryIds), ctx.now());
     return { updated };
   });
 }

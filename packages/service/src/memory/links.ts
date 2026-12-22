@@ -4,7 +4,7 @@ import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { appendEvent } from '../events/events.js';
 import { ftsQuery, tokenDice } from '../search/fts.js';
-import { requireMemory, setStatus, setMemoryHooks } from './memories.js';
+import { requireMemory, setStatus, setMemoryHooks, markUsed } from './memories.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 interface LinkRow { id: string; from_id: string; to_id: string; type: string; created_at: string }
@@ -32,6 +32,7 @@ export function addLink(ctx: Ctx, { from, to, type }: { from: string; to: string
       // The superseding memory's author is the actor of the status change.
       setStatus(ctx, to, 'superseded', { actor: source.origin, reason: `superseded by ${from}`, event: 'revised' });
     }
+    markUsed(ctx.db, [from, to], now);
     appendEvent(ctx.db, { type: 'linked', memoryId: from, data: { linkId: id, from, to, type }, at: now });
     return { link: { id, from, to, type, createdAt: now.toISOString() } };
   });

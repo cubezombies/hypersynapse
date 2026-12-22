@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
 import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@engram/protocol';
 import { tx } from '../store/db.js';
-import { MEMORY_COLUMNS, rowToMemory } from '../memory/memories.js';
+import { MEMORY_COLUMNS, rowToMemory, markUsed } from '../memory/memories.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { fromBlob, putEmbedding } from '../embeddings/embeddings.js';
@@ -98,6 +98,9 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
         m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount);
       added.add(m.id);
     }
+
+    // Arriving counts as use: old dates in an export must not make memories eligible for retention at once.
+    markUsed(db, added, ctx.now());
 
     let revisions = 0;
     const insRev = db.prepare('INSERT OR IGNORE INTO revisions(id, memory_id, at, actor, changes_json, reason) VALUES(?, ?, ?, ?, ?, ?)');

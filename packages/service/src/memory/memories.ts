@@ -61,6 +61,15 @@ export function assertNoSecretInReason(reason: string | undefined): void {
   if (hit) throw new VaultError(ERROR_CODES.SECRET_DETECTED, `the reason contains a credential (${hit.type}) and was not stored`, { type: hit.type });
 }
 
+/**
+ * Record that memories were used now (written, revised, recalled, given feedback, linked or imported).
+ * Setting the time outright also pulls a future timestamp back to now, so clock skew never shields a memory.
+ */
+export function markUsed(db: DatabaseSync, ids: Iterable<string>, at: Date): void {
+  const stmt = db.prepare('UPDATE memories SET last_used_at = ? WHERE id = ?');
+  for (const id of ids) stmt.run(at.toISOString(), id);
+}
+
 export function recordRevision(
   db: DatabaseSync,
   memoryId: string,
@@ -120,6 +129,7 @@ export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
     ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id)
       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, p.kind, p.title, p.body, JSON.stringify(tags), status, p.origin, p.trust, confidence, p.priority ?? null, now, now, ctx.appId);
+    markUsed(ctx.db, [id], new Date(now));
     if (p.embedding && hooks.putEmbedding) hooks.putEmbedding(ctx.db, id, p.embedding.modelId, p.embedding.vector);
     for (const link of p.links ?? []) hooks.addLink(ctx, { from: id, to: link.to, type: link.type });
     appendEvent(ctx.db, { type: 'written', memoryId: id, data: { kind: p.kind, origin: p.origin, trust: p.trust, status }, at: ctx.now() });
@@ -184,6 +194,7 @@ export function reviseMemory(ctx: Ctx, p: ParamsOf<'memory.revise'>) {
     ctx.db.prepare('UPDATE memories SET title = ?, body = ?, tags = ?, priority = ?, updated_at = ? WHERE id = ?')
       .run(after.title, after.body, JSON.stringify(after.tags), after.priority, now.toISOString(), p.id);
     recordRevision(ctx.db, p.id, now, p.actor, changes, p.reason);
+    markUsed(ctx.db, [p.id], now);
     appendEvent(ctx.db, { type: 'revised', memoryId: p.id, data: { fields: Object.keys(changes), actor: p.actor }, at: now });
     return { memory: requireMemory(ctx.db, p.id) };
   });
