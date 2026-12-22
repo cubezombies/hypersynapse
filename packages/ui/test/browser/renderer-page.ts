@@ -35,5 +35,8 @@ Object.assign(window, {
   show: () => renderer.setDim(new Uint8Array(N)),
   flash: () => renderer.flash([1, 2, 3], performance.now()),
   glError: () => canvas.getContext('webgl2')!.getError(),
-  breakIt: () => { const e = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!; e.loseContext(); setTimeout(() => e.restoreContext(), 100); }
+  breakIt: () => { const e = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!; e.loseContext(); setTimeout(() => e.restoreContext(), 100); },
+  breakForGood: () => canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(),
+  /** Every dot is recalled a lot, and so becomes larger. */
+  grow: () => { data.recalls.fill(400); renderer.updateDots(data, ids.map((_, i) => i), 1.7e9); }
 });

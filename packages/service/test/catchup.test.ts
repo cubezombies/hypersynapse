@@ -123,3 +123,21 @@ test('a read-only vault answers get and refuses seen', async () => {
   expect((await ask('catchup.get', {})).result.sections).toEqual([]);
   expect((await ask('catchup.seen', { until: iso() })).error.code).toBe(ERROR_CODES.VAULT_READ_ONLY);
 });
+
+test('100,000 recalls in 30 days are added up without a long wait', () => {
+  const insert = ctx.db.prepare("INSERT INTO events(id, at, type, memory_id, data_json) VALUES(?, ?, 'recalled', NULL, ?)");
+  const ids = Array.from({ length: 10 }, (_, i) => `01K${String(i).padStart(23, '0')}`);
+  const often = JSON.stringify({ ids, searchMode: 'fts' }), once = JSON.stringify({ ids: ids.slice(0, 1), searchMode: 'fts' });
+  ctx.db.exec('BEGIN');
+  for (let i = 0; i < 100_000; i += 1) insert.run(`01J${String(i).padStart(23, '0')}`, iso(-(100_000 - i) * 25_000), i % 2 ? often : once);
+  ctx.db.exec('COMMIT');
+  const took = [1, 2, 3].map(() => {
+    const start = performance.now();
+    const s = section('used', { since: iso(-30 * DAY) })!;
+    expect(s.total).toBe(100_000);
+    expect(s.items[0].memoryIds[0]).toBe(ids[0]);
+    expect(s.items[0].at).toBe(iso(-25_000));
+    return performance.now() - start;
+  });
+  expect(Math.min(...took)).toBeLessThan(200);
+});

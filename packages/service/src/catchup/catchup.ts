@@ -6,6 +6,8 @@ const SEEN_KEY = 'catchup_seen_at';
 const FIRST_LOOK_MS = 7 * 86_400_000;
 /** Most items per section, and most memories named per item; the counts stay whole. */
 const SHOWN = 50;
+/** "Used most" is worked out from this many of the latest recalls: reading every one would hold up a busy vault. */
+const WEIGHED = 20_000;
 
 interface Item { type: string; at: string; memoryIds: string[]; count: number; undo?: { sweepId: string } }
 interface Section { id: string; total: number; items: Item[] }
@@ -29,15 +31,13 @@ function learned(ctx: Ctx, since: string, until: string): Section {
 
 /** Recalls as one item. Compacted days keep only a count and the distinct ids, so each id counts once there. */
 function used(ctx: Ctx, since: string, until: string): Section {
-  const rows = ctx.db.prepare("SELECT at, type, data_json FROM events WHERE at > ? AND at <= ? AND type IN ('recalled', 'recalls_compacted') ORDER BY id DESC")
-    .all(since, until) as Array<{ at: string; type: string; data_json: string }>;
-  let total = 0;
-  let newest = '';
+  const from = "FROM events WHERE at > ? AND at <= ? AND type IN ('recalled', 'recalls_compacted')";
+  const { total, newest } = ctx.db.prepare(`SELECT coalesce(sum(CASE type WHEN 'recalled' THEN 1 ELSE json_extract(data_json, '$.count') END), 0) AS total, max(at) AS newest ${from}`)
+    .get(since, until) as { total: number; newest: string };
+  const rows = ctx.db.prepare(`SELECT data_json ${from} ORDER BY at DESC LIMIT ${WEIGHED}`).all(since, until) as Array<{ data_json: string }>;
   const uses = new Map<string, number>();
   for (const r of rows) {
-    const data = JSON.parse(r.data_json) as { ids?: string[]; count?: number };
-    total += r.type === 'recalled' ? 1 : data.count ?? 0;
-    if (r.at > newest) newest = r.at;
+    const data = JSON.parse(r.data_json) as { ids?: string[] };
     for (const id of data.ids ?? []) uses.set(id, (uses.get(id) ?? 0) + 1);
   }
   const memoryIds = [...uses].sort((a, b) => b[1] - a[1]).slice(0, SHOWN).map(([id]) => id);

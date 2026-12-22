@@ -92,7 +92,7 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
   const done = button('Done', () => { if (current) seen(current.until); looked = null; lookedMs = 0; void refresh(); });
   done.title = 'Next time, start from here';
   const element = el('section', { class: 'catch', 'aria-label': 'Catch up' }, el('div', { class: 'catch-head' }, el('h2', {}, 'Catch up'), range, done), body);
-  const titles = new Map<string, string>();
+  let titles = new Map<string, string>();
   let current: Result | null = null;
   /** The time of the last result that was on screen, and of the last one that was looked at properly. */
   let onShow: string | null = null;
@@ -119,13 +119,15 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
     try {
       const from = last ? since : new Date(Date.now() - Number(range.value) * DAY_MS).toISOString();
       const result = await api.catchUp(from ? { since: from } : {});
-      const wanted = [...new Set(result.sections.flatMap((s) => s.items.flatMap((i) => i.memoryIds.slice(0, NAMED))))].filter((id) => !titles.has(id));
+      const wanted = [...new Set(result.sections.flatMap((s) => s.items.flatMap((i) => i.memoryIds.slice(0, NAMED))))];
+      const names = new Map<string, string>(); // asked again each time: a memory may have been renamed
       for (let n = 0; n < wanted.length; n += 200) {
         const { items } = await api.brainTitles({ ids: wanted.slice(n, n + 200) });
-        for (const t of items) titles.set(t.id, t.title);
+        for (const t of items) names.set(t.id, t.title);
       }
       if (mine !== asked || !alive) return;
       current = result;
+      titles = names;
       paint(result);
       ofLast = last;
       if (visibleFrom !== null && last) onShow = result.until;
@@ -152,7 +154,7 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       const known = s.items.filter((i) => sentence(i, title, o.kindOf));
       if (!heading || !known.length) return [];
       const more = s.id === 'used' ? 0 : s.total - s.items.length;
-      const rows = known.map((i): Part => ({ key: JSON.stringify([i, sentence(i, title, o.kindOf), i.type === 'recalls' ? i.memoryIds.slice(0, NAMED).map(title) : 0]), make: () => row(i, title) }));
+      const rows = known.map((i): Part => ({ key: JSON.stringify([i, leads(i), sentence(i, title, o.kindOf), i.type === 'recalls' ? i.memoryIds.slice(0, NAMED).map(title) : 0]), make: () => row(i, title) }));
       return [{
         key: s.id,
         make: () => el('section', { 'data-section': s.id }, el('h3', {}), el('ul', { class: 'catch-list' }), el('p', { class: 'muted' })),
@@ -179,6 +181,9 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
     }
   }
 
+  /** Whether a click on it leads anywhere: a group only when the brain shows some of it. */
+  const leads = (i: Item) => i.memoryIds.length === 1 || i.memoryIds.some((id) => o.kindOf(id) !== undefined);
+
   function row(item: Item, title: (id: string) => string | undefined): HTMLElement {
     const ids = item.memoryIds;
     const words = sentence(item, title, o.kindOf);
@@ -188,7 +193,7 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       return node;
     };
     const open = (on: string[]) => () => { o.onFly(on); if (on.length === 1) o.onOpen(on[0]); };
-    const main = ids.length ? point(button(words, open(ids), 'catch-item'), ids) : el('p', { class: 'catch-item' }, words);
+    const main = leads(item) ? point(button(words, open(ids), 'catch-item'), ids) : el('p', { class: 'catch-item' }, words);
     main.setAttribute('dir', 'auto');
     const error = el('div', {});
     const buttons: HTMLButtonElement[] = [];

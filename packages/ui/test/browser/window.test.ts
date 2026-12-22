@@ -58,9 +58,19 @@ describe.skipIf(!browser)('in a real browser', () => {
     const calm = await page.eval('frame()');
     expect(await page.eval('flash(), frame()')).toBeGreaterThan(calm);
     expect(await page.eval('glError()')).toBe(0);
-    await page.eval('breakIt()');
+    const before = await page.eval<number>('frame()');
+    await page.eval('breakIt(), new Promise((r) => setTimeout(r, 50)).then(() => grow())'); // changes while it is gone
     await page.until('lost.length === 1 && lost[0] === false');
-    expect(await page.eval('frame()')).toBeGreaterThan(200);
+    expect(await page.eval('frame()')).toBeGreaterThan(before * 1.2);
+  }, 30_000);
+
+  test('a graphics context that never comes back is reported after a few seconds', async () => {
+    page = await openWindow({ dist, path: 'test/browser/renderer.html', call });
+    await page.until('window.frame');
+    await page.eval('breakForGood()');
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(await page.eval('lost')).toEqual([]);
+    await page.until('lost.length === 1 && lost[0] === true');
   }, 30_000);
 
   /** Where a memory's dot is on the page, once the picture stands still. */

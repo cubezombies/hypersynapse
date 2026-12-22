@@ -241,3 +241,23 @@ test('an item that goes while it is pointed at lets go of the brain', async () =
   await panel.refresh();
   expect(opts.onHighlight).toHaveBeenLastCalledWith([]);
 });
+
+test('a renamed memory gets its new name', async () => {
+  let name = 'Old name';
+  await open([section('learned', [item('written')])], {}, { 'brain.titles': () => ({ items: [{ id: 'a', title: name }] }) });
+  name = 'New name';
+  await panel.refresh();
+  expect(text()).toContain('“New name”');
+  expect(text()).not.toContain('Old name');
+});
+
+test('several archived memories that the brain does not show are plain text, not a button that does nothing', async () => {
+  let known = false;
+  await open([section('tidied', [item('archived', { memoryIds: ['b', 'c'], count: 2, undo: { sweepId: 'S' } })])], { kindOf: () => (known ? 'lesson' : undefined) });
+  expect(text()).toContain('Archived 2 unused memories');
+  expect(panel.element.querySelector('button.catch-item')).toBeNull();
+  expect(byText(panel.element, 'button', 'Undo')).not.toBeNull();
+  known = true; // archived memories are being shown now
+  await panel.refresh();
+  expect(panel.element.querySelector('button.catch-item')).not.toBeNull();
+});

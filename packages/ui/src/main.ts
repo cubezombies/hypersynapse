@@ -81,7 +81,9 @@ export async function boot(): Promise<() => void> {
   function rightBox(open = true): HTMLElement {
     const box = el('div', { class: 'panel' });
     catchUp?.hidden();
+    const inside = detail !== document.activeElement && detail.contains(document.activeElement);
     detail.replaceChildren(box);
+    if (inside) detail.focus({ preventScroll: true }); // what had the focus is gone: go on from the top of the panel
     detail.scrollTop = 0;
     if (open && narrow()) slide(detail, true);
     return box;
@@ -186,7 +188,6 @@ export async function boot(): Promise<() => void> {
     if (!brain) return;
     brain.source.pause();
     brain.source.watch();
-    if (current !== 'brain') brain.source.pause();
     lookSoon();
   }
   function lookSoon(): void {

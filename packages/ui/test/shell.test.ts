@@ -3,10 +3,10 @@ import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { KINDS, STATUSES, PROTOCOL_VERSION } from '@engram/protocol/constants';
 import { mockBridge, eventLog, byText, flush, mem, type } from './fixtures.js';
 
-const gpu = vi.hoisted(() => ({ none: false, dims: [] as number[][] }));
+const gpu = vi.hoisted(() => ({ none: false, dims: [] as number[][], draws: 0 }));
 vi.mock('../src/brain/renderer.js', async (original) => ({
   ...(await original()) as any,
-  createRenderer: () => (gpu.none ? null : { setDots() {}, updateDots() {}, setDim: (d: Uint8Array) => gpu.dims.push([...d]), setLines() {}, flash() {}, draw() {}, busy: () => false, dispose() {} })
+  createRenderer: () => (gpu.none ? null : { setDots() {}, updateDots() {}, setDim: (d: Uint8Array) => gpu.dims.push([...d]), setLines() {}, flash() {}, draw() { gpu.draws += 1; }, busy: () => false, dispose() {} })
 }));
 // What a click on the canvas means is covered elsewhere; here the shell gets the brain's answers directly.
 const brains = vi.hoisted(() => ({ made: [] as any[] }));
@@ -75,18 +75,28 @@ test('without WebGL2 the list takes the centre and catch up still works', async 
   expect(calls('catchup.get').length).toBeGreaterThan(0);
 });
 
-test('leaving the brain stops polling, coming back resumes it', async () => {
-  await start();
+test('in another view the brain stops drawing, but its counts and the badge follow the vault', async () => {
+  const events: any[] = [];
+  let need = 0;
+  await start({ 'events.list': eventLog(() => events), 'catchup.get': () => ({ since: new Date().toISOString(), until: new Date().toISOString(), sections: need ? [{ id: 'needs_you', total: need, items: [] }] : [] }) });
   await until(() => brain().view.source.data.loaded);
   nav('Rules').click();
   await until(() => text().includes('No active rules.'));
-  const n = calls('events.list').length;
-  await new Promise((r) => setTimeout(r, 2300));
-  expect(calls('events.list').length).toBe(n);
+  const count = () => document.querySelector('[data-kind=rule] .kind-count')!.textContent;
+  expect(count()).toBe('1');
+  const drawn = gpu.draws;
+  ids.push('m9'); // the fourth memory: its kind comes from its place in the list
+  need = 1;
+  events.unshift({ id: 'E1', at: new Date().toISOString(), type: 'written', memoryId: 'm9', data: {} });
+  for (let i = 0; i < 60 && document.querySelector('.count')!.textContent !== '1'; i += 1) await new Promise((r) => setTimeout(r, 100));
+  expect(document.querySelector('.count')!.textContent).toBe('1');
+  expect([...document.querySelectorAll('.kind-count')].map((c) => Number(c.textContent)).reduce((a, b) => a + b, 0)).toBe(4);
+  expect(gpu.draws).toBe(drawn);
+  ids.pop();
   nav('Brain').click();
-  await until(() => calls('events.list').length > n);
+  await until(() => gpu.draws > drawn);
   expect(brains.made).toHaveLength(1); // the same brain, still loaded
-  expect(calls('brain.page')).toHaveLength(1);
+  expect(calls('brain.page').filter((c) => !(c[1] as any).ids)).toHaveLength(1);
 });
 
 test('an answer for a view that was left is dropped', async () => {
@@ -233,4 +243,23 @@ test('a chosen kind also holds in the list', async () => {
   document.querySelector<HTMLElement>('[data-kind=skill]')!.click();
   await until(() => calls('graph.snapshot').length === 3);
   expect((calls('graph.snapshot').at(-1)![1] as any).filters.kinds).toBeUndefined();
+});
+
+test('the keyboard keeps its place when the panel changes what it shows', async () => {
+  const item = { type: 'written', at: new Date().toISOString(), memoryIds: ['m1'], count: 1 };
+  await start({ 'catchup.get': { since: new Date().toISOString(), until: new Date().toISOString(), sections: [{ id: 'learned', total: 1, items: [item] }] } });
+  await until(() => document.querySelector('.catch-item'));
+  const panel = document.querySelector('aside.detail')!;
+  const press = (b: HTMLElement) => { b.focus(); b.click(); };
+  press(document.querySelector<HTMLElement>('.catch-item')!);
+  await until(() => panel.textContent!.includes('Title m1'));
+  expect(document.activeElement).toBe(panel);
+  press(byText(panel, 'button', 'Back')!);
+  expect(panel.querySelector('h2')!.textContent).toBe('Catch up');
+  expect(document.activeElement).toBe(panel);
+  const search = document.querySelector<HTMLInputElement>('.top-search')!;
+  search.focus();
+  type(search, 'title');
+  await until(() => text().includes('2 found'));
+  expect(document.activeElement).toBe(search); // typing goes on
 });

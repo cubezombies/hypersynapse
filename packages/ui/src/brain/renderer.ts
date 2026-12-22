@@ -50,6 +50,9 @@ export function nextQuality(q: Quality, slowForMs: number): Quality {
 }
 
 const FLASH_MS = 5000;
+/** How long to wait for a lost context, in steps: after sleep one late step must not use up the whole wait. */
+const WAIT_STEP_MS = 500;
+const WAIT_STEPS = 10;
 const HOLD_S = 3;
 const DAY_S = 86_400;
 const BACKGROUND = { dark: [0.0157, 0.0235, 0.043], light: [0.973, 0.98, 0.988] } as const;
@@ -254,13 +257,26 @@ export function createRenderer(canvas: HTMLCanvasElement, onLost: (fatal: boolea
     lineLayout(lineArray, lineBuffer, new Float32Array(out));
   }
 
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  function wait(steps: number): void {
+    waiting = setTimeout(() => {
+      if (document.visibilityState !== 'visible') return wait(steps); // browsers may hold it back until the page is seen
+      if (steps > 1) return wait(steps - 1);
+      losses = 2;
+      onLost(true);
+    }, WAIT_STEP_MS);
+  }
   const lost = (e: Event) => {
     e.preventDefault(); // or the browser never gives it back
     ready = false;
     losses += 1;
+    clearTimeout(waiting);
+    if (losses > 2) return; // given up already
     if (losses > 1) onLost(true);
+    else wait(WAIT_STEPS);
   };
   const restored = () => {
+    clearTimeout(waiting);
     if (losses > 1) return;
     build();
     upload();
@@ -276,8 +292,8 @@ export function createRenderer(canvas: HTMLCanvasElement, onLost: (fatal: boolea
     updateDots(d, indexes, now) {
       if (d !== data || d.count !== count || d.shown.length !== size) return setDots(d, now);
       nowS = now;
-      if (!ready) return;
       for (const i of indexes) fill(d, i);
+      if (!ready) return; // sent with everything else once the context is back
       gl.bindVertexArray(dotArray);
       send(0, d.pos);
       send(1, d.posB);
@@ -344,6 +360,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onLost: (fatal: boolea
       gl.drawArrays(gl.POINTS, 0, count);
     },
     dispose() {
+      clearTimeout(waiting);
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
       ready = false;

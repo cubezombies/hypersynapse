@@ -23,7 +23,7 @@ export interface BrainView {
   isolate(kind: Kind | null): void;
   /** What the filters keep, best match first when searching; null without filters. */
   matches(max: number): { ids: string[]; total: number } | null;
-  /** Stop drawing and polling while another view is open. */
+  /** Stop drawing while another view is open. The data still follows the vault, for the counts around it. */
   pause(): void;
   resume(): void;
   dispose(): void;
@@ -477,7 +477,6 @@ export function createBrainView(o: BrainOptions): BrainView {
     },
     pause() {
       paused = true;
-      source.pause();
       cancelAnimationFrame(frame);
       frame = 0;
       lastFrame = 0;
@@ -486,7 +485,6 @@ export function createBrainView(o: BrainOptions): BrainView {
     },
     resume() {
       paused = false;
-      source.watch();
       measure();
       request();
     },
