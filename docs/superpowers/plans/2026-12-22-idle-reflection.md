@@ -389,7 +389,7 @@ The prompt holds the question, the answer forms the task accepts with one JSON e
 ### Task 7: What the user sees
 
 **Files:**
-- Modify: `packages/ui/src/bridge.ts`, `views/catchup.ts`, `views/detail.ts`, `views/settings.ts`, `views/timeline.ts`, `views/brain.ts` (its list of matches), `main.ts`, `brain/data.ts`, `styles.css`
+- Modify: `packages/ui/src/bridge.ts`, `views/catchup.ts`, `views/detail.ts`, `views/settings.ts`, `views/timeline.ts`, `views/brain.ts` (its list of memories in view), `main.ts` (the plain list), `brain/data.ts`, `styles.css`
 - Test: `packages/ui/test/catchup.test.ts`, `detail.test.ts`, `settings.test.ts`, `timeline.test.ts`, `test/browser/window.test.ts`
 
 **Interfaces:**
@@ -411,7 +411,7 @@ Wording:
   - Catch up: heading `Reflected (3)`; one session has one *Undo all*, two sessions make two groups with their time and a button each; pointing at an item highlights its sources and flying goes to them; Undo with `kept` shows “Kept: you edited it since.” (also for confirmed and proven); buttons are off in a read-only vault; focus stays through a refresh.
   - The two Needs-you types with each button calling `resolve` with the right `keep`.
   - `Reflecting now` with **Stop** shows while `running`, says so through `role="status"` once and not at every poll, and is gone within one poll of the end.
-  - Panel: badge “From reflection” (words and not only colour), the reason, and the list of sources; the list of matches has the same badge; the timeline has a sentence for `reflected`.
+  - Panel: badge “From reflection” (words and not only colour), the reason, and the list of sources; both lists say “from reflection” too; the timeline has a sentence for `reflected`.
   - Settings: the switch, three number fields with their ranges, “4 of 10 today”, and the sentence “Memories are sent to the model this app uses.”
   - A title with markup and right-to-left text is shown as text in all new places.
   - Browser test: with a vault holding one session and one contradiction, open Catch up, undo one item, settle the contradiction, and check that the dot leaves the brain without a reload.
