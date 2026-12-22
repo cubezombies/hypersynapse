@@ -177,6 +177,7 @@ export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
         trial INTEGER NOT NULL DEFAULT 1
       );
       CREATE INDEX reflected_links_reflection ON reflected_links(reflection_id);
+      CREATE INDEX memories_most_used ON memories(status, recall_count);
     `);
   }
 ];
