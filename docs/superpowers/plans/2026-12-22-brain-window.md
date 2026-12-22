@@ -233,6 +233,7 @@ Before the first page, `load` reads the newest event as the live starting point.
 export interface Scene {
   camera: Camera; morph: number; now: number;         // now: seconds, dots created later are not drawn
   theme: 'dark' | 'light'; reducedMotion: boolean; outline: number;  // 0..1
+  dotScale: number;                                   // 1.8 in small vaults, else 1
 }
 export type Line = { from: number; to: number; dashed: boolean; strength: number; danger: boolean };
 export interface Renderer {
@@ -314,10 +315,11 @@ Behaviour the tests pin:
 export interface CatchUpOptions {
   onOpen(id: string): void; onHighlight(ids: string[]): void; onFly(ids: string[]): void;
   onChanged(): void; onCount(needsYou: number): void; readOnly: boolean;
+  kindOf(id: string): Kind | undefined;                // from the brain data
 }
 export interface CatchUp { element: HTMLElement; refresh(): Promise<void>; shown(): void; leave(): void; dispose(): void }
 export function createCatchUp(o: CatchUpOptions): CatchUp;
-export function sentence(item: Item, title: (id: string) => string | undefined): string;
+export function sentence(item: Item, title: (id: string) => string | undefined, kindOf: (id: string) => Kind | undefined): string;
 ```
 
 Exact wording: headings `Needs you`, `Learned`, `Used`, `Tidied`; top line `Since Tuesday 18:40` (weekday within 7 days, otherwise the date); nothing new → `Nothing new since Tuesday 18:40.`
@@ -332,7 +334,7 @@ Exact wording: headings `Needs you`, `Learned`, `Used`, `Tidied`; top line `Sinc
 | `archived` | `Archived 30 unused memories` with Undo when offered |
 | `deleted` | `Deleted 4 long-unused memories` |
 
-`written` takes its kind from the brain data by id; when unknown the word is `memory`. An unknown section id, or an unknown item type, is skipped. A section with more items than sent ends with `and 10 more`. The range choice is `Since last time`, `24 hours`, `7 days`, `30 days`; only the first one records "seen". `Done` calls `catchup.seen({ until })` with the shown `until`; `leave()` does the same after at least 5 s visible. When read-only, `seen` is never called, the time is kept in memory, and action buttons are disabled with the title `This vault is read-only`. Hover and focus call `onHighlight`; click calls `onFly`, plus `onOpen` when the item has one memory.
+`written` takes its kind from `kindOf`; when unknown the word is `memory`. An unknown section id, or an unknown item type, is skipped. A section with more items than sent ends with `and 10 more`. The range choice is `Since last time`, `24 hours`, `7 days`, `30 days`; only the first one records "seen". `Done` calls `catchup.seen({ until })` with the shown `until`; `leave()` does the same after at least 5 s visible. When read-only, `seen` is never called, the time is kept in memory, and action buttons are disabled with the title `This vault is read-only`. Hover and focus call `onHighlight`; click calls `onFly`, plus `onOpen` when the item has one memory.
 
 - [ ] **Step 1: Write failing tests:** every sentence in the table (with 1 and with many); `'sections and types it does not know are ignored'` (a `reflected` section renders nothing and throws nothing); `'approving a rule removes it and lowers the count'`; `'undo calls the sweep and refreshes'`; `'a failed action shows the error beside its item and keeps the item'`; `'leaving after 4.9 s records nothing, after 5 s records the shown time'`; `'a 7-day look never records'`; `'read-only disables actions and records nothing'`.
 - [ ] **Step 2: Run** the file. Expected: FAIL.
