@@ -1,6 +1,6 @@
 # Learning memory: experiences, associative recall, lessons learned — design
 
-Date: 2026-12-22. Status: draft for owner approval (builder check done; calls marked *(builder-check call)*). Project 2 of 4 (after vault hygiene, v0.3.0). It grew from
+Date: 2026-12-22. Status: approved by the owner 2026-12-22 (builder check done; calls marked *(builder-check call)*). Project 2 of 4 (after vault hygiene, v0.3.0). It grew from
 "per-app settings (budgets, recall weights)" once the owner set out what the settings are for.
 
 ## 1. Intent
