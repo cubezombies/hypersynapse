@@ -21,7 +21,7 @@ const open = async (vaultPath = tmp('v'), extra: Record<string, unknown> = {}) =
 
 test('connects and reports info', async () => {
   const v = await open();
-  expect(v.info.protocolVersion).toBe('1.2.0');
+  expect(v.info.protocolVersion).toBe('1.3.0');
   expect(v.info.appId).toBe('test');
 }, 30000);
 

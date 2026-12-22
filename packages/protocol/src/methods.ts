@@ -205,7 +205,9 @@ export const METHODS = {
       protocolVersion: z.string(),
       formatVersion: z.number().int(),
       appId: z.string(),
-      readOnly: z.boolean()
+      readOnly: z.boolean(),
+      // Absent before 1.3.0.
+      encrypted: z.boolean().optional()
     })
   },
   shutdown: { scope: 'user', params: z.object({}), result: Ok },

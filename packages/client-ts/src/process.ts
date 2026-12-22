@@ -7,6 +7,12 @@ export interface VaultProcessOptions {
   args?: string[];
   vaultPath: string;
   appId: string;
+  /**
+   * Encrypts the vault: 32 bytes, or 64 hex characters. A new vault is created encrypted; an existing one needs the
+   * key it was made with. Kept in memory for restarts, and sent only over the service's standard input. A lost key
+   * cannot be recovered.
+   */
+  key?: Uint8Array | string;
   requestTimeoutMs?: number;
   /** Restarts allowed within any 60 s window before the client stays down. */
   maxRestarts?: number;
@@ -21,6 +27,14 @@ export interface VaultProcessOptions {
 type State = 'starting' | 'ready' | 'restarting' | 'down' | 'closed';
 const WINDOW_MS = 60_000;
 
+/** The key as the service expects it, or undefined for a vault without one. The error never shows the key. */
+export function keyHex(key: Uint8Array | string | undefined): string | undefined {
+  if (key === undefined) return undefined;
+  const hex = typeof key === 'string' ? key.toLowerCase() : Buffer.from(key).toString('hex');
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'a vault key is 32 bytes, or 64 hex characters');
+  return hex;
+}
+
 /** Spawns and supervises one service process; restarts it after an unexpected exit. */
 export class VaultProcess {
   private child: ChildProcessWithoutNullStreams | null = null;
@@ -32,7 +46,11 @@ export class VaultProcess {
   private generation = 0;
   info!: ResultOf<'hello'>;
 
-  constructor(private opts: VaultProcessOptions) {}
+  private readonly key: string | undefined;
+
+  constructor(private opts: VaultProcessOptions) {
+    this.key = keyHex(opts.key);
+  }
 
   pid(): number | null {
     return this.child?.pid ?? null;
@@ -45,7 +63,7 @@ export class VaultProcess {
 
   private spawnOnce(): Promise<void> {
     const { command, args = [], vaultPath, appId, requestTimeoutMs = 30_000, onLog } = this.opts;
-    const child = spawn(command, [...args, '--vault', vaultPath, '--app', appId], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, [...args, '--vault', vaultPath, '--app', appId, ...(this.key ? ['--key-stdin'] : [])], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     const rpc = new RpcChannel((line) => child.stdin.write(line), requestTimeoutMs);
     this.child = child;
     this.rpc = rpc;
@@ -97,9 +115,14 @@ export class VaultProcess {
         if (this.child === child) this.onExit();
       });
 
+      if (this.key) child.stdin.write(`${JSON.stringify({ key: this.key })}\n`);
       rpc.call('hello', { clientProtocol: PROTOCOL_VERSION })
         .then(async (info) => {
           this.info = info as ResultOf<'hello'>;
+          // A service from before 1.3.0 ignores the key and would keep the vault readable.
+          if (this.key && !this.info.encrypted) {
+            throw new VaultError(ERROR_CODES.INTERNAL, `this Engram service (${this.info.serviceVersion}) cannot encrypt a vault; update it`, { reason: 'no encryption' });
+          }
           if (this.opts.defaults && Object.keys(this.opts.defaults).length) {
             // A vault that cannot take them (read-only, say) still opens: the defaults are a preference.
             await rpc.call('settings.defaults', { values: this.opts.defaults })

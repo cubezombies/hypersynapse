@@ -1,20 +1,23 @@
 import { LIMITS, ERROR_CODES, VaultError } from '@engram/protocol';
-import { openVault } from './store/db.js';
+import { openVault, type OpenVault } from './store/db.js';
+import { readKeyLine } from './rpc/keyline.js';
 import { createDispatcher, type Ctx, type Handlers } from './rpc/dispatch.js';
 import { serveStdio } from './rpc/server.js';
 import { createCoreHandlers } from './rpc/core.js';
 import { registerHandlers } from './handlers.js';
+import { runHousekeeping, HOUSEKEEPING_INTERVAL_MS } from './housekeeping/housekeeping.js';
 
 /** After hello, how long a quiet host waits before the first housekeeping run. */
 const HOUSEKEEPING_START_DELAY_MS = 3000;
-import { runHousekeeping, HOUSEKEEPING_INTERVAL_MS } from './housekeeping/housekeeping.js';
 
-// node:sqlite is experimental in some Node versions; its warning would pollute stderr.
+// Runtime warnings would pollute stderr, which carries only the service's own log lines.
 process.removeAllListeners('warning');
 
-const USAGE = 'usage: engram-service --vault <path> --app <appId>\n';
+const USAGE = 'usage: engram-service --vault <path> --app <appId> [--key-stdin]\n';
 
-function parseArgs(argv: string[]): { vault: string; app: string } | null {
+interface Args { vault: string; app: string; keyStdin: boolean }
+
+function parseArgs(argv: string[]): Args | null {
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
@@ -23,7 +26,7 @@ function parseArgs(argv: string[]): { vault: string; app: string } | null {
       i += 1;
     }
   }
-  return out.vault && out.app ? { vault: out.vault, app: out.app } : null;
+  return out.vault && out.app ? { vault: out.vault, app: out.app, keyStdin: argv.includes('--key-stdin') } : null;
 }
 
 function log(line: string): void {
@@ -36,20 +39,30 @@ if (!args) {
   process.exit(2);
 }
 
-let opened: ReturnType<typeof openVault> | null = null;
-try {
-  opened = openVault(args.vault, args.app);
-} catch (error) {
+void start(args);
+
+async function start(args: Args): Promise<void> {
+  let opened: OpenVault;
+  try {
+    const key = args.keyStdin ? await readKeyLine(process.stdin) : undefined;
+    opened = openVault(args.vault, args.app, { key });
+  } catch (error) {
+    reportFatal(error);
+    return;
+  }
+  serve(opened, args);
+}
+
+/** One fatal line for the client; exit once it is flushed, with nothing else left to run. */
+function reportFatal(error: unknown): void {
   const code = error instanceof VaultError ? error.code : ERROR_CODES.INTERNAL;
   const message = error instanceof Error ? error.message : String(error);
   log(`cannot open the vault: ${message}`);
-  // One fatal line for the client; exit once it is flushed, with nothing else left to run.
   process.exitCode = 1;
   process.stdout.write(JSON.stringify({ fatal: { code, message } }) + '\n', () => process.exit(1));
 }
-if (opened) serve(opened, args);
 
-function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: string }): void {
+function serve(vault: OpenVault, args: Args): void {
   const ctx: Ctx = { db: vault.db, readOnly: vault.readOnly, appId: args.app, formatVersion: vault.formatVersion, now: () => new Date(), vault };
   let closed = false;
   const finish = (code: number) => {

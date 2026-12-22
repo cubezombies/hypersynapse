@@ -23,7 +23,8 @@ export function createCoreHandlers({ requestShutdown }: { requestShutdown: () =>
         protocolVersion: PROTOCOL_VERSION,
         formatVersion: ctx.formatVersion,
         appId: ctx.appId,
-        readOnly: ctx.readOnly
+        readOnly: ctx.readOnly,
+        encrypted: ctx.vault?.key !== undefined
       };
     },
     shutdown: () => {

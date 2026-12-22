@@ -93,5 +93,7 @@ export function serveStdio(
       while (pending.size > 0) await Promise.allSettled([...pending]);
       resolve();
     });
+    // Reading a key line leaves the input paused, and a listener alone does not start a paused stream again.
+    input.resume();
   });
 }
