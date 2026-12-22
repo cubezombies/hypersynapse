@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+import { test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { KINDS, STATUSES, PROTOCOL_VERSION } from '@engram/protocol/constants';
+import { mockBridge, byText, flush, mem, type } from './fixtures.js';
+
+const gpu = vi.hoisted(() => ({ none: false, dims: [] as number[][] }));
+vi.mock('../src/brain/renderer.js', async (original) => ({
+  ...(await original()) as any,
+  createRenderer: () => (gpu.none ? null : { setDots() {}, updateDots() {}, setDim: (d: Uint8Array) => gpu.dims.push([...d]), setLines() {}, flash() {}, draw() {}, busy: () => false, dispose() {} })
+}));
+// What a click on the canvas means is covered elsewhere; here the shell gets the brain's answers directly.
+const brains = vi.hoisted(() => ({ made: [] as any[] }));
+vi.mock('../src/views/brain.js', async (original) => {
+  const real = (await original()) as any;
+  return { ...real, createBrainView: (o: any) => { const view = real.createBrainView(o); brains.made.push({ o, view }); return view; } };
+});
+const { boot } = await import('../src/main.js');
+
+let spy: ReturnType<typeof mockBridge>;
+let stop: () => void;
+const ids = ['m0', 'm1', 'm2'];
+const page = (p: any) => {
+  const rows = ids.map((id, i) => ({ id, i })).filter((r) => !p.ids || p.ids.includes(r.id));
+  return { kinds: [...KINDS], statuses: [...STATUSES], total: 3, next: null, columns: { seq: rows.map((r) => r.i + 1), id: rows.map((r) => r.id), kind: rows.map((r) => r.i), status: rows.map(() => 0),
+    flags: rows.map(() => 0), createdAt: rows.map(() => 1), lastUsedAt: rows.map(() => null), recallCount: rows.map((r) => r.i) } };
+};
+const calls = (m: string) => spy.mock.calls.filter((c) => c[0] === m);
+const text = () => document.body.textContent!;
+const until = async (fn: () => unknown) => { for (let i = 0; i < 100; i += 1) { if (fn()) return; await flush(); await new Promise((r) => setTimeout(r, 10)); } throw new Error(`never happened: ${fn}`); };
+const nav = (label: string) => byText(document.querySelector('nav')!, 'button', label)!;
+async function start(over: any = {}, version: string = PROTOCOL_VERSION) {
+  spy = mockBridge({
+    hello: { serviceVersion: '0', protocolVersion: version, formatVersion: 3, appId: 'demo', readOnly: false },
+    'brain.page': page, 'events.list': { items: [], nextCursor: null }, 'brain.match': { seqs: [2, 3], total: 2 }, 'brain.connections': { links: [], associations: [], total: 0 },
+    'brain.titles': (p: any) => ({ items: p.ids.map((id: string) => ({ id, title: `Title ${id}` })) }),
+    'catchup.get': { since: new Date().toISOString(), until: new Date().toISOString(), sections: [] }, 'catchup.seen': { ok: true },
+    'graph.snapshot': { nodes: [{ id: 'm0', type: 'memory', kind: 'rule', title: 'From the list', confidence: 1, recallCount: 0, status: 'active', trust: 'trusted' }], edges: [], truncated: false, totalMatching: 1 },
+    'memory.get': (p: any) => ({ ...mem, id: p.id, title: `Title ${p.id}` }), 'memory.history': { items: [] }, 'links.list': { items: [] },
+    'rules.list': { items: [] }, ...over
+  });
+  stop = await boot() as unknown as () => void;
+}
+const brain = () => brains.made.at(-1)!;
+
+beforeEach(() => {
+  gpu.none = false; gpu.dims = []; brains.made = [];
+  window.matchMedia = ((q: string) => ({ matches: q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} })) as any;
+});
+afterEach(() => { stop?.(); });
+
+test('opens on the brain with catch up beside it', async () => {
+  await start();
+  await until(() => text().includes('3 memories'));
+  expect(nav('Brain').getAttribute('aria-current')).toBe('page');
+  expect(document.querySelector('main canvas')).not.toBeNull();
+  expect(document.querySelector('aside.detail h2')!.textContent).toBe('Catch up');
+  expect(text()).toContain('Engram · demo');
+  expect(nav('Graph')).toBeFalsy();
+});
+
+test('an older service shows the list and says so', async () => {
+  await start({}, '1.3.0');
+  await until(() => text().includes('From the list'));
+  expect(text()).toContain("This app's Engram is too old for the brain view. Update the app to see it.");
+  expect(spy.mock.calls.filter((c) => /^(brain|catchup)\./.test(c[0]))).toEqual([]);
+  expect(nav('Brain')).toBeNull();
+});
+
+test('without WebGL2 the list takes the centre and catch up still works', async () => {
+  gpu.none = true;
+  await start();
+  await until(() => text().includes('From the list'));
+  expect(text()).toContain('The brain needs WebGL2, which is not available here. Showing the list instead.');
+  expect(document.querySelector('aside.detail h2')!.textContent).toBe('Catch up');
+  expect(calls('catchup.get').length).toBeGreaterThan(0);
+});
+
+test('leaving the brain stops polling, coming back resumes it', async () => {
+  await start();
+  await until(() => brain().view.source.data.loaded);
+  nav('Rules').click();
+  await until(() => text().includes('No active rules.'));
+  const n = calls('events.list').length;
+  await new Promise((r) => setTimeout(r, 2300));
+  expect(calls('events.list').length).toBe(n);
+  nav('Brain').click();
+  await until(() => calls('events.list').length > n);
+  expect(brains.made).toHaveLength(1); // the same brain, still loaded
+  expect(calls('brain.page')).toHaveLength(1);
+});
+
+test('an answer for a view that was left is dropped', async () => {
+  let answer!: () => void;
+  await start({ 'rules.list': () => new Promise((r) => { answer = () => r({ items: [] }); }) });
+  nav('Rules').click();
+  await until(() => answer);
+  nav('Memories').click();
+  await until(() => text().includes('From the list'));
+  answer();
+  await flush(); await flush();
+  expect(document.querySelector('main')!.textContent).not.toContain('No active rules.');
+});
+
+test('search is shared between the top bar and the filters, and lists its hits', async () => {
+  await start();
+  await until(() => brain().view.source.data.loaded);
+  const top = document.querySelector<HTMLInputElement>('header input[type="search"]')!;
+  const side = document.querySelector<HTMLInputElement>('#f-search')!;
+  type(top, 'zebra');
+  expect(side.value).toBe('zebra');
+  await until(() => document.querySelector('aside.detail h2')?.textContent === '2 found');
+  expect([...document.querySelectorAll('aside.detail .catch-item')].map((b) => b.textContent)).toEqual(['Title m2', 'Title m1']);
+  expect((calls('brain.match').at(-1) as any)[1].filters.search).toBe('zebra');
+  type(side, '');
+  expect(top.value).toBe('');
+  await until(() => document.querySelector('aside.detail h2')?.textContent === 'Catch up');
+});
+
+test('a memory opened right after clearing the search stays open', async () => {
+  await start();
+  await until(() => brain().view.source.data.loaded);
+  const top = document.querySelector<HTMLInputElement>('header input[type="search"]')!;
+  type(top, 'zebra');
+  await until(() => document.querySelector('aside.detail h2')?.textContent === '2 found');
+  type(top, '');
+  brain().o.onOpen('m1');
+  await new Promise((r) => setTimeout(r, 400));
+  expect(document.querySelector('aside.detail')!.textContent).toContain('Title m1');
+});
+
+test('a dot opens its memory, and Back returns to catch up', async () => {
+  await start();
+  await until(() => brain().view.source.data.loaded);
+  brain().o.onOpen('m1');
+  await until(() => document.querySelector('aside.detail')!.textContent!.includes('Title m1'));
+  byText(document.body, 'button', 'Back')!.click();
+  expect(document.querySelector('aside.detail h2')!.textContent).toBe('Catch up');
+  expect(brain().view.source.data.loaded).toBe(true);
+});
+
+test('clicking a crowd lists its memories with Zoom in here', async () => {
+  await start();
+  await until(() => brain().view.source.data.loaded);
+  const zoomIn = vi.fn();
+  brain().o.onCrowd(['m2', 'm0'], zoomIn);
+  await until(() => text().includes('Title m0'));
+  expect(document.querySelector('aside.detail h2')!.textContent).toBe('2 memories here');
+  byText(document.body, 'button', 'Zoom in here')!.click();
+  expect(zoomIn).toHaveBeenCalled();
+  expect(document.querySelector('aside.detail h2')!.textContent).toBe('Catch up');
+});
+
+test('undoing a sweep makes the brain look at once', async () => {
+  const swept = { since: new Date().toISOString(), until: new Date().toISOString(), sections: [{ id: 'tidied', total: 1, items: [{ type: 'archived', at: new Date().toISOString(), memoryIds: ['m1'], count: 1, undo: { sweepId: 'S' } }] }] };
+  await start({ 'catchup.get': swept, 'housekeeping.undo': { restored: 1 } });
+  await until(() => byText(document.body, 'button', 'Undo') && brain().view.source.data.loaded);
+  await flush();
+  const n = calls('events.list').length;
+  byText(document.body, 'button', 'Undo')!.click();
+  await flush(); await flush();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(calls('events.list').length).toBe(n + 1);
+});
+
+test('kinds are counted, and one can be looked at alone', async () => {
+  await start();
+  await until(() => brain().view.source.data.loaded);
+  await until(() => document.querySelector('.kinds button'));
+  const rules = [...document.querySelectorAll<HTMLButtonElement>('.kinds button')].find((b) => b.textContent!.startsWith('Rules'))!;
+  expect(rules.textContent).toBe('Rules1');
+  rules.click();
+  expect(rules.getAttribute('aria-pressed')).toBe('true');
+  expect(gpu.dims.at(-1)!.slice(0, 3)).toEqual([0, 1, 1]);
+  rules.click();
+  expect(rules.getAttribute('aria-pressed')).toBe('false');
+});
+
+test('the badge shows how much needs you', async () => {
+  await start({ 'catchup.get': { since: new Date().toISOString(), until: new Date().toISOString(), sections: [{ id: 'needs_you', total: 3, items: [{ type: 'rule_proposed', at: new Date().toISOString(), memoryIds: ['m0'], count: 1 }] }] } });
+  await until(() => document.querySelector('header .count')?.textContent === '3');
+  expect(document.querySelector('header .count')!.parentElement!.getAttribute('aria-label')).toBe('Catch up, 3 need you');
+});

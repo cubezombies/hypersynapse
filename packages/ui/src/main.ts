@@ -1,122 +1,287 @@
 /// <reference types="vite/client" />
 import './styles.css';
-import { PROTOCOL_VERSION } from '@engram/protocol/constants';
+import { KINDS, PROTOCOL_VERSION, type Kind } from '@engram/protocol/constants';
 import { api, hasBridge } from './bridge.js';
-import { el, clear, button, alertBox, fmtDate } from './text.js';
-import { renderDetail } from './views/detail.js';
-import { renderRules } from './views/rules.js';
-import { createFilters } from './views/filters.js';
-import { renderGraph } from './views/graph.js';
-import { renderTimeline } from './views/timeline.js';
+import { KIND_META } from './brain/kinds.js';
+import { el, button, alertBox, fmtDate } from './text.js';
+import { createBrainView, type BrainView } from './views/brain.js';
+import { createCatchUp, type CatchUp } from './views/catchup.js';
 import { renderCompose } from './views/compose.js';
+import { renderDetail } from './views/detail.js';
+import { createFilters } from './views/filters.js';
+import { renderRules } from './views/rules.js';
 import { renderSettings } from './views/settings.js';
+import { renderTimeline } from './views/timeline.js';
 
-export type View = 'memories' | 'rules';
+type View = 'brain' | 'memories' | 'timeline' | 'rules' | 'settings' | 'compose';
+const TOO_OLD = "This app's Engram is too old for the brain view. Update the app to see it.";
+const HITS = 200;
+/** Changes come in bursts (an import, a sweep): look at Catch up again once they pause. */
+const SETTLE_MS = 1500;
 
-export interface Shell {
-  main: HTMLElement;
-  openMemory(id: string): void;
-  show(view: View): Promise<void>;
-  filters: ReturnType<typeof createFilters>;
-}
+/** The brain needs protocol 1.4. Decided by version: some hosts drop error codes on the way. */
+const knowsBrain = (protocol: string) => { const [major, minor] = protocol.split('.').map(Number); return major === 1 && minor >= 4; };
 
-/** Extra views (graph, timeline) register here before boot. */
-const extraViews: Array<{ id: string; label: string; render(container: HTMLElement, shell: Shell): Promise<void> }> = [];
-export function registerView(view: (typeof extraViews)[number]): void {
-  extraViews.push(view);
-}
-
-registerView({ id: 'graph', label: 'Graph', render: async (container, shell) => {
-  await renderGraph(container, {
-    filters: () => shell.filters.get(),
-    onOpenMemory: shell.openMemory,
-    onShowFilters: () => shell.filters.element.querySelector<HTMLElement>('input, select')?.focus()
-  });
-} });
-registerView({ id: 'compose', label: 'New memory', render: async (container, shell) => {
-  renderCompose(container, { onSaved: shell.openMemory });
-} });
-registerView({ id: 'timeline', label: 'Timeline', render: (container, shell) => renderTimeline(container, { onOpenMemory: shell.openMemory }) });
-
-/** Start the UI. Without a host bridge it shows one message and does nothing else. */
-export async function boot(): Promise<void> {
+/** Start the UI. Without a host bridge it shows one message and does nothing else. Returns what ends it. */
+export async function boot(): Promise<() => void> {
   document.body.replaceChildren();
   if (!hasBridge()) {
     document.body.append(el('main', { class: 'no-host' },
       el('h1', {}, 'Engram'),
       el('p', {}, 'This view must be opened by an app with a Engram.')));
-    return;
+    return () => {};
   }
 
   const main = el('main', { id: 'main', class: 'view', tabindex: -1 });
-  const detail = el('aside', { class: 'detail', 'aria-label': 'Memory detail' }, el('p', { class: 'muted' }, 'Select a memory to see it here.'));
+  const detail = el('aside', { class: 'detail', id: 'panel', 'aria-label': 'Details', tabindex: -1 }, el('p', { class: 'muted' }, 'Select a memory to see it here.'));
   const title = el('span', { class: 'vault-name' }, 'Engram');
-  const navButtons = new Map<string, HTMLButtonElement>();
-  let current = 'memories';
+  const search = el('input', { type: 'search', class: 'top-search', 'aria-label': 'Search memories', placeholder: 'Search memories' });
+  const badge = el('span', { class: 'count', hidden: true });
+  const kinds = el('div', { class: 'kinds', role: 'group', 'aria-label': 'Kinds' });
+  const nav = el('nav', { class: 'views', 'aria-label': 'Views' });
+  const navButtons = new Map<View, HTMLButtonElement>();
+  const filters = createFilters(() => void filtered());
+  const side = el('div', { class: 'side', id: 'filters', tabindex: -1 }, kinds, el('details', { class: 'more' }, el('summary', {}, 'More filters'), filters.element));
 
-  const openMemory = (id: string) => void renderDetail(detail, id, {
-    onNavigate: openMemory,
-    onDeleted: () => void show(current),
-    onChanged: () => void show(current)
-  });
-  const filters = createFilters(() => { if (current !== 'rules' && current !== 'settings') void show(current); });
+  let current: View = 'memories';
+  let brain: BrainView | null = null;
+  let catchUp: CatchUp | null = null;
+  let notice = '';
+  let only: Kind | null = null;
+  let panel: 'catchup' | 'hits' | 'crowd' | 'memory' | 'none' = 'none';
+  let settle: ReturnType<typeof setTimeout> | undefined;
 
-  const shell: Shell = { main, openMemory, show: (v) => show(v), filters };
+  // ---- drawers, on a narrow window ----
+  const drawer = (label: string, node: HTMLElement, cls: string) => {
+    const b = button(label, () => { if (narrow()) slide(node, !node.classList.contains('open')); else if (node === detail) showCatchUp(); }, cls);
+    b.setAttribute('aria-controls', node.id);
+    node.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !narrow() || !node.classList.contains('open')) return;
+      slide(node, false);
+      b.focus();
+    });
+    return b;
+  };
+  const narrow = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches;
+  const slide = (node: HTMLElement, open: boolean) => {
+    if (open) for (const other of [side, detail]) if (other !== node) other.classList.remove('open');
+    node.classList.toggle('open', open);
+    filterButton.setAttribute('aria-expanded', String(side.classList.contains('open')));
+    catchButton.setAttribute('aria-expanded', String(detail.classList.contains('open')));
+    if (open) node.focus({ preventScroll: true });
+  };
+  const filterButton = drawer('Filters', side, 'only-narrow');
+  const catchButton = drawer('Catch up', detail, 'catch-button');
+  catchButton.append(badge);
+  catchButton.hidden = true;
 
-  async function show(view: string): Promise<void> {
+  // ---- the panel on the right ----
+  /** A fresh box per use: an answer that comes late lands in a box that is no longer on the page. */
+  function rightBox(open = true): HTMLElement {
+    const box = el('div', { class: 'panel' });
+    detail.replaceChildren(box);
+    detail.scrollTop = 0;
+    if (open && narrow()) slide(detail, true);
+    return box;
+  }
+  function showCatchUp(open = true): void {
+    if (!catchUp) return;
+    const box = rightBox(open);
+    box.append(catchUp.element);
+    panel = 'catchup';
+    catchUp.shown();
+  }
+  function back(): void {
+    brain?.select(null);
+    if (!showHits()) showCatchUp();
+  }
+  function openMemory(id: string): void {
+    panel = 'memory';
+    const box = rightBox();
+    if (catchUp) box.append(button('Back', back, 'back'));
+    const inner = el('div', {});
+    box.append(inner);
+    brain?.select(id);
+    const again = () => { nudge(); if (current !== 'brain') void show(current); };
+    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again });
+  }
+  async function showList(what: 'hits' | 'crowd', heading: string, ids: string[], note: string, ...extra: HTMLElement[]): Promise<void> {
+    panel = what;
+    const box = rightBox();
+    const items = el('ul', { class: 'catch-list' });
+    box.append(...(what === 'hits' ? [] : [button('Back', back, 'back')]), el('h2', {}, heading), el('p', { class: 'muted' }, note), ...extra, items);
+    try {
+      await brain!.source.titles(ids);
+      items.replaceChildren(...ids.map((id) => el('li', {}, (() => {
+        const b = button(brain!.source.data.title(id) ?? '…', () => { brain?.flyTo([id]); openMemory(id); }, 'catch-item');
+        b.setAttribute('dir', 'auto');
+        return b;
+      })())));
+    } catch (error) { items.replaceChildren(alertBox(error)); }
+  }
+  function showHits(): boolean {
+    const found = filters.search.value.trim() ? brain?.matches(HITS) : null;
+    if (!found) return false;
+    void showList('hits', `${found.total.toLocaleString()} found`, found.ids, found.total > found.ids.length ? `The ${HITS} used most are listed.` : 'Most used first.');
+    return true;
+  }
+
+  // ---- search and filters ----
+  search.addEventListener('input', () => { filters.search.value = search.value; filters.element.dispatchEvent(new Event('input')); });
+  filters.search.addEventListener('input', () => { search.value = filters.search.value; });
+  async function filtered(): Promise<void> {
+    if (current === 'memories') void show('memories');
+    if (!brain) return;
+    try {
+      await brain.setFilters(filters.get());
+      // Only the list of hits follows the search; a memory being read stays.
+      if (current === 'brain' && !showHits() && panel === 'hits') showCatchUp(false);
+    } catch (error) { rightBox().append(alertBox(error)); }
+  }
+
+  // ---- the views in the middle ----
+  async function show(view: View): Promise<void> {
     current = view;
     for (const [v, b] of navButtons) b.setAttribute('aria-current', v === view ? 'page' : 'false');
-    clear(main);
-    if (view === 'rules') return renderRules(main, { onNavigate: openMemory });
-    if (view === 'settings') return renderSettings(main);
-    const extra = extraViews.find((x) => x.id === view);
-    if (extra) return extra.render(main, shell);
+    main.classList.toggle('view-brain', view === 'brain');
+    if (view === 'brain' && brain) {
+      main.replaceChildren(brain.element);
+      brain.resume();
+      return;
+    }
+    brain?.pause();
+    const box = el('div', {});
+    main.replaceChildren(...(notice ? [el('p', { class: 'banner', role: 'status' }, notice)] : []), box);
+    if (view === 'rules') return renderRules(box, { onNavigate: openMemory });
+    if (view === 'settings') return renderSettings(box);
+    if (view === 'timeline') return renderTimeline(box, { onOpenMemory: openMemory });
+    if (view === 'compose') return renderCompose(box, { onSaved: openMemory });
     try {
       const snap = await api.graphSnapshot({ mode: 'full', filters: filters.get(), limit: 500 });
       const rows = snap.nodes.map((m) => {
         const row = el('button', { type: 'button', class: 'row' },
-          el('span', { class: 'row-title' }, m.title),
+          el('span', { class: 'row-title', dir: 'auto' }, m.title),
           el('span', { class: 'badge' }, m.kind ?? ''),
           el('span', { class: `badge status-${m.status}` }, m.status ?? ''),
           el('span', { class: 'muted' }, `conf ${(m.confidence ?? 0).toFixed(2)}`));
         row.addEventListener('click', () => openMemory(m.id));
         return el('li', {}, row);
       });
-      main.append(el('h2', {}, `Memories (${snap.totalMatching})`));
-      if (snap.truncated) main.append(el('p', { class: 'muted' }, `Showing ${snap.nodes.length} of ${snap.totalMatching}. Narrow the filters to see the rest.`));
-      main.append(rows.length ? el('ul', { class: 'rows' }, ...rows) : el('p', { class: 'muted' }, 'Nothing matches these filters.'));
+      box.append(el('h2', {}, `Memories (${snap.totalMatching})`));
+      if (snap.truncated) box.append(el('p', { class: 'muted' }, `Showing ${snap.nodes.length} of ${snap.totalMatching}. Narrow the filters to see the rest.`));
+      box.append(rows.length ? el('ul', { class: 'rows' }, ...rows) : el('p', { class: 'muted' }, 'Nothing matches these filters.'));
     } catch (error) {
-      main.append(alertBox(error));
+      box.append(alertBox(error));
     }
   }
 
-  const navItem = (id: string, label: string) => {
+  // ---- the brain and what follows it ----
+  /** Something was changed from here: look at once instead of at the next poll. */
+  function nudge(): void {
+    if (!brain) return;
+    brain.source.pause();
+    brain.source.watch();
+    if (current !== 'brain') brain.source.pause();
+    lookSoon();
+  }
+  function lookSoon(): void {
+    clearTimeout(settle);
+    settle = setTimeout(() => void catchUp?.refresh(), SETTLE_MS);
+  }
+  function countKinds(): void {
+    const d = brain?.source.data;
+    if (!d) return;
+    const n = new Array<number>(d.kinds.length).fill(0);
+    for (let i = 0; i < d.count; i += 1) n[d.kind[i]] += d.shown[i];
+    const focused = document.activeElement?.getAttribute('data-kind');
+    kinds.replaceChildren(...KINDS.map((k) => {
+      const b = el('button', { type: 'button', class: 'kind', 'data-kind': k, 'aria-pressed': String(only === k) },
+        el('span', { class: `dot kind-${k}`, 'aria-hidden': 'true' }), el('span', {}, KIND_META[k].label), el('span', { class: 'kind-count' }, (n[d.kinds.indexOf(k)] ?? 0).toLocaleString()));
+      b.addEventListener('click', () => {
+        only = only === k ? null : k;
+        for (const other of kinds.querySelectorAll('[data-kind]')) other.setAttribute('aria-pressed', String(other.getAttribute('data-kind') === only));
+        brain?.isolate(only);
+      });
+      return b;
+    }));
+    if (focused) kinds.querySelector<HTMLElement>(`[data-kind="${focused}"]`)?.focus();
+  }
+
+  const navItem = (id: View, label: string) => {
     const b = button(label, () => void show(id), 'nav-item');
     navButtons.set(id, b);
-    return b;
+    nav.append(b);
   };
-
+  const leave = () => catchUp?.leave();
+  window.addEventListener('pagehide', leave);
   document.body.append(
     el('a', { class: 'skip', href: '#main' }, 'Skip to content'),
     el('div', { class: 'shell' },
-      el('header', { class: 'top' }, title),
-      el('nav', { class: 'side', 'aria-label': 'Views' },
-        navItem('memories', 'Memories'),
-        ...extraViews.map((v) => navItem(v.id, v.label)),
-        navItem('rules', 'Rules'),
-        navItem('settings', 'Settings'),
-        filters.element),
-      main,
-      detail)
-  );
+      el('header', { class: 'top' }, title, nav, search, filterButton, button('New memory', () => void show('compose')), catchButton),
+      side, main, detail));
 
+  const end = () => {
+    window.removeEventListener('pagehide', leave);
+    clearTimeout(settle);
+    brain?.dispose();
+    catchUp?.dispose();
+  };
+
+  let readOnly = false;
+  let known = false;
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
     title.textContent = `Engram · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
+    readOnly = info.readOnly;
+    known = knowsBrain(info.protocolVersion);
+    if (!known) notice = TOO_OLD;
   } catch (error) {
-    main.append(alertBox(error));
+    notice = String((error as Error)?.message ?? error);
   }
-  await show('memories');
+  if (known) navItem('brain', 'Brain');
+  navItem('memories', 'Memories');
+  navItem('timeline', 'Timeline');
+  navItem('rules', 'Rules');
+  navItem('settings', 'Settings');
+  if (!known) { await show('memories'); return end; }
+
+  catchButton.hidden = false;
+  brain = createBrainView({
+    onOpen: openMemory,
+    onCrowd: (ids, zoomIn) => void showList('crowd', `${ids.length} memories here`, ids, 'They sit too close to tell apart. Choose one, or zoom in until they separate.',
+      button('Zoom in here', () => { zoomIn(); if (!showHits()) showCatchUp(false); }, 'primary')),
+    onClear: () => { if (panel !== 'catchup') back(); else brain?.highlight([]); },
+    onUnavailable: (reason) => {
+      notice = reason;
+      navButtons.get('brain')?.remove();
+      navButtons.delete('brain');
+      if (current === 'brain') void show('memories');
+    },
+    onCompose: () => void show('compose'),
+    onData: countKinds
+  });
+  catchUp = createCatchUp({
+    readOnly,
+    onOpen: openMemory,
+    // Items fade out under the pointer when the panel changes; only what is on show may steer the brain.
+    onHighlight: (ids) => { if (panel === 'catchup') brain?.highlight(ids); },
+    onFly: (ids) => brain?.flyTo(ids),
+    onChanged: nudge,
+    onCount: (n) => {
+      badge.hidden = n === 0;
+      badge.textContent = String(n);
+      catchButton.setAttribute('aria-label', n ? `Catch up, ${n} need you` : 'Catch up');
+    },
+    kindOf: (id) => { const d = brain!.source.data; const i = d.index.get(id); return i === undefined ? undefined : d.kinds[d.kind[i]]; }
+  });
+  brain.source.on((c) => {
+    if (c.type === 'loaded') void catchUp?.refresh(); // now the kinds of its items are known
+    else if (c.type !== 'page' && c.type !== 'error') lookSoon();
+  });
+  showCatchUp();
+  void catchUp.refresh();
+  await show('brain');
+  return end;
 }
 
 export { fmtDate };

@@ -2,7 +2,7 @@ import { KINDS, STATUSES, TRUST } from '@engram/protocol/constants';
 import type { GraphFilters } from '@engram/protocol';
 import { el } from '../text.js';
 
-export interface FiltersHandle { get(): GraphFilters; element: HTMLElement }
+export interface FiltersHandle { get(): GraphFilters; element: HTMLElement; search: HTMLInputElement }
 
 /** Filter controls; onChange fires 200 ms after the last edit with the current GraphFilters. */
 export function createFilters(onChange: (filters: GraphFilters) => void, delayMs = 200): FiltersHandle {
@@ -49,5 +49,5 @@ export function createFilters(onChange: (filters: GraphFilters) => void, delayMs
   };
   element.addEventListener('input', schedule);
   element.addEventListener('change', schedule);
-  return { get, element };
+  return { get, element, search };
 }

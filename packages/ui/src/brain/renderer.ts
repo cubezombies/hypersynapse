@@ -77,7 +77,7 @@ void main(){
   float back=smoothstep(2.,5.,uCam.z)*(1.-smoothstep(-.15,.15,D-w));
   float mark=st.w>.5?1.25:1.;
   gl_PointSize=clamp((.026+.0115*sqrt(min(st.y,60.))+f*.075+pop*.05)*(1.-faint*.35)*uScale*mark*uH*1.3/w*pow(uCam.z,.22),1.5,110.);
-  vA=(.3+.95*st.z)*mix(.14,1.3,near)*mix(1.,.13,faint)*min(1.5,uGain*pow(uCam.z,.35))*(1.-back)+f*1.1+pop*.7;
+  vA=(.42+.8*st.z)*mix(.14,1.3,near)*mix(1.,.13,faint)*min(1.5,uGain*pow(uCam.z,.35))*(1.-back)+f*1.1+pop*.7;
   if(uLight>.5)vA=clamp(vA,0.,1.)*mix(1.,.6,faint);
   vC=mix(col,uLight>.5?col*.6:vec3(1.),clamp(f*.45+pop*.3,0.,.7));vMark=st.w;
   if(born<.5||(back>.99&&f<.01))gl_Position=vec4(2.,2.,2.,1.);
@@ -325,7 +325,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onLost: (fatal: boolea
         for (const [name, value] of Object.entries(values)) { const u = p.at.get(name); if (u) gl.uniform1f(u, value); }
       };
       if (s.outline > 0 && s.morph === 0) {
-        use(lines, { uLight: light ? 1 : 0, uAlpha: s.outline * (light ? 0.35 : 0.22) });
+        use(lines, { uLight: light ? 1 : 0, uAlpha: s.outline * (light ? 0.45 : 0.3) });
         gl.bindVertexArray(outlineArray);
         gl.drawArrays(gl.LINES, 0, outlineCount);
       }
@@ -338,7 +338,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onLost: (fatal: boolea
       if (!count) return;
       use(dots, {
         uMorph: s.morph, uNow: Number.isFinite(s.now) ? s.now - base : 3.4e38, uSpan: s.span, uT: clock(at), uH: h,
-        uGain: Math.min(1.5, (7000 / count) ** 0.42), uScale: s.dotScale, uLight: light ? 1 : 0, uGlow: s.quality.glow ? 1 : 0, uHold: s.reducedMotion ? HOLD_S : 0
+        uGain: Math.min(1.5, (7000 / count) ** 0.62), uScale: s.dotScale, uLight: light ? 1 : 0, uGlow: s.quality.glow ? 1 : 0, uHold: s.reducedMotion ? HOLD_S : 0
       });
       gl.bindVertexArray(dotArray);
       gl.drawArrays(gl.POINTS, 0, count);

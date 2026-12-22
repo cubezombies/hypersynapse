@@ -34,6 +34,12 @@ function surface(x: number, y: number, z: number): number {
   return r;
 }
 
+/** The folds wind over the surface as waves of this; a crest is where its sine is 1 or -1. */
+function phase(x: number, y: number, z: number): number {
+  const wave = Math.sin(3.3 * z + 2.1 * y) + 0.7 * Math.sin(4.7 * y - 2.6 * x + 1) + 0.5 * Math.sin(5.3 * z - 3.1 * x + 2);
+  return 6.4 * y + 2.6 * z + 2.3 * wave;
+}
+
 /** One point of a brain: cerebellum, stem, or the folded cerebrum with a few points inside. */
 function brainPoint(rnd: Rnd): Point {
   const part = rnd();
@@ -53,8 +59,7 @@ function brainPoint(rnd: Rnd): Point {
     const y = rnd() * 2 - 1, a = rnd() * TAU, s = Math.sqrt(1 - y * y), x = Math.cos(a) * s, z = Math.sin(a) * s;
     const r = surface(x, y, z);
     const X = Math.abs(x) * r, Y = y * r, Z = z * r;
-    const wave = Math.sin(3.3 * Z + 2.1 * Y) + 0.7 * Math.sin(4.7 * Y - 2.6 * X + 1) + 0.5 * Math.sin(5.3 * Z - 3.1 * X + 2);
-    const fold = Math.abs(Math.sin(6.4 * Y + 2.6 * Z + 2.3 * wave));
+    const fold = Math.abs(Math.sin(phase(X, Y, Z)));
     if (rnd() > 0.035 + 0.965 * fold ** 5) continue;
     const k = (1 + 0.09 * (fold - 0.7)) * (rnd() < 0.08 ? 0.55 + 0.4 * rnd() : 1);
     return [x * r * k, Y * k + 0.05, Z * k];
@@ -84,24 +89,47 @@ export function position(id: string, kind: Kind, shape: Shape): Point {
   return best;
 }
 
-/** Contour lines of the same shape, as x,y,z pairs: what a small vault shows instead of an empty space. */
+/** The folds as lines, x,y,z pairs: what a small vault shows instead of an empty space. */
 export function outline(): Float32Array {
   const out: number[] = [];
-  const ring = (points: Point[]) => points.forEach((p, i) => out.push(...p, ...points[(i + 1) % points.length]));
-  const steps = Array.from({ length: 72 }, (_, i) => (i / 72) * TAU);
-  const on = (x: number, y: number, z: number): Point => { const r = surface(x, y, z); return [x * r, y * r + 0.05, z * r]; };
-  for (const y of [-0.8, -0.55, -0.3, -0.05, 0.2, 0.45, 0.7, 0.9]) {
-    const s = Math.sqrt(1 - y * y);
-    ring(steps.map((a) => on(Math.cos(a) * s, y, Math.sin(a) * s)));
+  const ROWS = 64, TURNS = 128;
+  // The crests of the same folds the dots follow, traced cell by cell over the surface.
+  const grid: Array<{ p: Point; crest: number }> = [];
+  for (let r = 0; r <= ROWS; r += 1) {
+    const y = Math.cos((r / ROWS) * Math.PI), s = Math.sqrt(Math.max(0, 1 - y * y));
+    for (let t = 0; t <= TURNS; t += 1) {
+      const a = (t / TURNS) * TAU, x = Math.cos(a) * s, z = Math.sin(a) * s, d = surface(x, y, z);
+      grid.push({ p: [x * d, y * d + 0.05, z * d], crest: phase(Math.abs(x) * d, y * d, z * d) / Math.PI - 0.5 });
+    }
   }
-  for (const x of [-0.45, 0, 0.45]) {
-    const s = Math.sqrt(1 - x * x);
-    ring(steps.map((a) => on(x, Math.sin(a) * s, Math.cos(a) * s)));
+  for (let r = 0; r < ROWS; r += 1) {
+    for (let t = 0; t < TURNS; t += 1) {
+      const n = r * (TURNS + 1) + t;
+      const corners = [grid[n], grid[n + 1], grid[n + TURNS + 2], grid[n + TURNS + 1]];
+      const low = Math.min(...corners.map((c) => c.crest)), high = Math.max(...corners.map((c) => c.crest));
+      for (let level = Math.ceil(low); level <= high; level += 1) {
+        const cuts: Point[] = [];
+        corners.forEach((c, k) => {
+          const e = corners[(k + 1) % 4];
+          if ((c.crest < level) === (e.crest < level)) return;
+          const f = (level - c.crest) / (e.crest - c.crest);
+          cuts.push([0, 1, 2].map((q) => c.p[q] + (e.p[q] - c.p[q]) * f) as Point);
+        });
+        if (cuts.length >= 2) out.push(...cuts[0], ...cuts[1]);
+      }
+    }
+  }
+  const steps = Array.from({ length: 72 }, (_, k) => (k / 72) * TAU);
+  const profile = Math.sqrt(1 - 0.3 ** 2);
+  for (const x of [-0.3, 0.3]) {
+    const ring = steps.map((a): Point => { const y = Math.sin(a) * profile, z = Math.cos(a) * profile, d = surface(x, y, z); return [x * d, y * d + 0.05, z * d]; });
+    ring.forEach((p, k) => out.push(...p, ...ring[(k + 1) % ring.length]));
   }
   for (const side of [-1, 1]) {
-    for (const v of [-0.7, 0, 0.7]) {
+    for (const v of [-0.8, -0.45, -0.1, 0.25, 0.6]) {
       const s = Math.sqrt(1 - v * v);
-      ring(steps.map((a): Point => [side * 0.25 + Math.cos(a) * s * 0.36, -0.6 + v * 0.27, -0.7 + Math.sin(a) * s * 0.33]));
+      const ring = steps.map((a): Point => [side * 0.25 + Math.cos(a) * s * 0.36, -0.6 + v * 0.27, -0.7 + Math.sin(a) * s * 0.33]);
+      ring.forEach((p, k) => out.push(...p, ...ring[(k + 1) % ring.length]));
     }
   }
   return new Float32Array(out);

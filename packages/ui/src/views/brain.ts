@@ -21,6 +21,8 @@ export interface BrainView {
   flyTo(ids: string[]): void;
   setFilters(f: GraphFilters | null): Promise<void>;
   isolate(kind: Kind | null): void;
+  /** What the filters keep, most used first; null without filters. */
+  matches(max: number): { ids: string[]; total: number } | null;
   /** Stop drawing and polling while another view is open. */
   pause(): void;
   resume(): void;
@@ -71,7 +73,8 @@ export function createBrainView(o: BrainOptions): BrainView {
   const shapeButton = button('Galaxy', () => {
     shape = shape === 'brain' ? 'galaxy' : 'brain';
     shapeButton.textContent = shape === 'brain' ? 'Galaxy' : 'Brain';
-    goal = { ...goal, x: 0, y: 0, zoom: 1 };
+    // A galaxy is flat: look at it from above, not at its edge.
+    goal = { ...goal, x: 0, y: 0, zoom: 1, pitch: shape === 'brain' ? HOME.pitch : 0.6 };
     touched();
   });
   const tool = (label: string, sign: string, act: () => void) => { const b = button(sign, act, 'brain-tool'); b.setAttribute('aria-label', label); b.title = label; return b; };
@@ -194,7 +197,8 @@ export function createBrainView(o: BrainOptions): BrainView {
     if (at - namesAt > 200 || camera === goal) {
       namesAt = at;
       const crowdFits = camera.zoom >= NAMES_FROM || (small() && !front);
-      near = crowdFits ? inView(dots(), camera, size, NAMES).items : [];
+      // With something chosen, only its own neighbours are named; the rest is background.
+      near = crowdFits ? inView(front ? { ...dots(), shown: live.map((v, i) => (v && front!.has(i) ? 1 : 0)) } : dots(), camera, size, NAMES).items : [];
     }
     const wanted = [...new Set([...marked, ...near])].slice(0, NAMES);
     const missing = wanted.map((i) => source.data.ids[i]).filter((id) => source.data.title(id) === undefined);
@@ -429,7 +433,7 @@ export function createBrainView(o: BrainOptions): BrainView {
     flyTo(ids) {
       const found = ids.flatMap((id) => { const i = source.data.index.get(id); return i === undefined ? [] : [i]; });
       if (!found.length) return;
-      goal = found.length === 1 ? flyTo(goal, size, point(found[0]), source.data.total > SMALL ? 12 : 3) : { ...goal, x: 0, y: 0, zoom: 1 };
+      goal = found.length === 1 ? flyTo(goal, size, point(found[0]), source.data.total > 5000 ? 12 : source.data.total > SMALL ? 3 : 2) : { ...goal, x: 0, y: 0, zoom: 1 };
       touched();
     },
     async setFilters(f) {
@@ -441,6 +445,12 @@ export function createBrainView(o: BrainOptions): BrainView {
       if (alive) { mask(); request(); }
     },
     isolate(kind) { only = kind; mask(); request(); },
+    matches(max) {
+      if (!matched) return null;
+      const d = source.data;
+      const found = [...matched].filter((i) => d.shown[i]).sort((a, b) => d.recalls[b] - d.recalls[a] || a - b);
+      return { ids: found.slice(0, max).map((i) => d.ids[i]), total: found.length };
+    },
     pause() {
       paused = true;
       source.pause();

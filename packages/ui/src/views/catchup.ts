@@ -95,7 +95,7 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       }
       if (mine !== asked || !alive) return;
       current = result;
-      const key = JSON.stringify([result.since, result.sections]);
+      const key = JSON.stringify([result.since, result.sections, result.sections.flatMap((s) => s.items.map((i) => o.kindOf(i.memoryIds[0]) ?? null))]);
       if (key !== painted) { painted = key; paint(result); }
       o.onCount(result.sections.find((s) => s.id === 'needs_you')?.total ?? 0);
     } catch (error) {
