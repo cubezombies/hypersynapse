@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES, type Kind, type LinkType, type Link } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
@@ -66,7 +66,7 @@ export const NEAR_MATCH_THRESHOLD = 0.75;
 const CANDIDATES = 50;
 
 /** Extra similarity terms (the embeddings module adds cosine). Each returns memoryId → score in 0..1. */
-type SimilarityTerm = (db: DatabaseSync, input: NearInput, candidateIds: string[]) => Map<string, number>;
+type SimilarityTerm = (db: Db, input: NearInput, candidateIds: string[]) => Map<string, number>;
 const extraTerms: SimilarityTerm[] = [];
 export function addSimilarityTerm(term: SimilarityTerm): void {
   extraTerms.push(term);
@@ -79,7 +79,7 @@ export interface NearInput { title: string; body: string; embedding?: { modelId:
  * scored by word overlap (Dice, 0..1) and by any extra term such as cosine similarity; the score is the
  * highest of these. Only scores of at least 0.75 are returned.
  */
-export function findNearMatches(db: DatabaseSync, input: NearInput, limit = 5): Array<{ id: string; title: string; kind: Kind; score: number }> {
+export function findNearMatches(db: Db, input: NearInput, limit = 5): Array<{ id: string; title: string; kind: Kind; score: number }> {
   const text = `${input.title}\n${input.body}`;
   const query = ftsQuery(text);
   const scores = new Map<string, { title: string; kind: Kind; score: number }>();

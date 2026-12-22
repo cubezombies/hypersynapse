@@ -47,10 +47,10 @@ test('a service killed mid-write leaves no partial memory', async () => {
   expect(items.length).toBeGreaterThanOrEqual(10);
 
   // Every surviving memory is whole: its written event exists and full-text search finds it by title.
-  const { DatabaseSync } = await import('node:sqlite');
+  const { Db } = await import('../src/store/sqlite.js');
   b.send({ jsonrpc: '2.0', id: 2, method: 'shutdown', params: {} });
   await new Promise((r) => b.child.on('exit', r));
-  const db = new DatabaseSync(vault, { readOnly: true });
+  const db = new Db(vault, { readOnly: true });
   for (const m of items) {
     expect(db.prepare("SELECT 1 FROM events WHERE type='written' AND memory_id=?").get(m.id)).toBeTruthy();
     const n = m.title.split(' ').pop();

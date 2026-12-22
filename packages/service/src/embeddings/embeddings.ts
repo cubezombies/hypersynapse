@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES, type ParamsOf } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { requireMemory, setMemoryHooks } from '../memory/memories.js';
@@ -29,7 +29,7 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 }
 
 /** Store (or replace) a memory's vector for a model. Every vector of one model has the same dimensions. */
-export function putEmbedding(db: DatabaseSync, memoryId: string, modelId: string, vector: number[]): void {
+export function putEmbedding(db: Db, memoryId: string, modelId: string, vector: number[]): void {
   requireMemory(db, memoryId);
   const known = db.prepare('SELECT dims FROM embeddings WHERE model_id = ? LIMIT 1').get(modelId) as { dims: number } | undefined;
   if (known && known.dims !== vector.length) {
@@ -44,7 +44,7 @@ export function putEmbedding(db: DatabaseSync, memoryId: string, modelId: string
 }
 
 /** Every non-archived memory's vector for a model, keyed by memory id. */
-export function vectorsFor(db: DatabaseSync, modelId: string): Map<string, Float32Array> {
+export function vectorsFor(db: Db, modelId: string): Map<string, Float32Array> {
   const rows = db.prepare(`SELECT e.memory_id, e.vector FROM embeddings e JOIN memories m ON m.id = e.memory_id
     WHERE e.model_id = ? AND m.status != 'archived'`).all(modelId) as Array<{ memory_id: string; vector: Uint8Array }>;
   return new Map(rows.map((r) => [r.memory_id, fromBlob(r.vector)]));

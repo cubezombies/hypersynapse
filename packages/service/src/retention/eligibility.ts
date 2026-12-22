@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { PROTECTED_KINDS } from '@engram/protocol';
 import { getSetting } from '../settings/settings.js';
 
@@ -26,11 +26,12 @@ const LAST_STATUS = (column: 'actor' | 'at') => `(
 const cutoff = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
 const kindsIn = (kinds: string[]) => (kinds.length ? `m.kind IN (${list(kinds)})` : '0');
 
-export function isProtected(db: DatabaseSync, id: string): boolean {
-  return db.prepare(`SELECT ${PROTECTED_SQL} AS p FROM memories m WHERE m.id = ?`).get(id)?.p === 1;
+export function isProtected(db: Db, id: string): boolean {
+  const row = db.prepare(`SELECT ${PROTECTED_SQL} AS p FROM memories m WHERE m.id = ?`).get(id) as { p: number } | undefined;
+  return row?.p === 1;
 }
 
-function archiveWhere(db: DatabaseSync, now: Date): { sql: string; args: string[] } | null {
+function archiveWhere(db: Db, now: Date): { sql: string; args: string[] } | null {
   if (!getSetting(db, 'retention.enabled')) return null;
   const sql = `m.status = 'active' AND ${kindsIn(getSetting(db, 'retention.kinds'))} AND m.helpful_count = 0
     AND m.last_used_at < ? AND NOT ${PROTECTED_SQL}`;
@@ -38,7 +39,7 @@ function archiveWhere(db: DatabaseSync, now: Date): { sql: string; args: string[
 }
 
 /** Ids the next archive sweep would take (in no particular order). */
-export function archiveCandidates(db: DatabaseSync, now: Date, limit: number): string[] {
+export function archiveCandidates(db: Db, now: Date, limit: number): string[] {
   const where = archiveWhere(db, now);
   if (!where) return [];
   // No ORDER BY: every eligible memory goes in the same run, and an unsorted LIMIT stops early on big vaults.
@@ -46,7 +47,7 @@ export function archiveCandidates(db: DatabaseSync, now: Date, limit: number): s
     .all(...where.args, limit) as Array<{ id: string }>).map((r) => r.id);
 }
 
-export function isArchiveCandidate(db: DatabaseSync, id: string, now: Date): boolean {
+export function isArchiveCandidate(db: Db, id: string, now: Date): boolean {
   const where = archiveWhere(db, now);
   if (!where) return false;
   return db.prepare(`SELECT 1 FROM memories m WHERE m.id = ? AND ${where.sql}`).get(id, ...where.args) !== undefined;
@@ -56,7 +57,7 @@ export function isArchiveCandidate(db: DatabaseSync, id: string, now: Date): boo
  * Ids the next deletion sweep would take: archived by the policy (never by hand), of a deletion kind,
  * unprotected, archived and unused for `deletion.afterDays`. `ignoreEnabled` previews before the switch is on.
  */
-export function deletionCandidates(db: DatabaseSync, now: Date, limit: number, opts: { ignoreEnabled?: boolean } = {}): string[] {
+export function deletionCandidates(db: Db, now: Date, limit: number, opts: { ignoreEnabled?: boolean } = {}): string[] {
   if (!opts.ignoreEnabled && !getSetting(db, 'deletion.enabled')) return [];
   const before = cutoff(now, getSetting(db, 'deletion.afterDays'));
   return (db.prepare(`SELECT m.id FROM memories m

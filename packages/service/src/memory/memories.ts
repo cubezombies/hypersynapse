@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
@@ -40,12 +40,12 @@ export function rowToMemory(r: MemoryRow): Memory {
 export const MEMORY_COLUMNS =
   'id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count';
 
-export function findMemory(db: DatabaseSync, id: string): Memory | null {
+export function findMemory(db: Db, id: string): Memory | null {
   const row = db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories WHERE id = ?`).get(id) as MemoryRow | undefined;
   return row ? rowToMemory(row) : null;
 }
 
-export function requireMemory(db: DatabaseSync, id: string): Memory {
+export function requireMemory(db: Db, id: string): Memory {
   const m = findMemory(db, id);
   if (!m) throw new VaultError(ERROR_CODES.NOT_FOUND, `no memory with id ${id}`, { id });
   return m;
@@ -66,13 +66,13 @@ export function assertNoSecretInReason(reason: string | undefined): void {
  * Record that memories were used now (written, revised, recalled, given feedback, linked or imported).
  * Setting the time outright also pulls a future timestamp back to now, so clock skew never shields a memory.
  */
-export function markUsed(db: DatabaseSync, ids: Iterable<string>, at: Date): void {
+export function markUsed(db: Db, ids: Iterable<string>, at: Date): void {
   const stmt = db.prepare('UPDATE memories SET last_used_at = ? WHERE id = ?');
   for (const id of ids) stmt.run(at.toISOString(), id);
 }
 
 export function recordRevision(
-  db: DatabaseSync,
+  db: Db,
   memoryId: string,
   at: Date,
   actor: Actor,
@@ -87,8 +87,8 @@ export function recordRevision(
 
 /** Links named in memory.write; replaced by the links module's full add (supersede semantics, events). */
 export type LinkAdder = (ctx: Ctx, link: { from: string; to: string; type: LinkType }) => unknown;
-export type EmbeddingPutter = (db: DatabaseSync, memoryId: string, modelId: string, vector: number[]) => void;
-export type NearMatcher = (db: DatabaseSync, input: { title: string; body: string; embedding?: { modelId: string; vector: number[] }; excludeId?: string }) => Array<{ id: string; title: string; kind: Kind; score: number }>;
+export type EmbeddingPutter = (db: Db, memoryId: string, modelId: string, vector: number[]) => void;
+export type NearMatcher = (db: Db, input: { title: string; body: string; embedding?: { modelId: string; vector: number[] }; excludeId?: string }) => Array<{ id: string; title: string; kind: Kind; score: number }>;
 
 const hooks: { addLink: LinkAdder; putEmbedding: EmbeddingPutter | null; nearMatches: NearMatcher | null } = {
   addLink: (ctx, { from, to, type }) => {

@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { getSetting } from '../settings/settings.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
@@ -41,12 +41,12 @@ export function learnTogether(ctx: Ctx, ids: string[], helpful: boolean): void {
 }
 
 /** The strongest associations of a memory, as stored (see fadedStrength). Reads at most `limit` from each side. */
-export function associationsOf(db: DatabaseSync, id: string, limit: number): Array<{ id: string; strength: number; updatedAt: string }> {
+export function associationsOf(db: Db, id: string, limit: number): Array<{ id: string; strength: number; updatedAt: string }> {
   return db.prepare(`SELECT * FROM (
-      SELECT * FROM (SELECT b AS id, strength, updated_at AS updatedAt FROM associations WHERE a = ?1 ORDER BY strength DESC LIMIT ?2)
+      SELECT * FROM (SELECT b AS id, strength, updated_at AS updatedAt FROM associations WHERE a = ? ORDER BY strength DESC LIMIT ?)
       UNION ALL
-      SELECT * FROM (SELECT a AS id, strength, updated_at AS updatedAt FROM associations WHERE b = ?1 ORDER BY strength DESC LIMIT ?2)
-    ) ORDER BY strength DESC, id LIMIT ?2`).all(id, limit) as Array<{ id: string; strength: number; updatedAt: string }>;
+      SELECT * FROM (SELECT a AS id, strength, updated_at AS updatedAt FROM associations WHERE b = ? ORDER BY strength DESC LIMIT ?)
+    ) ORDER BY strength DESC, id LIMIT ?`).all(id, limit, id, limit, limit) as Array<{ id: string; strength: number; updatedAt: string }>;
 }
 
 /** Forget pairs that faded away or touch a memory no longer active. Returns how many. */

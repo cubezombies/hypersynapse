@@ -1,9 +1,9 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type MethodName } from '@engram/protocol';
 import type { OpenVault } from '../store/db.js';
 
 export interface Ctx {
-  db: DatabaseSync;
+  db: Db;
   readOnly: boolean;
   appId: string;
   formatVersion: number;

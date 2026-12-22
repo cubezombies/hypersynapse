@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { Db } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES } from '@engram/protocol';
 import { openVault, stamp, type OpenVault } from '../store/db.js';
 import { housekeepingIdle } from '../housekeeping/flight.js';
@@ -107,9 +107,9 @@ export function listBackups(vaultPath: string) {
 
 function checkBackup(path: string, appId: string): void {
   const refuse = (why: string) => new VaultError(ERROR_CODES.NOT_A_VAULT, `this backup cannot be restored: ${why}`, { reason: why });
-  let db: DatabaseSync | null = null;
+  let db: Db | null = null;
   try {
-    db = new DatabaseSync(path, { readOnly: true });
+    db = new Db(path, { readOnly: true });
     const meta = new Map((db.prepare('SELECT key, value FROM meta').all() as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
     if (meta.get('appId') !== appId) throw refuse(`it belongs to "${meta.get('appId') ?? 'no app'}"`);
     const format = Number(meta.get('formatVersion'));

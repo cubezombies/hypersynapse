@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import type { EventType } from '@engram/protocol';
 import { newId } from '../ids.js';
 
@@ -7,7 +7,7 @@ import { newId } from '../ids.js';
  * content behind.
  */
 export function appendEvent(
-  db: DatabaseSync,
+  db: Db,
   { type, memoryId = null, data = {}, at = new Date() }: { type: EventType; memoryId?: string | null; data?: unknown; at?: Date }
 ): string {
   const id = newId();
@@ -17,7 +17,7 @@ export function appendEvent(
 }
 
 export function listEvents(
-  ctx: { db: DatabaseSync },
+  ctx: { db: Db },
   p: { from?: string; to?: string; types?: string[]; memoryId?: string; limit: number; cursor?: string }
 ) {
   const parts: string[] = [];

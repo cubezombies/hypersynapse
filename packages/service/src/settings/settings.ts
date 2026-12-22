@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from '../store/sqlite.js';
 import { SETTING_DEFAULTS, SETTING_KEYS, SettingValuesSchema, VaultError, ERROR_CODES, type SettingKey, type RecallWeights } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
@@ -9,18 +9,18 @@ type Value<K extends SettingKey> = K extends 'recall.weights' ? RecallWeights : 
   ? string[]
   : (typeof SETTING_DEFAULTS)[K] extends boolean ? boolean : number;
 
-function stored(db: DatabaseSync): Map<string, { value: unknown; source: 'host' | 'user' }> {
+function stored(db: Db): Map<string, { value: unknown; source: 'host' | 'user' }> {
   const rows = db.prepare('SELECT key, value_json, source FROM settings').all() as Array<{ key: string; value_json: string; source: 'host' | 'user' }>;
   return new Map(rows.map((r) => [r.key, { value: JSON.parse(r.value_json), source: r.source }]));
 }
 
 /** The value in force for one key: the user's, else the host's, else the built-in default. */
-export function getSetting<K extends SettingKey>(db: DatabaseSync, key: K): Value<K> {
+export function getSetting<K extends SettingKey>(db: Db, key: K): Value<K> {
   const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as { value_json: string } | undefined;
   return (row ? JSON.parse(row.value_json) : SETTING_DEFAULTS[key]) as Value<K>;
 }
 
-export function getSettings(db: DatabaseSync) {
+export function getSettings(db: Db) {
   const rows = stored(db);
   return {
     items: SETTING_KEYS.map((key) => {

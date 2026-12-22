@@ -3,7 +3,7 @@ import { test, expect } from 'vitest';
 import { vaultCtx } from './memHarness.js';
 import { startCheckpointer } from '../src/store/checkpointer.js';
 
-const pragma = (db: import('node:sqlite').DatabaseSync, sql: string) => db.prepare(sql).get() as Record<string, number>;
+const pragma = (db: import('../src/store/sqlite.js').Db, sql: string) => db.prepare(sql).get() as Record<string, number>;
 
 test('the checkpointer moves WAL checkpoints off the service thread and restores auto-checkpoint on stop', async () => {
   const { vault, ctx } = vaultCtx();

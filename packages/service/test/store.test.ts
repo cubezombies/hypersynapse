@@ -1,7 +1,7 @@
 import { test, expect, beforeEach } from 'vitest';
 import { writeFileSync, readdirSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { Db } from '../src/store/sqlite.js';
 import { openVault, tx } from '../src/store/db.js';
 import { MIGRATIONS } from '../src/store/migrations.js';
 import { freshDir } from './helpers.js';
@@ -52,11 +52,11 @@ test('a live pid running a different program is a reused pid, so the lock is sta
 
 // Review 2026-12-22, item 15: a SQLite file that is not a vault is left untouched.
 test('a SQLite file with other tables and no meta is refused, not migrated', () => {
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec("CREATE TABLE photos(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO photos(name) VALUES('cat')");
   raw.close();
   expect(() => openVault(p, 'vy')).toThrow(expect.objectContaining({ code: 1010 }));
-  const check = new DatabaseSync(p);
+  const check = new Db(p);
   const tables = (check.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((t) => t.name);
   check.close();
   expect(tables).toEqual(['photos']);
@@ -72,7 +72,7 @@ test('an existing empty file becomes a new vault', () => {
 
 test('newer format opens read-only', () => {
   openVault(p, 'vy').close();
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec("UPDATE meta SET value='99' WHERE key='formatVersion'");
   raw.close();
   const v = openVault(p, 'vy');
@@ -82,7 +82,7 @@ test('newer format opens read-only', () => {
 });
 
 test('older format is backed up before migrating', () => {
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('formatVersion','0')");
   raw.close();
   const v = openVault(p, 'vy');
@@ -133,7 +133,7 @@ test('opens a vault under a path with spaces and non-ASCII', () => {
 
   // An old-format file under the same path is backed up beside it.
   const old = join(base, 'old.db');
-  const raw = new DatabaseSync(old);
+  const raw = new Db(old);
   raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('formatVersion','0')");
   raw.close();
   openVault(old, 'vy').close();
@@ -142,7 +142,7 @@ test('opens a vault under a path with spaces and non-ASCII', () => {
 
 // Vault hygiene, Task 1.
 test('a format-1 vault migrates to the current format with a backup and last_used_at backfilled', () => {
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   MIGRATIONS[0](raw);
   raw.exec("INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy')");
@@ -159,7 +159,7 @@ test('a format-1 vault migrates to the current format with a backup and last_use
 });
 
 test('the format-2 backfill counts a newer link as use', () => {
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   MIGRATIONS[0](raw);
   raw.exec("INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy')");
@@ -177,7 +177,7 @@ test('the format-2 backfill counts a newer link as use', () => {
 });
 
 test('the format-2 backfill treats a future timestamp as used now, not later', () => {
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   MIGRATIONS[0](raw);
   raw.exec("INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy')");
@@ -205,7 +205,7 @@ test('the write log shrinks back after a burst instead of staying at its largest
 });
 
 test('a format-2 vault migrates to 3 and seeds lesson state', () => {
-  const raw = new DatabaseSync(p);
+  const raw = new Db(p);
   raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   MIGRATIONS[0](raw);
   MIGRATIONS[1](raw);

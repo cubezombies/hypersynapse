@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { Db } from './sqlite.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@engram/protocol';
@@ -10,7 +10,7 @@ if (CURRENT_FORMAT !== FORMAT_VERSION) {
 }
 
 export interface OpenVault {
-  db: DatabaseSync;
+  db: Db;
   readOnly: boolean;
   formatVersion: number;
   path: string;
@@ -20,7 +20,7 @@ export interface OpenVault {
 }
 
 /** Close once: a second close (a restore rolling back, say) does nothing. */
-function closer(handle: DatabaseSync, release: () => void): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
+function closer(handle: Db, release: () => void): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
   let closed = false;
   let lockHeld = true;
   const closeDb = () => { if (!closed) { closed = true; handle.close(); } };
@@ -31,7 +31,7 @@ function closer(handle: DatabaseSync, release: () => void): Pick<OpenVault, 'clo
 }
 
 /** Run fn in one IMMEDIATE transaction; roll back if it throws. Nested calls join the outer transaction. */
-export function tx<T>(db: DatabaseSync, fn: () => T): T {
+export function tx<T>(db: Db, fn: () => T): T {
   if (db.isTransaction) return fn();
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -49,20 +49,20 @@ export function stamp(at: Date): string {
   return `${at.getUTCFullYear()}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
 }
 
-function tableExists(db: DatabaseSync, name: string): boolean {
+function tableExists(db: Db, name: string): boolean {
   return db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name) !== undefined;
 }
 
-export function readMeta(db: DatabaseSync, key: string): string | null {
+export function readMeta(db: Db, key: string): string | null {
   const row = db.prepare('SELECT value FROM meta WHERE key=?').get(key) as { value: string } | undefined;
   return row ? row.value : null;
 }
 
-export function writeMeta(db: DatabaseSync, key: string, value: string): void {
+export function writeMeta(db: Db, key: string, value: string): void {
   db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value);
 }
 
-function applyPragmas(db: DatabaseSync, readOnly: boolean): void {
+function applyPragmas(db: Db, readOnly: boolean): void {
   if (!readOnly) db.exec('PRAGMA journal_mode=WAL');
   db.exec('PRAGMA foreign_keys=ON');
   db.exec('PRAGMA busy_timeout=5000');
@@ -72,7 +72,7 @@ function applyPragmas(db: DatabaseSync, readOnly: boolean): void {
 
 const WAL_SIZE_LIMIT = 8 * 1024 * 1024;
 
-function migrate(db: DatabaseSync, from: number): void {
+function migrate(db: Db, from: number): void {
   tx(db, () => {
     for (let v = from; v < CURRENT_FORMAT; v += 1) MIGRATIONS[v](db);
     writeMeta(db, 'formatVersion', String(CURRENT_FORMAT));
@@ -89,11 +89,11 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
   // A caller that already holds the lock (a restore) passes its release; on failure the lock stays with it.
   const release = opts.heldLock ?? acquireLock(full);
   const releaseOnFailure = opts.heldLock ? () => {} : release;
-  let db: DatabaseSync | null = null;
+  let db: Db | null = null;
 
   try {
     const isNew = !existsSync(full);
-    db = new DatabaseSync(full);
+    db = new Db(full);
     // Another program's database passed by mistake is refused before anything (even WAL mode) changes it.
     if (!isNew && !tableExists(db, 'meta') && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get() !== undefined) {
       throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this file is a SQLite database but not an Engram vault', { path: full });
@@ -120,7 +120,7 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
       }
       if (version > CURRENT_FORMAT) {
         db.close();
-        db = new DatabaseSync(full, { readOnly: true });
+        db = new Db(full, { readOnly: true });
         applyPragmas(db, true);
         const handle = db;
         return { db: handle, readOnly: true, formatVersion: version, path: full, ...closer(handle, release) };

@@ -1,7 +1,7 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Db } from './sqlite.js';
 
 /** MIGRATIONS[v] takes a vault from format v to v + 1. Format 0 is a file holding only `meta`. */
-export const MIGRATIONS: ReadonlyArray<(db: DatabaseSync) => void> = [
+export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
   (db) => {
     db.exec(`
       CREATE TABLE memories (
