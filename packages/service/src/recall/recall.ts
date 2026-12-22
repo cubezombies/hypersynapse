@@ -9,6 +9,7 @@ import { creditLesson } from '../learning/lessons.js';
 import { learnTogether } from '../learning/associations.js';
 import { provenLessons } from '../learning/state.js';
 import { getSetting } from '../settings/settings.js';
+import { spread } from './spread.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
 
 interface Row { id: string; kind: Kind; title: string; body: string; trust: RecallItem['trust']; confidence: number; updated_at: string; priority: number | null }
@@ -16,6 +17,8 @@ type Meta = Pick<Row, 'id' | 'confidence' | 'updated_at'>;
 
 const DAY_MS = 86_400_000;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+const byScore = (a: { id: string; score: number }, b: { id: string; score: number }) => b.score - a.score || (a.id < b.id ? -1 : 1);
 
 export function tokenEstimate(item: { title: string; body: string }, charsPerToken: number): number {
   return Math.ceil((item.title.length + item.body.length + 16) / charsPerToken);
@@ -88,14 +91,23 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   const now = ctx.now().getTime();
   const weights = effectiveWeights(getSetting(db, 'recall.weights'), hybrid);
   const recencyDays = getSetting(db, 'recall.recencyDays');
-  const scored = allCandidates
+  const direct = allCandidates
     // Only memories the query actually reaches: a text hit or a positive vector similarity.
     .filter((r) => text.has(r.id) || (vec.get(r.id) ?? 0) > 0)
     .map((r) => ({
       id: r.id,
       ...directScore({ v: vec.get(r.id) ?? 0, t: text.get(r.id) ?? 0, confidence: r.confidence, ageDays: (now - Date.parse(r.updated_at)) / DAY_MS }, weights, recencyDays)
     }))
-    .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+    .sort(byScore);
+
+  // The best of them bring along what belongs with them. A memory keeps the higher of its two scores.
+  const best = new Map(direct.map((s) => [s.id, s]));
+  const near = spread(ctx, direct.slice(0, getSetting(db, 'associations.spreadFrom')));
+  for (const [id, { score, via }] of near) {
+    if (score <= (best.get(id)?.score ?? 0) || !meta.get(id, ...kindArgs)) continue;
+    best.set(id, { id, score, why: { similarity: 0, text: 0, confidence: 0, recency: 0, association: score, via } });
+  }
+  const scored = near.size ? [...best.values()].sort(byScore) : direct;
 
   const memories: RecallItem[] = [];
   const lessons: RecallItem[] = [];
