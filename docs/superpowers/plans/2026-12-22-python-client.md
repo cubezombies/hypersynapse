@@ -133,7 +133,7 @@ def key_hex(key) -> str | None      # 32 bytes or 64 hex characters, else VaultE
 - [ ] **Step 2:** Run → FAIL.
 - [ ] **Step 3: Implement** with this shape, which the interface does not settle:
   - One `threading.Condition` guards state (`starting`, `ready`, `restarting`, `down`, `closed`), the current child and the pending map; a separate lock guards writing to stdin. Never hold the condition while writing, reading, sleeping or calling `on_log`.
-  - Per child: one daemon thread reads stdout, one reads stderr. `on_log` runs on the stderr thread only, with its exceptions swallowed; stdout problems are logged through the same queue-free path, never from under a lock.
+  - Per child: one daemon thread reads stdout, one reads stderr. Both put log lines on a queue; one more daemon thread per `VaultProcess` empties it and is the only one that calls `on_log`, swallowing its exceptions. A callback can therefore call the vault without blocking the readers.
   - A pending call is registered before its line is written, waits on its own event with the timeout, and removes itself on timeout.
   - When stdout ends: wait for the exit, fail the pending calls with `service exited`, and if the child was the current one and ready, that thread runs the restart loop: drop restarts older than 60 s, stop at `max_restarts` (`down`), else sleep 0.25 × attempt (woken by `close`), start again, and loop on failure.
   - A call made while restarting waits on the condition, at most `request_timeout`.
