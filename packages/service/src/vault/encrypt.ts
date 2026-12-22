@@ -3,7 +3,7 @@ import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rm
 import { basename, dirname, join, resolve } from 'node:path';
 import { ERROR_CODES, VaultError } from '@engram/protocol';
 import { backupDir, backupFiles } from '../backup/backups.js';
-import { isPlainDatabase } from '../store/db.js';
+import { connect, isPlainDatabase } from '../store/db.js';
 import { acquireLock } from '../store/lock.js';
 import { Db, type Key } from '../store/sqlite.js';
 
@@ -159,12 +159,8 @@ function sweepPlainCopies(full: string, appId: string, remove: boolean): Pick<En
   return { plainBackups: found.map((f) => f.path), removed };
 }
 
+/** The file is not plain: say whether this key opens it. Any other trouble is thrown as it is. */
 function alreadyEncrypted(path: string, key: Key): VaultError {
-  try {
-    const db = new Db(path, { readOnly: true, key });
-    try { db.prepare('SELECT count(*) FROM sqlite_master').get(); } finally { db.close(); }
-    return new VaultError(ERROR_CODES.INVALID_PARAMS, 'this vault is already encrypted with this key');
-  } catch {
-    return new VaultError(ERROR_CODES.KEY_WRONG, 'this file is already encrypted or is not a vault, and the key does not open it');
-  }
+  connect(path, { readOnly: true, key }).close();
+  return new VaultError(ERROR_CODES.INVALID_PARAMS, 'this vault is already encrypted with this key');
 }

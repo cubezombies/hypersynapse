@@ -42,7 +42,12 @@ export class Db {
   constructor(path: string, opts: { readOnly?: boolean; key?: Key } = {}) {
     const native = nativeEngine();
     this.raw = new Engine(path, { readonly: opts.readOnly ?? false, ...(native && { nativeBinding: native as never }) });
-    if (opts.key) useKey(this.raw, opts.key);
+    try {
+      if (opts.key) useKey(this.raw, opts.key);
+    } catch (error) {
+      this.raw.close(); // or the file stays held
+      throw error;
+    }
   }
 
   get isTransaction(): boolean {

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { Db, type Key } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES } from '@engram/protocol';
@@ -52,9 +52,17 @@ function copyTo(ctx: Ctx, target: string): number {
   }
 }
 
+/** A name nobody has taken: names carry whole seconds, so a second copy in the same second takes the next one. */
+function freeName(vaultPath: string, prefix: string, now: Date): string {
+  for (let at = now.getTime(); ; at += 1000) {
+    const file = `${prefix}-${stamp(new Date(at))}.db`;
+    if (!existsSync(join(backupDir(vaultPath), file))) return file;
+  }
+}
+
 export function takeBackup(ctx: Ctx, now: Date): { file: string; bytes: number } {
   const vault = vaultOf(ctx);
-  const file = `${baseName(vault.path)}-${stamp(now)}.db`;
+  const file = freeName(vault.path, baseName(vault.path), now);
   return { file, bytes: copyTo(ctx, join(backupDir(vault.path), file)) };
 }
 
@@ -142,7 +150,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   const source = join(backupDir(vault.path), file);
   checkBackup(source, ctx.appId, vault.key);
 
-  const savedCurrentAs = `${baseName(vault.path)}-before-restore-${stamp(now)}.db`;
+  const savedCurrentAs = freeName(vault.path, `${baseName(vault.path)}-before-restore`, now);
   const saved = join(backupDir(vault.path), savedCurrentAs);
   copyTo(ctx, saved);
 

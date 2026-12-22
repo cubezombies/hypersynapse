@@ -63,3 +63,11 @@ test.skipIf(!existsSync(EXE))('the packaged program encrypts an existing vault a
   await v.userApi.runHousekeeping({});
   await v.close();
 }, 60000);
+
+test.skipIf(!existsSync(EXE))('encrypting an encrypted vault without the engine file names the file, not the key', async () => {
+  const whole = folder(EXE, ENGINE);
+  const key = 'a1'.repeat(32);
+  const vaultPath = join(whole, 'data', 'vault.db');
+  await (await createVault({ command: join(whole, basename(EXE)), vaultPath, appId: 'smoke', key })).close();
+  await expect(encryptVault({ command: join(folder(EXE), basename(EXE)), vaultPath, appId: 'smoke', key })).rejects.toThrow(/^engram-sqlite\.node is missing/);
+}, 60000);

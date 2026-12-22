@@ -71,15 +71,15 @@ test('encryptVault turns a plain vault into an encrypted one, and says why when 
   const vaultPath = join(dir(), 'vault.db');
   const plain = await open(vaultPath);
   await plain.modelApi.write({ kind: 'knowledge', title: 'zebracrossing', body: 'x' });
-  await plain.userApi.backupNow({}).catch(() => {}); // the service may have just made its first one, in the same second
-  const [{ file }] = (await plain.userApi.listBackups({})).items;
+  await plain.userApi.backupNow({});
   const common = { ...SERVICE, vaultPath, appId: 'test', key: new Uint8Array(Buffer.from(KEY, 'hex')) };
   expect(await failure(encryptVault(common))).toMatchObject({ code: 1004 });
+  const backups = (await plain.userApi.listBackups({})).items.map((b) => join(vaultPath, '..', 'backups', b.file)).sort();
+  expect(backups.length).toBeGreaterThan(0);
   await plain.close();
   expect(await failure(encryptVault({ ...common, key: 'short' }))).toMatchObject({ code: -32602 });
 
-  const backup = join(vaultPath, '..', 'backups', file);
-  expect(await encryptVault({ ...common, removePlainBackups: true })).toEqual({ encrypted: true, plainBackups: [backup], removed: [backup] });
+  expect(await encryptVault({ ...common, removePlainBackups: true })).toEqual({ encrypted: true, plainBackups: backups, removed: backups });
   expect((await (await open(vaultPath, KEY)).modelApi.recall({ query: 'zebracrossing' })).memories).toHaveLength(1);
 }, 60000);
 

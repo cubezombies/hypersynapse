@@ -38,14 +38,16 @@ function checkKey(path: string, key: Key | undefined): void {
 }
 
 /** Open a connection and make sure the key fits. */
-function connect(path: string, opts: { readOnly?: boolean; key?: Key }): Db {
-  const db = new Db(path, opts);
+export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): Db {
+  let db: Db | null = null;
   try {
+    db = new Db(path, opts);
     db.prepare('SELECT count(*) FROM sqlite_master').get();
     return db;
   } catch (error) {
-    db.close();
-    if (opts.key && (error as { code?: string }).code === 'SQLITE_NOTADB') {
+    db?.close();
+    // A file too short to hold even the cipher's salt fails while the key is set, not at the first read.
+    if (opts.key && ['SQLITE_NOTADB', 'SQLITE_IOERR_SHORT_READ'].includes((error as { code?: string }).code ?? '')) {
       throw new VaultError(ERROR_CODES.KEY_WRONG, 'the key does not open this vault: it is the wrong key, or the file is damaged');
     }
     throw error;

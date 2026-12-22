@@ -160,3 +160,12 @@ test('a restore keeps the vault lock the whole time', () => {
   restoreBackup(ctx, file, new Date(NOW.getTime() + HOUR));
   expect(lock()).toBe(before);
 });
+
+test('two backups in the same second both succeed, and so does a restore after them', () => {
+  const first = takeBackup(ctx, NOW).file;
+  const second = takeBackup(ctx, NOW).file;
+  expect(second).not.toBe(first);
+  expect(listBackups(vault.path).map((b) => b.file)).toEqual([second, first]);
+  const saved = [restoreBackup(ctx, first, NOW).savedCurrentAs, restoreBackup(ctx, second, NOW).savedCurrentAs];
+  expect(new Set(saved).size).toBe(2);
+});

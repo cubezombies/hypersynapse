@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { dirname, join } from 'node:path';
 import { openVault } from '../src/store/db.js';
@@ -145,5 +145,15 @@ test('every commit reaches the disk before it is confirmed, in a new and a reope
       expect(vault.db.prepare('PRAGMA synchronous').get()).toEqual({ synchronous: 2 });
       vault.close();
     }
+  }
+});
+
+test('a vault file cut down to a few bytes is reported like any other damaged one', () => {
+  for (const size of [1, 10, 100]) {
+    const path = file();
+    writeFileSync(path, Buffer.alloc(size, 7));
+    expect(catchErr(() => open(path, KEY)).code, `${size} bytes`).toBe(1012);
+    // Nothing still holds the file.
+    renameSync(path, `${path}.moved`);
   }
 });
