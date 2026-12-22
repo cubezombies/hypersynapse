@@ -10,6 +10,8 @@ type Values = Record<string, unknown>;
 const SWEEP_KINDS = KINDS.filter((k) => !(PROTECTED_KINDS as readonly string[]).includes(k));
 const SOURCE_LABEL: Record<Item['source'], string> = { builtin: 'default', host: 'app default', user: 'your choice' };
 
+const WEIGHTS = [['similarity', 'Similar meaning'], ['text', 'Same words'], ['confidence', 'Confidence'], ['recency', 'Recently updated']] as const;
+
 const pad = (n: number) => String(n).padStart(2, '0');
 /** The service's backup stamp (UTC, 14 digits), so the restore prompt can name the copy it will save. */
 const stampNow = (d = new Date()) =>
@@ -57,9 +59,17 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     readers.push(() => [key, input.checked]);
     return el('div', { class: 'setting' }, input, el('label', { for: fieldId(key) }, label), source(key));
   };
-  const number = (key: string, label: string, min: number, max: number) => {
-    const input = el('input', { type: 'number', name: key, id: fieldId(key), min, max, step: 1, value: String(value(key) ?? ''), inputmode: 'numeric' });
-    readers.push(() => [key, Number(input.value)]);
+  const numberInput = (name: string, label: string, shown: unknown, min: number, max: number, step: number) => {
+    const input = el('input', { type: 'number', name, id: fieldId(name), min, max, step, value: String(shown ?? ''), inputmode: step < 1 ? 'decimal' : 'numeric' });
+    return { input, read: () => {
+      // Empty would read as 0, which can mean "keep none".
+      if (!input.value.trim()) { input.focus(); throw new Error(`${label} needs a number.`); }
+      return Number(input.value);
+    } };
+  };
+  const number = (key: string, label: string, min: number, max: number, step = 1) => {
+    const { input, read } = numberInput(key, label, value(key), min, max, step);
+    readers.push(() => [key, read()]);
     return el('div', { class: 'setting' }, el('label', { for: fieldId(key) }, label), input, source(key));
   };
   const kinds = (key: string, legend: string) => {
@@ -73,11 +83,25 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     return el('fieldset', { class: 'setting checks' }, el('legend', {}, legend), ...boxes.map((b) => b.node), source(key));
   };
 
+  /** The four weights are one setting: changing one saves all. Only their proportions matter. */
+  const weights = () => {
+    const now = value('recall.weights') as Record<string, number>;
+    const inputs = WEIGHTS.map(([part, label]) => ({ part, label, ...numberInput(`recall.weights.${part}`, label, now[part], 0, 1, 0.05) }));
+    readers.push(() => ['recall.weights', Object.fromEntries(Object.keys(now).map((k) => [k, inputs.find((i) => i.part === k)?.read() ?? now[k]]))]);
+    return el('fieldset', { class: 'setting checks' }, el('legend', {}, 'What makes a memory worth recalling (only the proportions matter)'),
+      ...inputs.map((i) => el('span', {}, el('label', { for: i.input.id }, i.label), ' ', i.input)), source('recall.weights'));
+  };
+
   const save = () => {
     const values: Values = {};
-    for (const read of readers) {
-      const [key, v] = read();
-      if (JSON.stringify(v) !== JSON.stringify(Array.isArray(value(key)) ? [...(value(key) as string[])].sort() : value(key))) values[key] = v;
+    try {
+      for (const read of readers) {
+        const [key, v] = read();
+        if (JSON.stringify(v) !== JSON.stringify(Array.isArray(value(key)) ? [...(value(key) as string[])].sort() : value(key))) values[key] = v;
+      }
+    } catch (error) {
+      message.replaceChildren(alertBox(error));
+      return;
     }
     if (!Object.keys(values).length) { message.replaceChildren('Nothing to save.'); return; }
     void act(() => api.setSettings({ values } as never), () => 'Settings saved.');
@@ -135,6 +159,31 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
         button('Restore', () => askRestore(b.file), ''))))
     : el('p', { class: 'muted' }, 'No backups yet.');
 
+  // A service older than 1.2 does not know these settings.
+  const learning = current.has('recall.weights') ? el('section', { 'aria-labelledby': 'learn-title' },
+    el('h2', { id: 'learn-title' }, 'Recall and learning'),
+    el('h3', {}, 'Recall'),
+    number('recall.tokenBudget', 'Tokens of memory per prompt, when the app does not say', 0, 200_000),
+    number('recall.limit', 'Most memories per prompt', 1, 50),
+    weights(),
+    number('recall.recencyDays', 'Days for a memory to lose most of its freshness', 1, 3650),
+    el('h3', {}, 'Feedback'),
+    number('feedback.helpfulStep', 'Confidence gained when a memory helped', 0, 0.5, 0.05),
+    number('feedback.unhelpfulStep', 'Confidence lost when it did not', 0, 0.5, 0.05),
+    el('h3', {}, 'Lessons learned'),
+    el('p', { class: 'muted' }, 'A lesson that keeps helping earns a place in its own section of the prompt. Lessons you confirm always have one.'),
+    number('lessons.promoteAfter', 'Net helpful uses to earn a place', 1, 100),
+    number('lessons.demoteAfterUnhelpful', 'Unhelpful uses in a row to lose it', 1, 100),
+    number('lessons.promotePerDay', 'Most lessons promoted per day', 0, 100),
+    number('lessons.reserved', 'Top lessons to include whatever the question', 0, 20),
+    number('lessons.share', 'Largest share of the token budget for lessons (0.15 = 15%)', 0, 0.5, 0.05),
+    el('h3', {}, 'Associations'),
+    checkbox('associations.enabled', 'Let memories that help together bring each other back'),
+    number('associations.step', 'How fast an association grows', 0.01, 1, 0.05),
+    number('associations.spread', 'How strongly a recalled memory brings back its neighbours', 0, 1, 0.05),
+    number('associations.spreadFrom', 'How many top memories may bring neighbours', 0, 20),
+    number('associations.fadeDays', 'Days for an unused association to lose most of its strength', 1, 3650)) : null;
+
   clear(container);
   append(container,
     el('h2', {}, 'Settings'),
@@ -147,6 +196,7 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
       number('retention.archiveAfterDays', 'Archive after this many days unused', 1, 36500),
       kinds('retention.kinds', 'Kinds to archive'),
       number('events.compactRecallsAfterDays', 'Summarise recall events older than this many days (0 = never)', 0, 36500)),
+    learning,
     el('section', { 'aria-labelledby': 'del-title' },
       el('h2', { id: 'del-title' }, 'Deletion'),
       el('div', { class: 'setting' }, deletionSwitch,

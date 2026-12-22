@@ -139,3 +139,20 @@ test('recalls_compacted appears only with Show recalls', async () => {
   await flush(); await flush();
   expect(root.textContent).toContain('Recalls on this day: 5');
 });
+
+test('promotions and demotions read as sentences and open the lesson', async () => {
+  mockBridge({
+    'events.list': { items: [
+      ev('e3', '2026-12-01T12:00:00.000Z', 'lesson_demoted', '01MEM', { net: 1, by: 'user' }),
+      ev('e2', '2026-12-01T11:00:00.000Z', 'lesson_promoted', '01MEM', { net: 3, by: 'feedback' }),
+      ev('e1', '2026-12-01T10:00:00.000Z', 'lesson_promoted', 'GONE', { net: 3, by: 'feedback' })
+    ], nextCursor: null },
+    'memory.list': { items: [mem], nextCursor: null }
+  });
+  const opened: string[] = [];
+  await renderTimeline(root, { onOpenMemory: (id) => opened.push(id) });
+  byText(root, 'button', `Lesson promoted: ${mem.title}`)!.click();
+  byText(root, 'button', `Lesson demoted: ${mem.title}`)!.click();
+  expect(opened).toEqual(['01MEM', '01MEM']);
+  expect(root.textContent).toContain('Lesson promoted: deleted memory');
+});

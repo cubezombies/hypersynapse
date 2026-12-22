@@ -12,6 +12,7 @@ type History = Awaited<ReturnType<typeof api.history>>['items'];
 type Links = Awaited<ReturnType<typeof api.listLinks>>['items'];
 
 const badge = (text: string, tone = '') => el('span', { class: `badge ${tone}`.trim() }, text);
+const OUTCOME_TONE = { success: 'ok', partial: '', failure: 'warn' };
 const field = (label: string, value: string) => el('div', { class: 'field' }, el('dt', {}, label), el('dd', {}, value));
 const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
@@ -106,8 +107,13 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
     confirm.focus();
   };
 
+  const { lesson, experience } = memory;
+  const proven = !!lesson?.proven && memory.status === 'active';
+
   const actions = el('div', { class: 'actions' },
     button('Edit', edit),
+    // A lesson the user confirmed is always proven, so there is nothing to demote.
+    proven && memory.trust !== 'trusted' ? button('Demote', () => void run(() => api.demoteLesson({ id: memory.id }), rerender)) : null,
     memory.status === 'superseded' || memory.status === 'archived'
       ? button('Restore', () => void run(() => api.restore({ id: memory.id }), rerender)) : null,
     memory.trust === 'untrusted' && memory.kind !== 'rule'
@@ -140,7 +146,9 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       el('div', { class: 'badges' },
         badge(memory.kind),
         badge(memory.status, `status-${memory.status}`),
-        badge(memory.trust, memory.trust === 'untrusted' ? 'warn' : 'ok'))),
+        badge(memory.trust, memory.trust === 'untrusted' ? 'warn' : 'ok'),
+        proven ? badge('proven lesson', 'ok') : null,
+        experience ? badge(experience.outcome, OUTCOME_TONE[experience.outcome]) : null)),
     actions,
     status,
     work,
@@ -150,7 +158,8 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       field('Created', fmtDate(memory.createdAt)),
       field('Updated', fmtDate(memory.updatedAt)),
       field('Tags', memory.tags.length ? memory.tags.join(', ') : '—'),
-      field('Usage', `Recalled ${memory.recallCount} · helpful ${memory.helpfulCount} · unhelpful ${memory.unhelpfulCount} · last ${fmtDate(memory.lastRecalledAt)}`)),
+      field('Usage', `Recalled ${memory.recallCount} · helpful ${memory.helpfulCount} · unhelpful ${memory.unhelpfulCount} · last ${fmtDate(memory.lastRecalledAt)}`),
+      lesson ? field('Lesson', `Net helpful: ${lesson.net} · reinforced ${lesson.reinforced} ${lesson.reinforced === 1 ? 'time' : 'times'}`) : null),
     el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
     el('section', {}, el('h3', {}, 'Links'), linkList),
     el('section', {}, el('h3', {}, 'Revisions'), revisions)

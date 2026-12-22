@@ -122,3 +122,31 @@ test('a failed load shows the error in place', async () => {
   await renderDetail(root, 'x');
   expect(root.querySelector('[role="alert"]')!.textContent).toContain('no memory with id x');
 });
+
+const lessonMem = { ...mem, kind: 'lesson', trust: 'untrusted', lesson: { proven: true, net: 4, unhelpfulStreak: 0, reinforced: 2 } };
+const badges = () => [...root.querySelectorAll('.badges .badge')].map((b) => b.textContent);
+
+test('a proven lesson shows its badge, counts and Demote', async () => {
+  const spy = mockCall('memory.get', lessonMem, { 'lessons.demote': { memory: lessonMem } });
+  await renderDetail(root, mem.id);
+  expect(badges()).toContain('proven lesson');
+  expect(root.textContent).toContain('Net helpful: 4 · reinforced 2 times');
+  byText(root, 'button', 'Demote')!.click();
+  await flush();
+  expect(spy).toHaveBeenCalledWith('lessons.demote', { id: mem.id });
+});
+
+test('Demote is offered only where it can work', async () => {
+  for (const over of [{ lesson: { ...lessonMem.lesson, proven: false } }, { trust: 'trusted' }, { status: 'archived' }]) {
+    mockCall('memory.get', { ...lessonMem, ...over });
+    await renderDetail(root, mem.id);
+    expect(byText(root, 'button', 'Demote'), JSON.stringify(over)).toBeNull();
+    expect(badges().includes('proven lesson')).toBe('trust' in over);
+  }
+});
+
+test('an experience shows its outcome badge', async () => {
+  mockCall('memory.get', { ...mem, kind: 'episode', experience: { situation: 's', approach: 'a', outcome: 'partial' } });
+  await renderDetail(root, mem.id);
+  expect(badges()).toContain('partial');
+});

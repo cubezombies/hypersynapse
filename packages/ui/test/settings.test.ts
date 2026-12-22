@@ -111,3 +111,66 @@ test('setting values are rendered as text', async () => {
   expect(root.textContent).toContain('<img src=x onerror="alert(1)">');
   expect(root.textContent).toContain('<b>evil</b>.db');
 });
+
+// ---- recall and learning ----
+
+const learning = {
+  'recall.tokenBudget': 2000, 'recall.limit': 20, 'recall.weights': { similarity: 0.5, text: 0.3, confidence: 0.1, recency: 0.1 }, 'recall.recencyDays': 90,
+  'feedback.helpfulStep': 0.05, 'feedback.unhelpfulStep': 0.1,
+  'lessons.promoteAfter': 3, 'lessons.demoteAfterUnhelpful': 2, 'lessons.promotePerDay': 5, 'lessons.reserved': 3, 'lessons.share': 0.15,
+  'associations.enabled': true, 'associations.step': 0.2, 'associations.spread': 0.3, 'associations.spreadFrom': 5, 'associations.fadeDays': 60
+};
+const withLearning = (over: Record<string, unknown> = {}) => table({
+  'settings.get': settings(Object.fromEntries(Object.entries(learning).map(([k, value]) => [k, { value, source: k === 'lessons.reserved' ? 'host' : 'builtin' }]))),
+  ...over
+});
+
+test('recall and learning settings show and save', async () => {
+  const spy = mockBridge(withLearning());
+  await renderSettings(root);
+  expect([...root.querySelectorAll('h2')].map((h) => h.textContent)).toContain('Recall and learning');
+  for (const key of Object.keys(learning).filter((k) => k !== 'recall.weights')) expect(field(key), key).not.toBeNull();
+  expect(rowOf('lessons.reserved').textContent).toContain('app default');
+  expect(field('recall.weights.text').value).toBe('0.3');
+  // Every input has a visible label.
+  for (const input of root.querySelectorAll('input')) expect(root.querySelector(`label[for="${input.id}"]`), input.name).not.toBeNull();
+
+  byText(root, 'button', 'Save settings')!.click();
+  await flush();
+  expect(spy.mock.calls.some(([m]) => m === 'settings.set')).toBe(false);
+
+  type(field('recall.weights.text'), '0.6');
+  field('associations.enabled').click();
+  byText(root, 'button', 'Save settings')!.click();
+  await flush(); await flush();
+  expect(spy).toHaveBeenCalledWith('settings.set', { values: {
+    'recall.weights': { similarity: 0.5, text: 0.6, confidence: 0.1, recency: 0.1 }, 'associations.enabled': false
+  } });
+});
+
+test('a service that does not know the learning settings gets no such section', async () => {
+  mockBridge(table());
+  await renderSettings(root);
+  expect(root.textContent).not.toContain('Recall and learning');
+});
+
+test('a refused value shows the error and keeps what was typed', async () => {
+  mockBridge(withLearning({ 'settings.set': () => { throw new Error('lessons.share must be at most 0.5'); } }));
+  await renderSettings(root);
+  type(field('lessons.share'), '0.9');
+  byText(root, 'button', 'Save settings')!.click();
+  await flush(); await flush();
+  expect(root.querySelector('[role="alert"]')!.textContent).toContain('lessons.share must be at most 0.5');
+  expect(field('lessons.share').value).toBe('0.9');
+});
+
+test('an emptied number is never saved as 0', async () => {
+  const spy = mockBridge(withLearning());
+  await renderSettings(root);
+  type(field('backup.keepDaily'), '');
+  byText(root, 'button', 'Save settings')!.click();
+  await flush(); await flush();
+  expect(spy.mock.calls.some(([m]) => m === 'settings.set')).toBe(false);
+  expect(root.querySelector('[role="alert"]')!.textContent).toContain('Daily backups to keep needs a number.');
+  expect(document.activeElement).toBe(field('backup.keepDaily'));
+});

@@ -101,6 +101,11 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
       return el('li', { class: 'event' }, el('span', {}, `Recalls on this day: ${num(ev.data, 'count')}`));
     }
     const m = ev.memoryId ? memories.get(ev.memoryId) ?? null : null;
+    if (ev.type === 'lesson_promoted' || ev.type === 'lesson_demoted') {
+      const text = `${ev.type === 'lesson_promoted' ? 'Lesson promoted' : 'Lesson demoted'}: ${m?.title ?? 'deleted memory'}`;
+      return el('li', { class: 'event' }, el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at)),
+        m ? button(text, () => opts.onOpenMemory(m.id), 'link') : el('span', {}, text));
+    }
     const kind = m?.kind ?? dataKind(ev.data);
     const text = kind ? `${ev.type} · ${kind}` : ev.type;
     const time = el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at));

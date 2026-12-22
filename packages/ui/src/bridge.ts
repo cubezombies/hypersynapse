@@ -35,6 +35,7 @@ export const api = {
   listRules: fn('rules.list'),
   approveRule: fn('rules.approve'),
   rejectRule: fn('rules.reject'),
+  demoteLesson: fn('lessons.demote'),
   listEvents: fn('events.list'),
   graphSnapshot: fn('graph.snapshot'),
   graphExpand: fn('graph.expand'),

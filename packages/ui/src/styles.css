@@ -111,6 +111,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .setting > label { font-size: 14px; color: var(--fg); }
 .setting input[type="number"] { width: 8em; }
 fieldset.setting { border: 0; padding: 0; }
+.setting ~ h3 { margin-top: var(--s4); }
+.setting.checks > span { white-space: nowrap; }
+.setting.checks > span > label:first-child { display: inline-block; min-width: 9em; }
+.event > button.link { text-align: left; }
 .backup { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--s2); align-items: center; }
 .backup .mono { overflow-wrap: anywhere; }
 .sweep:empty { display: none; }
