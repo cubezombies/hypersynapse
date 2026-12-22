@@ -1,5 +1,6 @@
 import { LIMITS, ERROR_CODES, VaultError } from '@engram/protocol';
 import { openVault, type OpenVault } from './store/db.js';
+import { encryptVault } from './vault/encrypt.js';
 import { readKeyLine } from './rpc/keyline.js';
 import { createDispatcher, type Ctx, type Handlers } from './rpc/dispatch.js';
 import { serveStdio } from './rpc/server.js';
@@ -13,9 +14,9 @@ const HOUSEKEEPING_START_DELAY_MS = 3000;
 // Runtime warnings would pollute stderr, which carries only the service's own log lines.
 process.removeAllListeners('warning');
 
-const USAGE = 'usage: engram-service --vault <path> --app <appId> [--key-stdin]\n';
+const USAGE = 'usage: engram-service --vault <path> --app <appId> [--key-stdin]\n       engram-service --vault <path> --app <appId> --encrypt --key-stdin [--remove-plain-backups]\n';
 
-interface Args { vault: string; app: string; keyStdin: boolean }
+interface Args { vault: string; app: string; keyStdin: boolean; encrypt: boolean; removePlainBackups: boolean }
 
 function parseArgs(argv: string[]): Args | null {
   const out: Record<string, string> = {};
@@ -26,7 +27,9 @@ function parseArgs(argv: string[]): Args | null {
       i += 1;
     }
   }
-  return out.vault && out.app ? { vault: out.vault, app: out.app, keyStdin: argv.includes('--key-stdin') } : null;
+  const [keyStdin, encrypt, removePlainBackups] = ['--key-stdin', '--encrypt', '--remove-plain-backups'].map((f) => argv.includes(f));
+  if (!out.vault || !out.app || (encrypt && !keyStdin) || (removePlainBackups && !encrypt)) return null;
+  return { vault: out.vault, app: out.app, keyStdin, encrypt, removePlainBackups };
 }
 
 function log(line: string): void {
@@ -45,6 +48,11 @@ async function start(args: Args): Promise<void> {
   let opened: OpenVault;
   try {
     const key = args.keyStdin ? await readKeyLine(process.stdin) : undefined;
+    if (args.encrypt) {
+      const result = encryptVault(args.vault, args.app, key!, { removePlainBackups: args.removePlainBackups });
+      process.stdout.write(JSON.stringify(result) + '\n', () => process.exit(0));
+      return;
+    }
     opened = openVault(args.vault, args.app, { key });
   } catch (error) {
     reportFatal(error);

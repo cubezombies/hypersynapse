@@ -2,7 +2,7 @@ import { test, expect, afterEach } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createVault, type Vault } from '../src/index.js';
+import { createVault, encryptVault, type Vault } from '../src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const SERVICE = { command: process.execPath, args: ['--import', 'tsx', join(ROOT, 'packages', 'service', 'src', 'main.ts')] };
@@ -65,4 +65,29 @@ test('a service too old to encrypt is refused rather than trusted with a plain v
       if (m.method === 'hello') console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { serviceVersion: '0.4.0', protocolVersion: '1.2.0', formatVersion: 3, appId: 'test', readOnly: false } })); });`);
   const e = await failure(createVault({ command: process.execPath, args: [fake], vaultPath: join(d, 'v.db'), appId: 'test', key: KEY }));
   expect(e.message).toContain('cannot encrypt');
+}, 30000);
+
+test('encryptVault turns a plain vault into an encrypted one, and says why when it cannot', async () => {
+  const vaultPath = join(dir(), 'vault.db');
+  const plain = await open(vaultPath);
+  await plain.modelApi.write({ kind: 'knowledge', title: 'zebracrossing', body: 'x' });
+  await plain.userApi.backupNow({}).catch(() => {}); // the service may have just made its first one, in the same second
+  const [{ file }] = (await plain.userApi.listBackups({})).items;
+  const common = { ...SERVICE, vaultPath, appId: 'test', key: new Uint8Array(Buffer.from(KEY, 'hex')) };
+  expect(await failure(encryptVault(common))).toMatchObject({ code: 1004 });
+  await plain.close();
+  expect(await failure(encryptVault({ ...common, key: 'short' }))).toMatchObject({ code: -32602 });
+
+  const backup = join(vaultPath, '..', 'backups', file);
+  expect(await encryptVault({ ...common, removePlainBackups: true })).toEqual({ encrypted: true, plainBackups: [backup], removed: [backup] });
+  expect((await (await open(vaultPath, KEY)).modelApi.recall({ query: 'zebracrossing' })).memories).toHaveLength(1);
+}, 60000);
+
+test('encryptVault refuses a service that cannot encrypt or cannot start', async () => {
+  const d = dir();
+  const fake = join(d, 'old.mjs');
+  writeFileSync(fake, "process.stdin.resume(); process.stdin.on('end', () => process.exit(0)); console.log('{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{}}');");
+  const common = { vaultPath: join(d, 'v.db'), appId: 'test', key: KEY };
+  expect((await failure(encryptVault({ ...common, command: process.execPath, args: [fake] }))).message).toContain('cannot encrypt');
+  expect((await failure(encryptVault({ ...common, command: join(d, 'missing.exe') }))).message).toContain('could not be started');
 }, 30000);

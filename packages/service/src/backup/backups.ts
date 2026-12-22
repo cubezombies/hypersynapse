@@ -19,7 +19,8 @@ function parseStamp(s: string): Date {
   return new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14)));
 }
 
-function files(vaultPath: string): Array<{ file: string; kind: Kind; at: Date }> {
+/** This vault's own backups by name, newest first. */
+export function backupFiles(vaultPath: string): Array<{ file: string; kind: Kind; at: Date }> {
   const name = baseName(vaultPath).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const scheduled = new RegExp(`^${name}-(\\d{14})\\.db$`);
   const beforeRestore = new RegExp(`^${name}-before-restore-(\\d{14})\\.db$`);
@@ -62,7 +63,7 @@ export const SCHEDULE_SLACK_MS = 30 * 60_000;
 
 /** Due when no scheduled backup up to `now` is younger than a day. A file stamped in the future is ignored. */
 export function backupDue(vaultPath: string, now: Date): boolean {
-  const newest = files(vaultPath).find((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
+  const newest = backupFiles(vaultPath).find((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
   return !newest || now.getTime() - newest.at.getTime() > DAY_MS - SCHEDULE_SLACK_MS;
 }
 
@@ -76,7 +77,7 @@ function isoWeek(at: Date): string {
 /** Keep the newest backup of each of the last `keepDaily` days and of the last `keepWeekly` ISO weeks. */
 /** A backup stamped after `now` (clock skew) is left alone: it neither counts towards the keep limits nor is removed. */
 export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: number, now = new Date()): { removed: string[] } {
-  const scheduled = files(vaultPath).filter((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
+  const scheduled = backupFiles(vaultPath).filter((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
   const keep = new Set<string>();
   const pick = (key: (at: Date) => string, count: number) => {
     const seen = new Set<string>();
@@ -97,7 +98,7 @@ export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: 
 
 export function listBackups(vaultPath: string) {
   const out: Array<{ file: string; kind: Kind; at: string; bytes: number }> = [];
-  for (const f of files(vaultPath)) {
+  for (const f of backupFiles(vaultPath)) {
     // A backup removed since the folder was read is simply not listed.
     const st = statSync(join(backupDir(vaultPath), f.file), { throwIfNoEntry: false });
     if (st) out.push({ file: f.file, kind: f.kind, at: f.at.toISOString(), bytes: st.size });

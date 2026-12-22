@@ -24,9 +24,13 @@ function checked(args: unknown[]): unknown[] {
   return args;
 }
 
+function checkKeyShape(key: Key): void {
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new TypeError('a vault key is 64 hex characters');
+}
+
 /** Unlock a connection. It must come before any other statement; a wrong key shows up at the first read. */
 function useKey(raw: Engine.Database, key: Key): void {
-  if (!/^[0-9a-f]{64}$/.test(key)) throw new TypeError('a vault key is 64 hex characters');
+  checkKeyShape(key);
   raw.pragma("cipher='sqlcipher'");
   raw.pragma(`key="x'${key}'"`);
 }
@@ -57,6 +61,14 @@ export class Db {
       all: (...args) => s.all(...checked(args)),
       iterate: (...args) => s.iterate(...checked(args))
     };
+  }
+
+  /** Encrypt this plain database file in place. Not crash-safe on its own: only for a copy nobody depends on. */
+  encrypt(key: Key): void {
+    checkKeyShape(key);
+    this.raw.pragma('journal_mode=DELETE');
+    this.raw.pragma("cipher='sqlcipher'");
+    this.raw.pragma(`rekey="x'${key}'"`);
   }
 
   close(): void {
