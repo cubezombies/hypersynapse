@@ -5,6 +5,7 @@ import { newId } from '../ids.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { experienceOf, lessonState } from '../learning/state.js';
+import { memoryLabel } from '../reflection/labels.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 // ---- rows ----------------------------------------------------------------------------------------
@@ -13,6 +14,7 @@ interface MemoryRow {
   id: string; kind: string; title: string; body: string; tags: string; status: string; origin: string; trust: string;
   confidence: number; priority: number | null; created_at: string; updated_at: string; app_id: string;
   recall_count: number; last_recalled_at: string | null; helpful_count: number; unhelpful_count: number;
+  reflected?: number;
 }
 
 export function rowToMemory(r: MemoryRow): Memory {
@@ -33,15 +35,18 @@ export function rowToMemory(r: MemoryRow): Memory {
     recallCount: r.recall_count,
     lastRecalledAt: r.last_recalled_at,
     helpfulCount: r.helpful_count,
-    unhelpfulCount: r.unhelpful_count
+    unhelpfulCount: r.unhelpful_count,
+    ...(r.reflected ? { fromReflection: true as const } : {})
   };
 }
 
 export const MEMORY_COLUMNS =
   'id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count';
+/** The columns to read a memory with: the stored ones, and whether it came from reflection. */
+export const MEMORY_SELECT = `${MEMORY_COLUMNS}, EXISTS (SELECT 1 FROM reflected_memories x WHERE x.memory_id = memories.id) AS reflected`;
 
 export function findMemory(db: Db, id: string): Memory | null {
-  const row = db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories WHERE id = ?`).get(id) as MemoryRow | undefined;
+  const row = db.prepare(`SELECT ${MEMORY_SELECT} FROM memories WHERE id = ?`).get(id) as MemoryRow | undefined;
   return row ? rowToMemory(row) : null;
 }
 
@@ -145,6 +150,10 @@ export function getMemory(ctx: Ctx, { id }: { id: string }): Memory {
   const memory = requireMemory(ctx.db, id);
   if (memory.kind === 'lesson') memory.lesson = lessonState(ctx.db, id);
   if (memory.kind === 'episode') memory.experience = experienceOf(ctx.db, id);
+  if (memory.fromReflection) {
+    const { reflectionId, at, reason } = memoryLabel(ctx.db, id)!;
+    memory.reflection = { id: reflectionId, at, reason };
+  }
   return memory;
 }
 
@@ -170,7 +179,7 @@ export function listMemories(ctx: Ctx, p: ParamsOf<'memory.list'>) {
     args.push(p.cursor);
   }
   const limit = p.limit ?? 100;
-  const sql = `SELECT ${MEMORY_COLUMNS} FROM memories ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
+  const sql = `SELECT ${MEMORY_SELECT} FROM memories ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
   const rows = ctx.db.prepare(sql).all(...args, limit + 1) as unknown as MemoryRow[];
   const items = rows.slice(0, limit).map(rowToMemory);
   return { items, nextCursor: rows.length > limit ? items[items.length - 1].id : null };

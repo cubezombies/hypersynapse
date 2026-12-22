@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { KINDS, STATUSES, ORIGINS, ACTORS, TRUST, LINK_TYPES, EVENT_TYPES, LIMITS, PROTECTED_KINDS, SETTING_KEYS } from './constants.js';
+import { KINDS, STATUSES, ORIGINS, ACTORS, TRUST, LINK_TYPES, EVENT_TYPES, LIMITS, PROTECTED_KINDS, SETTING_KEYS, FINDERS, REFLECTION_ANSWERS } from './constants.js';
 
 // ---- shared pieces -------------------------------------------------------------------------------
 
@@ -52,10 +52,14 @@ export const MemorySchema = z.object({
   // Only memory.get fills this, for lessons: how far the lesson has earned its place in "Lessons learned".
   lesson: z.object({ proven: z.boolean(), net: z.number().int(), unhelpfulStreak: z.number().int(), reinforced: z.number().int() }).optional(),
   // Only memory.get and exports fill this, for an episode recorded with memory.writeExperience.
-  experience: ExperienceSchema.optional()
+  experience: ExperienceSchema.optional(),
+  // Set only when the app's model made it while the user was away.
+  fromReflection: z.literal(true).optional(),
+  // Only memory.get and exports fill this: which reflection, when and why. `id` is null after an import.
+  reflection: z.object({ id: Id.nullable(), at: Iso, reason: z.string() }).optional()
 });
 
-export const LinkSchema = z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema, createdAt: Iso });
+export const LinkSchema = z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema, createdAt: Iso, fromReflection: z.literal(true).optional() });
 
 export const RevisionSchema = z.object({
   id: Id,
@@ -87,7 +91,8 @@ export const RecallItemSchema = z.object({
   confidence: Confidence,
   score: z.number().optional(),
   // Null for what no query reached: rules and reserved lessons.
-  why: WhySchema.nullable().optional()
+  why: WhySchema.nullable().optional(),
+  fromReflection: z.literal(true).optional()
 });
 
 export const EventSchema = z.object({
@@ -117,7 +122,8 @@ export const GNodeSchema = z.object({
   recallCount: z.number().int().optional(),
   status: StatusSchema.optional(),
   trust: TrustSchema.optional(),
-  memberCount: z.number().int().optional()
+  memberCount: z.number().int().optional(),
+  fromReflection: z.literal(true).optional()
 });
 
 export const GEdgeSchema = z.object({
@@ -167,7 +173,11 @@ export const SETTING_SCHEMAS = {
   'associations.step': Fraction(0.01, 1),
   'associations.spread': Fraction(0, 1),
   'associations.spreadFrom': Count(0, 20),
-  'associations.fadeDays': Count(1, 3650)
+  'associations.fadeDays': Count(1, 3650),
+  'reflection.enabled': z.boolean(),
+  'reflection.perDay': Count(1, 100),
+  'reflection.idleMinutes': Count(1, 240),
+  'reflection.keepDays': Count(7, 365)
 } as const;
 export const SettingValuesSchema = z.object(
   Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTING_SCHEMAS[k].optional()])) as { [K in keyof typeof SETTING_SCHEMAS]: z.ZodOptional<(typeof SETTING_SCHEMAS)[K]> }
@@ -193,6 +203,33 @@ const Ok = z.object({ ok: z.literal(true) });
 const MemoryResult = z.object({ memory: MemorySchema });
 const NewLinks = z.array(z.object({ to: Id, type: LinkTypeSchema })).max(64);
 const ById = z.object({ id: Id });
+
+// ---- reflection ----------------------------------------------------------------------------------
+
+const Reason = z.string().max(500).regex(/\S/, 'must not be blank');
+const Finding = { title: Title.regex(/\S/, 'must not be blank'), body: z.string().max(2000).regex(/\S/, 'must not be blank'), sources: z.array(Id).min(2).max(8), reason: Reason };
+/** What the model may answer. Every id must belong to the task. */
+export const ReflectionAnswerSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('nothing') }),
+  z.object({ type: z.literal('connection'), from: Id, to: Id, link: z.enum(['related', 'about', 'part_of']), reason: Reason }),
+  z.object({ type: z.literal('lesson'), ...Finding }),
+  z.object({ type: z.literal('skill'), ...Finding }),
+  z.object({ type: z.literal('rule'), ...Finding }),
+  z.object({ type: z.literal('same'), keep: Id, drop: Id, reason: Reason }),
+  z.object({ type: z.literal('contradiction'), a: Id, b: Id, reason: Reason })
+]);
+export type ReflectionAnswer = z.infer<typeof ReflectionAnswerSchema>;
+
+export const ReflectionTaskSchema = z.object({
+  id: Id,
+  sessionId: Id,
+  finder: z.enum(FINDERS),
+  question: z.string(),
+  accepts: z.array(z.enum(REFLECTION_ANSWERS)),
+  expiresAt: Iso,
+  memories: z.array(z.object({ id: Id, kind: KindSchema, title: z.string(), body: z.string(), outcome: z.enum(['success', 'partial', 'failure']).optional() }))
+});
+export type ReflectionTask = z.infer<typeof ReflectionTaskSchema>;
 
 // ---- methods -------------------------------------------------------------------------------------
 
@@ -338,7 +375,9 @@ export const METHODS = {
     result: z.object({
       items: z.array(LinkSchema.extend({
         direction: z.enum(['out', 'in']),
-        other: z.object({ id: Id, title: z.string(), kind: KindSchema, status: StatusSchema })
+        other: z.object({ id: Id, title: z.string(), kind: KindSchema, status: StatusSchema }),
+        // Why reflection made the link.
+        reason: z.string().optional()
       }))
     })
   },
@@ -481,7 +520,7 @@ export const METHODS = {
     scope: 'user',
     params: z.object({ ids: z.array(Id).min(1).max(50), limit: z.number().int().min(1).max(1000) }),
     result: z.object({
-      links: z.array(z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema })),
+      links: z.array(z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema, fromReflection: z.literal(true).optional() })),
       associations: z.array(z.object({ a: Id, b: Id, strength: z.number() })),
       total: z.number().int()
     })
@@ -514,6 +553,52 @@ export const METHODS = {
     })
   },
   'catchup.seen': { scope: 'user', params: z.object({ until: Iso }), result: Ok },
+
+  // Reflection: while the user is away the app's own model goes over what the vault holds, one task at a time.
+  'reflection.next': {
+    scope: 'model',
+    params: z.object({ sessionId: Id.optional().describe('From the first task of this stretch of idleness; leave it out to start a session') }),
+    result: z.object({
+      task: ReflectionTaskSchema.nullable(),
+      sessionId: Id.nullable(),
+      reason: z.enum(['off', 'limit', 'nothing', 'read_only', 'busy', 'stopped']).optional()
+    })
+  },
+  'reflection.answer': {
+    scope: 'model',
+    // Any JSON: an answer in no known form is counted as refused, not returned as an error.
+    params: z.object({ taskId: Id, answer: z.unknown(), embedding: Embedding.optional() }),
+    result: z.object({
+      stored: z.enum(['nothing', 'connection', 'lesson', 'skill', 'rule', 'known', 'merged', 'waiting', 'refused']),
+      why: z.string().optional(),
+      memoryId: Id.optional()
+    })
+  },
+  'reflection.release': {
+    scope: 'model',
+    params: z.object({ taskId: Id, why: z.enum(['user_active', 'model_error', 'unusable', 'closing']) }),
+    result: Ok
+  },
+  'reflection.stop': { scope: 'user', params: z.object({}), result: z.object({ stopped: z.boolean() }) },
+  'reflection.undo': {
+    scope: 'user',
+    params: z.union([z.object({ reflectionId: Id }).strict(), z.object({ sessionId: Id }).strict()]),
+    result: z.object({
+      undone: z.number().int(),
+      // Left alone, because the user or use has made it their own.
+      kept: z.array(z.object({ reflectionId: Id, why: z.enum(['edited', 'confirmed', 'proven']) }))
+    })
+  },
+  'reflection.resolve': {
+    scope: 'user',
+    params: z.object({ reflectionId: Id, keep: z.string().min(1).max(128).describe("The id of the memory to keep, or 'both'") }),
+    result: Ok
+  },
+  'reflection.status': {
+    scope: 'user',
+    params: z.object({}),
+    result: z.object({ enabled: z.boolean(), running: z.boolean(), today: z.number().int(), perDay: z.number().int(), sessionId: Id.nullable() })
+  },
 
   'vault.export': {
     scope: 'user',
@@ -552,6 +637,6 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 const READ_METHODS: readonly MethodName[] = [
   'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export',
-  'brain.page', 'brain.titles', 'brain.connections', 'brain.match', 'catchup.get'
+  'brain.page', 'brain.titles', 'brain.connections', 'brain.match', 'catchup.get', 'reflection.status'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));

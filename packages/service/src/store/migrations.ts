@@ -134,6 +134,50 @@ export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
       CREATE INDEX associations_a ON associations(a, strength DESC);
       CREATE INDEX associations_b ON associations(b, strength DESC);
     `);
+  },
+  // 3 -> 4: reflection. What was asked and answered, and labels on what came of it.
+  (db) => {
+    db.exec(`
+      CREATE TABLE reflections (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        finder TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('out', 'done', 'nothing', 'refused', 'released', 'expired', 'waiting', 'undone')),
+        type TEXT,
+        answer_json TEXT,
+        reason TEXT,
+        answered_at TEXT,
+        session_ended INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX reflections_state ON reflections(state);
+      CREATE INDEX reflections_fingerprint ON reflections(fingerprint);
+      CREATE INDEX reflections_session ON reflections(session_id);
+      CREATE TABLE reflection_members (
+        reflection_id TEXT NOT NULL REFERENCES reflections(id) ON DELETE CASCADE,
+        memory_id TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        PRIMARY KEY (reflection_id, memory_id)
+      );
+      CREATE INDEX reflection_members_memory ON reflection_members(memory_id);
+      CREATE TABLE reflected_memories (
+        memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        reflection_id TEXT REFERENCES reflections(id) ON DELETE SET NULL,
+        reason TEXT NOT NULL,
+        made_at TEXT NOT NULL
+      );
+      CREATE INDEX reflected_memories_reflection ON reflected_memories(reflection_id);
+      CREATE TABLE reflected_links (
+        link_id TEXT PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE,
+        reflection_id TEXT REFERENCES reflections(id) ON DELETE SET NULL,
+        reason TEXT NOT NULL,
+        made_at TEXT NOT NULL,
+        trial INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE INDEX reflected_links_reflection ON reflected_links(reflection_id);
+    `);
   }
 ];
 

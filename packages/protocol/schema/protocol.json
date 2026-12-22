@@ -1,6 +1,6 @@
 {
-  "protocolVersion": "1.4.0",
-  "formatVersion": 3,
+  "protocolVersion": "1.5.0",
+  "formatVersion": 4,
   "methods": {
     "hello": {
       "scope": "model",
@@ -118,7 +118,11 @@
                     "associations.step",
                     "associations.spread",
                     "associations.spreadFrom",
-                    "associations.fadeDays"
+                    "associations.fadeDays",
+                    "reflection.enabled",
+                    "reflection.perDay",
+                    "reflection.idleMinutes",
+                    "reflection.keepDays"
                   ]
                 },
                 "value": {},
@@ -329,6 +333,24 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 3650
+              },
+              "reflection.enabled": {
+                "type": "boolean"
+              },
+              "reflection.perDay": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "reflection.idleMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              },
+              "reflection.keepDays": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 365
               }
             },
             "additionalProperties": false
@@ -363,7 +385,11 @@
                 "associations.step",
                 "associations.spread",
                 "associations.spreadFrom",
-                "associations.fadeDays"
+                "associations.fadeDays",
+                "reflection.enabled",
+                "reflection.perDay",
+                "reflection.idleMinutes",
+                "reflection.keepDays"
               ]
             }
           }
@@ -409,7 +435,11 @@
                     "associations.step",
                     "associations.spread",
                     "associations.spreadFrom",
-                    "associations.fadeDays"
+                    "associations.fadeDays",
+                    "reflection.enabled",
+                    "reflection.perDay",
+                    "reflection.idleMinutes",
+                    "reflection.keepDays"
                   ]
                 },
                 "value": {},
@@ -620,6 +650,24 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 3650
+              },
+              "reflection.enabled": {
+                "type": "boolean"
+              },
+              "reflection.perDay": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "reflection.idleMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              },
+              "reflection.keepDays": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 365
               }
             },
             "additionalProperties": false
@@ -666,7 +714,11 @@
                     "associations.step",
                     "associations.spread",
                     "associations.spreadFrom",
-                    "associations.fadeDays"
+                    "associations.fadeDays",
+                    "reflection.enabled",
+                    "reflection.perDay",
+                    "reflection.idleMinutes",
+                    "reflection.keepDays"
                   ]
                 },
                 "value": {},
@@ -1301,6 +1353,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -1782,6 +1869,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -2214,6 +2336,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -2438,6 +2595,41 @@
                           "situation",
                           "approach",
                           "outcome"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "fromReflection": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "reflection": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "reason"
                         ],
                         "additionalProperties": false
                       }
@@ -2742,6 +2934,41 @@
               "outcome"
             ],
             "additionalProperties": false
+          },
+          "fromReflection": {
+            "type": "boolean",
+            "const": true
+          },
+          "reflection": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "reason"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -3039,6 +3266,41 @@
                     "situation",
                     "approach",
                     "outcome"
+                  ],
+                  "additionalProperties": false
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "reflection": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at",
+                    "reason"
                   ],
                   "additionalProperties": false
                 }
@@ -3339,6 +3601,41 @@
                   "situation",
                   "approach",
                   "outcome"
+                ],
+                "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
                 ],
                 "additionalProperties": false
               }
@@ -3681,6 +3978,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -3927,6 +4259,41 @@
                   "situation",
                   "approach",
                   "outcome"
+                ],
+                "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
                 ],
                 "additionalProperties": false
               }
@@ -4177,6 +4544,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -4311,6 +4713,10 @@
                 "type": "string",
                 "format": "date-time",
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -4417,6 +4823,10 @@
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "direction": {
                   "type": "string",
                   "enum": [
@@ -4466,6 +4876,9 @@
                     "status"
                   ],
                   "additionalProperties": false
+                },
+                "reason": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -4640,6 +5053,10 @@
                       "type": "null"
                     }
                   ]
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -4753,6 +5170,10 @@
                       "type": "null"
                     }
                   ]
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -4858,6 +5279,10 @@
                       "type": "null"
                     }
                   ]
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -5112,6 +5537,41 @@
                   "situation",
                   "approach",
                   "outcome"
+                ],
+                "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
                 ],
                 "additionalProperties": false
               }
@@ -5405,6 +5865,41 @@
                   ],
                   "additionalProperties": false
                 },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "reflection": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
                 "motivatedBy": {
                   "type": "array",
                   "items": {
@@ -5690,6 +6185,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -5942,6 +6472,41 @@
                   "outcome"
                 ],
                 "additionalProperties": false
+              },
+              "fromReflection": {
+                "type": "boolean",
+                "const": true
+              },
+              "reflection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -6124,7 +6689,8 @@
                 "recalls_compacted",
                 "restored",
                 "lesson_promoted",
-                "lesson_demoted"
+                "lesson_demoted",
+                "reflected"
               ]
             }
           },
@@ -6189,7 +6755,8 @@
                     "recalls_compacted",
                     "restored",
                     "lesson_promoted",
-                    "lesson_demoted"
+                    "lesson_demoted",
+                    "reflected"
                   ]
                 },
                 "memoryId": {
@@ -6393,6 +6960,10 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -6615,6 +7186,10 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -6966,6 +7541,10 @@
                     "part_of",
                     "related"
                   ]
+                },
+                "fromReflection": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -7253,6 +7832,467 @@
         },
         "required": [
           "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.next": {
+      "scope": "model",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "description": "From the first task of this stretch of idleness; leave it out to start a session",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "task": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "finder": {
+                    "type": "string",
+                    "enum": [
+                      "repeated_trouble",
+                      "worked_before",
+                      "used_together",
+                      "unlikely_pair",
+                      "close_call"
+                    ]
+                  },
+                  "question": {
+                    "type": "string"
+                  },
+                  "accepts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "nothing",
+                        "connection",
+                        "lesson",
+                        "skill",
+                        "rule",
+                        "same",
+                        "contradiction"
+                      ]
+                    }
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "memories": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "rule",
+                            "preference",
+                            "knowledge",
+                            "skill",
+                            "episode",
+                            "lesson",
+                            "goal",
+                            "entity",
+                            "source"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "success",
+                            "partial",
+                            "failure"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "title",
+                        "body"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "sessionId",
+                  "finder",
+                  "question",
+                  "accepts",
+                  "expiresAt",
+                  "memories"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "off",
+              "limit",
+              "nothing",
+              "read_only",
+              "busy",
+              "stopped"
+            ]
+          }
+        },
+        "required": [
+          "task",
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.answer": {
+      "scope": "model",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "answer": {},
+          "embedding": {
+            "type": "object",
+            "properties": {
+              "modelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "vector": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "modelId",
+              "vector"
+            ]
+          }
+        },
+        "required": [
+          "taskId",
+          "answer"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "stored": {
+            "type": "string",
+            "enum": [
+              "nothing",
+              "connection",
+              "lesson",
+              "skill",
+              "rule",
+              "known",
+              "merged",
+              "waiting",
+              "refused"
+            ]
+          },
+          "why": {
+            "type": "string"
+          },
+          "memoryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "stored"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.release": {
+      "scope": "model",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "why": {
+            "type": "string",
+            "enum": [
+              "user_active",
+              "model_error",
+              "unusable",
+              "closing"
+            ]
+          }
+        },
+        "required": [
+          "taskId",
+          "why"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.stop": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.undo": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "reflectionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "reflectionId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sessionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "sessionId"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "undone": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reflectionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "edited",
+                    "confirmed",
+                    "proven"
+                  ]
+                }
+              },
+              "required": [
+                "reflectionId",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "undone",
+          "kept"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.resolve": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reflectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "keep": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The id of the memory to keep, or 'both'"
+          }
+        },
+        "required": [
+          "reflectionId",
+          "keep"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reflection.status": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "today": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "perDay": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "running",
+          "today",
+          "perDay",
+          "sessionId"
         ],
         "additionalProperties": false
       }

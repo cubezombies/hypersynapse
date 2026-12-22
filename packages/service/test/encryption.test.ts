@@ -72,7 +72,7 @@ test('an older keyed vault upgrades, and its .bak copy is encrypted', () => {
   db.exec("INSERT INTO meta VALUES('appId', 'vy'), ('formatVersion', '1')");
   db.close();
   const { vault } = open(path, KEY);
-  expect(vault.formatVersion).toBe(3);
+  expect(vault.formatVersion).toBe(4);
   vault.close();
   const bak = readdirSync(dirname(path)).find((f) => f.includes('.bak-1-'))!;
   expect(readable(dirname(path))).toEqual([]);

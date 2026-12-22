@@ -4,7 +4,7 @@ import { ftsQuery } from '../search/fts.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 interface Row {
-  seq: number; id: string; kind: Kind; status: Status; trust: string; proven: number | null;
+  seq: number; id: string; kind: Kind; status: Status; trust: string; proven: number | null; reflected: number;
   created_at: string; last_used_at: string | null; recall_count: number;
 }
 
@@ -19,7 +19,7 @@ export function brainPage(ctx: Ctx, p: ParamsOf<'brain.page'>) {
   const where = p.ids ? `m.id IN (${marks(p.ids)})` : `m.seq > ? AND m.status IN (${marks(statuses)})`;
   const args = p.ids ?? [p.after ?? 0, ...statuses];
   const limit = p.ids ? p.ids.length : p.limit;
-  const rows = ctx.db.prepare(`SELECT m.seq, m.id, m.kind, m.status, m.trust, s.proven, m.created_at, m.last_used_at, m.recall_count
+  const rows = ctx.db.prepare(`SELECT m.seq, m.id, m.kind, m.status, m.trust, s.proven, EXISTS (SELECT 1 FROM reflected_memories x WHERE x.memory_id = m.id) AS reflected, m.created_at, m.last_used_at, m.recall_count
     FROM memories m LEFT JOIN lesson_state s ON s.memory_id = m.id WHERE ${where} ORDER BY m.seq LIMIT ?`)
     .all(...args, limit + 1) as unknown as Row[];
   const more = rows.length > limit;
@@ -32,7 +32,7 @@ export function brainPage(ctx: Ctx, p: ParamsOf<'brain.page'>) {
       id: rows.map((r) => r.id),
       kind: rows.map((r) => KINDS.indexOf(r.kind)),
       status: rows.map((r) => STATUSES.indexOf(r.status)),
-      flags: rows.map((r) => (r.proven ? BRAIN_FLAGS.proven : 0) | (r.trust === 'trusted' ? BRAIN_FLAGS.trusted : 0)),
+      flags: rows.map((r) => (r.proven ? BRAIN_FLAGS.proven : 0) | (r.trust === 'trusted' ? BRAIN_FLAGS.trusted : 0) | (r.reflected ? BRAIN_FLAGS.reflected : 0)),
       createdAt: rows.map((r) => seconds(r.created_at)),
       lastUsedAt: rows.map((r) => (r.last_used_at ? seconds(r.last_used_at) : null)),
       recallCount: rows.map((r) => r.recall_count)
@@ -56,8 +56,10 @@ export function brainConnections(ctx: Ctx, p: ParamsOf<'brain.connections'>) {
   const tieWhere = `(t.a IN (${inIds}) OR t.b IN (${inIds})) AND ${alive('t.a', 't.b')}`;
   const count = (sql: string) => (ctx.db.prepare(sql).get(...both) as { n: number }).n;
   const total = count(`SELECT count(*) AS n FROM links l WHERE ${linkWhere}`) + count(`SELECT count(*) AS n FROM associations t WHERE ${tieWhere}`);
-  const links = ctx.db.prepare(`SELECT l.id, l.from_id AS "from", l.to_id AS "to", l.type FROM links l WHERE ${linkWhere}
-    ORDER BY l.type = 'contradicts' DESC, l.id DESC LIMIT ?`).all(...both, p.limit) as Array<{ id: string; from: string; to: string; type: LinkType }>;
+  const linkRows = ctx.db.prepare(`SELECT l.id, l.from_id AS "from", l.to_id AS "to", l.type,
+    EXISTS (SELECT 1 FROM reflected_links x WHERE x.link_id = l.id) AS reflected FROM links l WHERE ${linkWhere}
+    ORDER BY l.type = 'contradicts' DESC, l.id DESC LIMIT ?`).all(...both, p.limit) as Array<{ id: string; from: string; to: string; type: LinkType; reflected: number }>;
+  const links = linkRows.map(({ reflected, ...l }) => (reflected ? { ...l, fromReflection: true as const } : l));
   const associations = ctx.db.prepare(`SELECT t.a, t.b, t.strength FROM associations t WHERE ${tieWhere} ORDER BY t.strength DESC, t.a, t.b LIMIT ?`)
     .all(...both, p.limit - links.length) as Array<{ a: string; b: string; strength: number }>;
   return { links, associations, total };

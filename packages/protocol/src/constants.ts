@@ -1,5 +1,5 @@
-export const PROTOCOL_VERSION = '1.4.0';
-export const FORMAT_VERSION = 3;
+export const PROTOCOL_VERSION = '1.5.0';
+export const FORMAT_VERSION = 4;
 
 export const KINDS = ['rule', 'preference', 'knowledge', 'skill', 'episode', 'lesson', 'goal', 'entity', 'source'] as const;
 export const STATUSES = ['active', 'proposed', 'superseded', 'archived'] as const;
@@ -13,11 +13,25 @@ export const LINK_TYPES = ['about', 'learned_from', 'supersedes', 'contradicts',
 export const EVENT_TYPES = [
   'written', 'revised', 'archived', 'deleted', 'recalled',
   'rule_approved', 'rule_rejected', 'linked', 'unlinked', 'imported',
-  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted'
+  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted', 'reflected'
 ] as const;
 
 /** Bits of a memory's `flags` in `brain.page`. */
-export const BRAIN_FLAGS = { proven: 1, trusted: 2 } as const;
+export const BRAIN_FLAGS = { proven: 1, trusted: 2, reflected: 4 } as const;
+
+/** What reflection looks for while the user is away. */
+export const FINDERS = ['repeated_trouble', 'worked_before', 'used_together', 'unlikely_pair', 'close_call'] as const;
+export type Finder = (typeof FINDERS)[number];
+export const REFLECTION_ANSWERS = ['nothing', 'connection', 'lesson', 'skill', 'rule', 'same', 'contradiction'] as const;
+export type ReflectionAnswerType = (typeof REFLECTION_ANSWERS)[number];
+/** The answers each finder's question allows. */
+export const REFLECTION_ACCEPTS: Readonly<Record<Finder, readonly ReflectionAnswerType[]>> = {
+  repeated_trouble: ['nothing', 'lesson', 'connection', 'rule'],
+  worked_before: ['nothing', 'skill', 'lesson', 'connection'],
+  used_together: ['nothing', 'connection'],
+  unlikely_pair: ['nothing', 'connection', 'lesson'],
+  close_call: ['nothing', 'same', 'contradiction', 'connection']
+};
 
 /** Built-in housekeeping, recall and learning settings. A vault stores only what the host or the user changed. */
 export const SETTING_DEFAULTS = Object.freeze({
@@ -46,7 +60,11 @@ export const SETTING_DEFAULTS = Object.freeze({
   'associations.step': 0.2,
   'associations.spread': 0.3,
   'associations.spreadFrom': 5,
-  'associations.fadeDays': 60
+  'associations.fadeDays': 60,
+  'reflection.enabled': true,
+  'reflection.perDay': 10,
+  'reflection.idleMinutes': 10,
+  'reflection.keepDays': 30
 } as const);
 export type RecallWeights = { similarity: number; text: number; confidence: number; recency: number };
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

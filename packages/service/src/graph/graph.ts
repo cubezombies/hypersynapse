@@ -2,11 +2,11 @@ import type { GraphFilters, GNode, GEdge, ParamsOf, LinkType } from '@engram/pro
 import { ftsQuery } from '../search/fts.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
-interface NodeRow { id: string; kind: GNode['kind']; title: string; confidence: number; recall_count: number; status: GNode['status']; trust: GNode['trust'] }
+interface NodeRow { id: string; kind: GNode['kind']; title: string; confidence: number; recall_count: number; status: GNode['status']; trust: GNode['trust']; reflected: number }
 interface LinkRow { id: string; from_id: string; to_id: string; type: LinkType }
 
 const KIND_CLUSTER = 'cluster:kind:';
-const NODE_COLUMNS = 'm.id, m.kind, m.title, m.confidence, m.recall_count, m.status, m.trust';
+const NODE_COLUMNS = 'm.id, m.kind, m.title, m.confidence, m.recall_count, m.status, m.trust, EXISTS (SELECT 1 FROM reflected_memories x WHERE x.memory_id = m.id) AS reflected';
 
 /** The filters as SQL over `memories m`; also used by the brain's search. */
 export function filterSql(filters: GraphFilters = {}): { sql: string; args: Array<string | number> } {
@@ -40,7 +40,8 @@ export function filterSql(filters: GraphFilters = {}): { sql: string; args: Arra
 }
 
 const toNode = (r: NodeRow): GNode => ({
-  id: r.id, type: 'memory', kind: r.kind, title: r.title, confidence: r.confidence, recallCount: r.recall_count, status: r.status, trust: r.trust
+  id: r.id, type: 'memory', kind: r.kind, title: r.title, confidence: r.confidence, recallCount: r.recall_count, status: r.status, trust: r.trust,
+  ...(r.reflected ? { fromReflection: true as const } : {})
 });
 const toEdge = (r: LinkRow): GEdge => ({ id: r.id, from: r.from_id, to: r.to_id, type: r.type });
 

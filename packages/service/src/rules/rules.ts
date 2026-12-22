@@ -1,11 +1,11 @@
 import { VaultError, ERROR_CODES, type ParamsOf, type Kind } from '@engram/protocol';
 import { tx } from '../store/db.js';
-import { MEMORY_COLUMNS, rowToMemory, requireMemory, setStatus, assertNoSecretInReason } from '../memory/memories.js';
+import { MEMORY_SELECT, rowToMemory, requireMemory, setStatus, assertNoSecretInReason } from '../memory/memories.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 export function listRules(ctx: Ctx, { status }: ParamsOf<'rules.list'>) {
   const statuses = status ? [status] : ['active', 'proposed'];
-  const rows = ctx.db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories WHERE kind = 'rule' AND status IN (${statuses.map(() => '?').join(', ')})
+  const rows = ctx.db.prepare(`SELECT ${MEMORY_SELECT} FROM memories WHERE kind = 'rule' AND status IN (${statuses.map(() => '?').join(', ')})
     ORDER BY priority IS NULL, priority, created_at, id`).all(...statuses) as any[];
   const motivation = ctx.db.prepare(`SELECT m.id, m.title, m.kind FROM links l JOIN memories m ON m.id = l.to_id
     WHERE l.from_id = ? AND l.type = 'derived_from' ORDER BY l.created_at`);

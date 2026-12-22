@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
 import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@engram/protocol';
 import { tx } from '../store/db.js';
-import { MEMORY_COLUMNS, rowToMemory, markUsed } from '../memory/memories.js';
+import { MEMORY_COLUMNS, MEMORY_SELECT, rowToMemory, markUsed } from '../memory/memories.js';
 import { experienceOf, saveExperience } from '../learning/state.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
@@ -15,7 +15,7 @@ const FORMAT = 'engram-export';
 export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: ParamsOf<'vault.export'>) {
   const full = resolve(path);
   const db = ctx.db;
-  const memories = (db.prepare(`SELECT ${MEMORY_COLUMNS} FROM memories ORDER BY id`).all() as any[]).map(rowToMemory)
+  const memories = (db.prepare(`SELECT ${MEMORY_SELECT} FROM memories ORDER BY id`).all() as any[]).map(rowToMemory)
     .map((m) => (m.kind === 'episode' ? { ...m, experience: experienceOf(db, m.id) } : m));
   const revisions = (db.prepare('SELECT id, memory_id, at, actor, changes_json, reason FROM revisions ORDER BY id').all() as any[])
     .map((r) => ({ id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor, changes: JSON.parse(r.changes_json), reason: r.reason }));

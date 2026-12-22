@@ -8,6 +8,7 @@ import type { Ctx, Handlers } from '../rpc/dispatch.js';
 import { creditLesson } from '../learning/lessons.js';
 import { learnTogether } from '../learning/associations.js';
 import { provenLessons } from '../learning/state.js';
+import { reflectedAmong } from '../reflection/labels.js';
 import { getSetting } from '../settings/settings.js';
 import { spread } from './spread.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
@@ -149,6 +150,9 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     memories.push(toItem(r, s));
     usedTokens += cost;
   }
+
+  const reflected = reflectedAmong(db, [...rules, ...lessons, ...memories].map((m) => m.id));
+  if (reflected.size) for (const m of [...rules, ...lessons, ...memories]) if (reflected.has(m.id)) m.fromReflection = true;
 
   // Usage stats and one event. A read-only vault is read, not written.
   const returned = [...lessons, ...memories].map((m) => m.id);

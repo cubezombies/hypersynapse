@@ -50,14 +50,15 @@ export function removeLink(ctx: Ctx, { id }: { id: string }): { ok: true } {
 
 export function listLinks(ctx: Ctx, { memoryId }: { memoryId: string }) {
   requireMemory(ctx.db, memoryId);
-  const rows = ctx.db.prepare(`SELECT l.id, l.from_id, l.to_id, l.type, l.created_at, m.id AS other_id, m.title, m.kind, m.status
-    FROM links l JOIN memories m ON m.id = CASE WHEN l.from_id = ? THEN l.to_id ELSE l.from_id END
+  const rows = ctx.db.prepare(`SELECT l.id, l.from_id, l.to_id, l.type, l.created_at, m.id AS other_id, m.title, m.kind, m.status, r.reason
+    FROM links l LEFT JOIN reflected_links r ON r.link_id = l.id JOIN memories m ON m.id = CASE WHEN l.from_id = ? THEN l.to_id ELSE l.from_id END
     WHERE l.from_id = ? OR l.to_id = ? ORDER BY l.id`).all(memoryId, memoryId, memoryId) as any[];
   return {
     items: rows.map((r) => ({
       ...toLink(r),
       direction: (r.from_id === memoryId ? 'out' : 'in') as 'out' | 'in',
-      other: { id: r.other_id, title: r.title, kind: r.kind, status: r.status }
+      other: { id: r.other_id, title: r.title, kind: r.kind, status: r.status },
+      ...(r.reason === null ? {} : { fromReflection: true as const, reason: r.reason as string })
     }))
   };
 }
