@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION, ERROR_CODES, VaultError } from '@engram/protocol';
 import type { Handlers } from './dispatch.js';
 
-export const SERVICE_VERSION = '0.5.1';
+export const SERVICE_VERSION = '0.6.0';
 
 function major(version: string): string {
   return version.split('.')[0] ?? '';
