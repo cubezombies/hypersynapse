@@ -214,3 +214,14 @@ test('a credential hidden in experience fields refuses the import', () => {
   expect(() => imp(v2, p)).toThrow(/credential/);
   expect(list(v2).items).toEqual([]);
 });
+
+test("re-importing an app's own export keeps a lesson's helpful count towards its place", () => {
+  const v1 = fresh('vy');
+  const id = w(v1, { kind: 'lesson', origin: 'model', trust: 'untrusted' }).id;
+  for (let i = 0; i < 4; i += 1) recallFeedback(v1, { memoryIds: [id], helpful: true });
+  const p = file();
+  exp(v1, p);
+  const v2 = fresh('vy');
+  imp(v2, p);
+  expect(getMemory(v2, { id }).lesson).toMatchObject({ proven: false, net: 4 });
+});

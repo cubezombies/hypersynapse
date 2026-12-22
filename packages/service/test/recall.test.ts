@@ -245,13 +245,15 @@ test('the lessons section stays within lessons.share and leaves the rest to memo
   setSettings(ctx, { values: { 'lessons.promotePerDay': 50 } });
   const big = lesson('compiler epic', 'compiler '.repeat(100), 9);
   for (let i = 0; i < 6; i += 1) lesson(`compiler tip ${i}`, 'compiler '.repeat(20), 3);
-  const note = w({ title: 'compiler note', body: 'compiler '.repeat(330) }).id;
+  const note = w({ title: 'compiler note', body: 'compiler '.repeat(100) }).id;
   const r = recall({ query: 'compiler', tokenBudget: 1000 });
   const cost = (items: any[]) => items.reduce((s, m) => s + tokenEstimate(m, 4), 0);
   expect(r.lessons.length).toBeGreaterThan(0);
   expect(cost(r.lessons)).toBeLessThanOrEqual(150);
-  expect(ids([...r.lessons, ...r.memories])).not.toContain(big);
-  expect(ids(r.memories)).toEqual([note]);
+  // One too long for the section is still found, among the reference memories.
+  expect(ids(r.lessons)).not.toContain(big);
+  expect(ids(r.memories)).toContain(big);
+  expect(ids(r.memories)).toContain(note);
   expect(r.usedTokens).toBe(cost(r.lessons) + cost(r.memories));
   expect(r.usedTokens).toBeLessThanOrEqual(1000);
 });
@@ -278,4 +280,19 @@ test('lessons returned count as recalled', () => {
   expect(getMemory(ctx, { id }).recallCount).toBe(1);
   const e = ctx.db.prepare("SELECT data_json FROM events WHERE type = 'recalled' ORDER BY id DESC LIMIT 1").get() as any;
   expect(JSON.parse(e.data_json).ids).toEqual([id]);
+});
+
+test('an on-topic proven lesson is found even when reserved lessons fill the section', () => {
+  for (const t of ['alpha', 'bravo', 'charlie']) lesson(t, 'x'.repeat(300), 5);
+  const delta = lesson('delta', 'y'.repeat(300), 3);
+  const r = recall({ query: 'delta', tokenBudget: 2000 });
+  expect(ids([...r.lessons, ...r.memories]).filter((x) => x === delta)).toHaveLength(1);
+});
+
+test('lessons.share 0 leaves proven lessons in memories', () => {
+  setSettings(ctx, { values: { 'lessons.share': 0 } });
+  const id = lesson('compiler');
+  const r = recall({ query: 'compiler', tokenBudget: 2000 });
+  expect(r.lessons).toEqual([]);
+  expect(ids(r.memories)).toEqual([id]);
 });

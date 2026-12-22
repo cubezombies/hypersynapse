@@ -102,7 +102,7 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
 
   // The best of them bring along what belongs with them. A memory keeps the higher of its two scores.
   const best = new Map(direct.map((s) => [s.id, s]));
-  const near = spread(ctx, direct.slice(0, getSetting(db, 'associations.spreadFrom')));
+  const near = spread(ctx, direct.slice(0, getSetting(db, 'associations.spreadFrom')), p.kinds);
   for (const [id, { score, via }] of near) {
     if (score <= (best.get(id)?.score ?? 0) || !meta.get(id, ...kindArgs)) continue;
     best.set(id, { id, score, why: { similarity: 0, text: 0, confidence: 0, recency: 0, association: score, via } });
@@ -115,13 +115,13 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   const full = db.prepare('SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories WHERE id = ?');
 
   // Lessons learned: a few of the most proven whatever the query, then the proven ones it reaches. One that
-  // does not fit the share stays out rather than fall back among the reference memories.
+  // does not fit the share competes with the other memories below: earning a place must never hide a lesson.
   const wantLessons = knowsLessons(ctx.clientProtocol) && (!p.kinds?.length || p.kinds.includes('lesson'));
   const proven = new Set(wantLessons ? provenLessons(db) : []);
+  const taken = new Set<string>();
   if (proven.size) {
     const room = Math.min(Math.floor(tokenBudget * getSetting(db, 'lessons.share')), tokenBudget - rulesTokenEstimate);
     const byId = new Map(scored.filter((s) => proven.has(s.id)).map((s) => [s.id, s]));
-    const taken = new Set<string>();
     const take = (id: string) => {
       if (taken.has(id)) return;
       const r = full.get(id) as unknown as Row;
@@ -141,7 +141,7 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
 
   for (const s of scored) {
     if (memories.length >= limit) break;
-    if (proven.has(s.id)) continue;
+    if (taken.has(s.id)) continue;
     const r = full.get(s.id) as unknown as Row;
     const cost = tokenEstimate(r, charsPerToken);
     // Skip what doesn't fit rather than stop: one long memory must not hide shorter ones below it.

@@ -130,6 +130,7 @@ export const MIGRATIONS: ReadonlyArray<(db: DatabaseSync) => void> = [
         PRIMARY KEY (a, b),
         CHECK (a < b)
       );
+      CREATE INDEX links_from ON links(from_id, type);
       CREATE INDEX associations_a ON associations(a, strength DESC);
       CREATE INDEX associations_b ON associations(b, strength DESC);
     `);

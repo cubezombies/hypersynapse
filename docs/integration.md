@@ -254,7 +254,8 @@ that would change what you do next time. A failed task is often the one with the
 If the takeaway closely matches an active lesson, Engram strengthens that lesson instead of storing a second
 one, and the reply says `lesson.reinforced: true`. The match compares wording and vectors, not meaning: a lesson
 that says the **opposite** in similar words can match too. When `reinforced` is true, compare `lesson.memory`
-with your takeaway. If they disagree, write the new lesson with `modelApi.write` and link it to the old one with
+with your takeaway. (A takeaway from `userApi.recordExperience` only ever strengthens a lesson the user wrote or
+confirmed; otherwise it is stored as a new trusted lesson.) If they disagree, write the new lesson with `modelApi.write` and link it to the old one with
 `contradicts`.
 
 ### Say what helped
@@ -278,7 +279,7 @@ uses in a row, or **Demote** in the vault UI, send it back to being an ordinary 
 lesson the user wrote or confirmed is always proven.
 
 `recall` returns proven lessons in `lessons`, apart from `memories`: the top 3 whatever the query, then others
-the query reaches, within 15% of the token budget. `formatForPrompt` puts them between preferences and reference
+the query reaches, within 15% of the token budget. One that does not fit there can still come back in `memories`. `formatForPrompt` puts them between preferences and reference
 memories:
 
 ```text
@@ -319,6 +320,10 @@ whatever the query.
 | `associations.spread` | `0.3` | how strongly a memory brings back its neighbours |
 | `associations.spreadFrom` | `5` | how many top memories may bring neighbours |
 | `associations.fadeDays` | `60` | how fast an unused association fades |
+
+An export carries experiences, but not associations, and its proven lessons arrive unproven. In the same app they
+keep their net helpful count and can be promoted again the next day; in another app they start from zero. A backup
+keeps everything.
 
 With `associations.enabled: false` and no proven lessons, recall ranks memories as version 0.3.0 did.
 

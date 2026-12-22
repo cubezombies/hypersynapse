@@ -25,11 +25,15 @@ function bodyOf(e: Experience): string {
   return sections.filter(([, text]) => text).map(([label, text]) => `${label}:\n${text}`).join('\n\n');
 }
 
-/** The takeaway strengthens the active lesson it repeats, or becomes a new one; both are learned from the episode. */
+/**
+ * The takeaway strengthens the active lesson it repeats, or becomes a new one; both are learned from the episode.
+ * The user's words only ever strengthen a trusted lesson: a near match can say the opposite.
+ */
 function learnTakeaway(ctx: Ctx, takeaway: NonNullable<Input['takeaway']>, episode: Memory): { memory: Memory; reinforced: boolean } {
   const { db } = ctx;
   const known = findNearMatches(db, takeaway, 50)
-    .find((m) => m.kind === 'lesson' && requireMemory(db, m.id).status === 'active');
+    .map((m) => requireMemory(db, m.id))
+    .find((m) => m.kind === 'lesson' && m.status === 'active' && (episode.trust !== 'trusted' || m.trust === 'trusted'));
   if (known) {
     addLink(ctx, { from: known.id, to: episode.id, type: 'learned_from' });
     reinforceLesson(ctx, known.id);

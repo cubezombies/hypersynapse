@@ -153,10 +153,12 @@ likewise falls back to `recall.limit`. Values passed on the call always win.
   1. **Reserved:** up to `lessons.reserved` (default 3) proven lessons with the highest net helpfulness
      (trusted ones first), whatever the query.
   2. **Relevant:** proven lessons the query reaches, in score order, until the share is used. A proven lesson
-     that does not fit stays out (it never falls into `memories`).
+     that does not fit competes in `memories` like any other. *(Changed in the final review: staying out of
+     both lists made a long or crowded-out lesson vanish exactly when it had proven useful.)*
 - `formatForPrompt` gains a section between preferences and reference:
   `## Lessons learned (from this app's experience — follow when relevant; rules and user preferences come first)`.
-  All text in it goes through the same `unheading` escaping as every other section.
+  All text in it goes through the same escaping as every other section, and each lesson is put on one line: it is
+  model-written text outside a `<memory>` block, so it must not be able to start a section. *(Final review.)*
 
 ### 7.4 Associative recall and learned associations
 
@@ -176,7 +178,8 @@ likewise falls back to `recall.limit`. Values passed on the call always win.
   pass the call's `kinds` filter; rules never come in this way (they are already in `rules`); a proven
   lesson goes to `lessons`. It competes for the budget like any memory and counts as recalled (count,
   `markUsed`, recall event). *(Builder-check call.)*
-- Bound: spreading reads at most `spreadFrom × 20` edges per recall. The 50,000-memory recall test from
+- Bound: spreading follows at most `spreadFrom × 20` edges per recall, chosen among active neighbours from the
+  newest 50 links per type and direction and the 50 strongest associations of each source. *(Final review.)* The 50,000-memory recall test from
   project 1 is extended with 50,000 associations and must still answer within 100 ms.
 - `associations.enabled: false` turns spreading and learning off for an app.
 

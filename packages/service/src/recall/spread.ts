@@ -4,14 +4,16 @@ import type { Ctx } from '../rpc/dispatch.js';
 
 /** Links that say "this belongs with that", the most telling first. Never `contradicts` or `supersedes`. */
 const FOLLOWED = ['learned_from', 'derived_from', 'part_of', 'about', 'related'];
-/** Most links, and most associations, read per source: a hub cannot slow recall or crowd associations out. */
+/** Most linked, and most associated, neighbours per source: a hub cannot crowd associations out. */
 const PER_SOURCE = 10;
+/** Most rows looked at per source, link type and direction to find them, the newest first: a hub cannot slow recall. */
+const SCAN = 50;
 
 /**
- * One step of association from the memories a query reached to their neighbours, each with its best score and
- * the source it came through. Neighbours are not filtered by status or kind yet.
+ * One step of association from the memories a query reached to their active neighbours (in `kinds`, if given;
+ * never rules), each with its best score and the source it came through.
  */
-export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>): Map<string, { score: number; via: string }> {
+export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>, kinds: readonly string[] = []): Map<string, { score: number; via: string }> {
   const { db } = ctx;
   const found = new Map<string, { score: number; via: string }>();
   const factor = getSetting(db, 'associations.spread');
@@ -19,23 +21,40 @@ export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>):
 
   const fadeDays = getSetting(db, 'associations.fadeDays');
   const now = ctx.now();
-  const outgoing = db.prepare('SELECT to_id AS id FROM links WHERE from_id = ? AND type = ? LIMIT ?');
-  const incoming = db.prepare('SELECT from_id AS id FROM links WHERE to_id = ? AND type = ? LIMIT ?');
+  const usableRow = db.prepare(`SELECT 1 FROM memories WHERE id = ? AND status = 'active' AND kind != 'rule'
+    ${kinds.length ? `AND kind IN (${kinds.map(() => '?').join(', ')})` : ''}`);
+  const usable = (id: string) => usableRow.get(id, ...kinds) !== undefined;
+  const outgoing = db.prepare('SELECT to_id AS id FROM links WHERE from_id = ? AND type = ? ORDER BY rowid DESC LIMIT ?');
+  const incoming = db.prepare('SELECT from_id AS id FROM links WHERE to_id = ? AND type = ? ORDER BY rowid DESC LIMIT ?');
   for (const source of sources) {
     const reach = (id: string, strength: number) => {
       const score = source.score * strength * factor;
-      if (id !== source.id && score > (found.get(id)?.score ?? 0)) found.set(id, { score, via: source.id });
+      if (score > (found.get(id)?.score ?? 0)) found.set(id, { score, via: source.id });
     };
-    let left = PER_SOURCE;
-    for (const type of FOLLOWED) {
+
+    // One of each type in turn, so many links of one type leave room for the others.
+    const byType = FOLLOWED.map((type) => {
+      const ids = new Set<string>();
       for (const direction of [outgoing, incoming]) {
-        if (left <= 0) break;
-        const rows = direction.all(source.id, type, left) as Array<{ id: string }>;
-        left -= rows.length;
-        for (const r of rows) reach(r.id, 1);
+        for (const r of direction.all(source.id, type, SCAN) as Array<{ id: string }>) {
+          if (ids.size < PER_SOURCE && usable(r.id)) ids.add(r.id);
+        }
       }
+      return [...ids];
+    });
+    const linked = new Set<string>();
+    for (let turn = 0; turn < PER_SOURCE; turn += 1) {
+      for (const ids of byType) if (turn < ids.length && linked.size < PER_SOURCE) linked.add(ids[turn]);
     }
-    for (const a of associationsOf(db, source.id, PER_SOURCE)) reach(a.id, fadedStrength(a.strength, a.updatedAt, now, fadeDays));
+    for (const id of linked) reach(id, 1);
+
+    // The strongest as they stand today: an old strong pair may have faded below a fresh one.
+    associationsOf(db, source.id, SCAN)
+      .filter((a) => usable(a.id))
+      .map((a) => ({ id: a.id, strength: fadedStrength(a.strength, a.updatedAt, now, fadeDays) }))
+      .sort((a, b) => b.strength - a.strength)
+      .slice(0, PER_SOURCE)
+      .forEach((a) => reach(a.id, a.strength));
   }
   return found;
 }

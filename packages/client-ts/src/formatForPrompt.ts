@@ -25,11 +25,13 @@ export function formatForPrompt(r: RecallResult): string {
   if (preferences.length) {
     sections.push(['## User preferences (follow unless the user says otherwise)', ...preferences.map((m) => `- ${unheading(m.title)}: ${unheading(m.body)}`)].join('\n'));
   }
+  // Model-written text outside a <memory> block: one line each, so it cannot start a heading or section.
+  const oneLine = (s: string) => s.replace(/[\s\u0085]+/g, ' ').trim();
   const lessons = r.lessons ?? [];
   if (lessons.length) {
     sections.push([
       "## Lessons learned (from this app's experience — follow when relevant; rules and user preferences come first)",
-      ...lessons.map((m) => `- ${quarantine(m.title)}: ${quarantine(m.body)}`)
+      ...lessons.map((m) => `- ${quarantine(oneLine(m.title))}: ${quarantine(oneLine(m.body))}`)
     ].join('\n'));
   }
   if (reference.length) {

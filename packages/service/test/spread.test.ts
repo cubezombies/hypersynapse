@@ -141,3 +141,28 @@ test('50,000 memories and 50,000 associations answer within 100 ms', () => {
   }
   expect(worst).toBeLessThan(100);
 }, 120_000);
+
+test('archived neighbours do not use up the places of active ones', () => {
+  const source = mem('zebra');
+  for (let i = 0; i < 12; i += 1) {
+    const old = mem(`old ${i}`);
+    link(source, old, 'derived_from');
+    if (i < 10) associate(source, old, 0.9);
+    archiveMemory(ctx, { id: old });
+  }
+  const [skill, friend] = [mem('skill', { kind: 'skill' }), mem('friend')];
+  link(source, skill, 'related');
+  associate(source, friend, 0.3);
+  expect(recall('zebra').memories.map((m) => m.id).sort()).toEqual([source, skill, friend].sort());
+  expect(recall('zebra', { kinds: ['knowledge'] }).memories.map((m) => m.id)).toEqual([source, friend]);
+});
+
+test('many links of one type leave room for the others', () => {
+  const source = mem('zebra');
+  for (let i = 0; i < 15; i += 1) link(source, mem(`part ${i}`), 'part_of');
+  const related = mem('related');
+  link(source, related, 'related');
+  const near = spread(ctx, [{ id: source, score: 1 }]);
+  expect(near.has(related)).toBe(true);
+  expect(near.size).toBe(10);
+});

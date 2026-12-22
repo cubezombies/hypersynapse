@@ -138,3 +138,13 @@ test('reinforcement can earn a lesson its place', () => {
   recallFeedback(ctx, { memoryIds: [id], helpful: true });
   expect(net(id)).toBe(4);
 });
+
+test("the user's takeaway is never spent on a lesson they did not vouch for", () => {
+  const model = record({ takeaway: { title: 'Tests', body: 'Always run the tests before pushing code' } }).lesson!.memory;
+  const mine = { title: 'Tests', body: 'Never run the tests before pushing code' };
+  const user = record({ origin: 'user', takeaway: mine }).lesson!;
+  expect(user).toMatchObject({ reinforced: false, memory: { ...mine, trust: 'trusted' } });
+  expect(net(model.id)).toBe(0);
+  // Their own lesson, repeated, is still strengthened rather than duplicated.
+  expect(record({ origin: 'user', takeaway: mine }).lesson).toMatchObject({ reinforced: true, memory: { id: user.memory.id } });
+});

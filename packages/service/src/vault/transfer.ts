@@ -91,6 +91,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
     const db = ctx.db;
     const exists = db.prepare('SELECT 1 FROM memories WHERE id = ?');
     const insert = db.prepare(`INSERT INTO memories(${MEMORY_COLUMNS}) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const insLesson = db.prepare('INSERT INTO lesson_state(memory_id, net) VALUES(?, ?)');
     const added = new Set<string>();
     let skipped = 0;
 
@@ -101,6 +102,8 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       const status = m.kind === 'rule' && m.status === 'active' && (foreign || m.trust !== 'trusted') ? 'proposed' : m.status;
       insert.run(m.id, m.kind, m.title, m.body, JSON.stringify(m.tags), status, m.origin, m.trust, m.confidence, m.priority,
         m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount);
+      // The app's own lessons keep their progress but earn their place here; another app's start from nothing.
+      if (m.kind === 'lesson' && !foreign) insLesson.run(m.id, m.helpfulCount - m.unhelpfulCount);
       if (m.kind === 'episode' && m.experience) saveExperience(db, m.id, m.experience);
       added.add(m.id);
     }
