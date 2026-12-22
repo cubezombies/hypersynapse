@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { createVault } from '../../client-ts/src/index.js';
+import { createVault, encryptVault } from '../../client-ts/src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win32' ? 'engram-service.exe' : 'engram-service');
@@ -47,4 +47,19 @@ test.skipIf(!existsSync(EXE))('a missing or foreign engine file is reported in o
   const dir = folder(EXE);
   writeFileSync(join(dir, 'engram-sqlite.node'), 'not it');
   await expect(start(dir)).rejects.toThrow(/^engram-sqlite\.node does not belong to this version of Engram[^\n]*$/);
+}, 60000);
+
+test.skipIf(!existsSync(EXE))('the packaged program encrypts an existing vault and opens it with the key', async () => {
+  const dir = folder(EXE, ENGINE);
+  const common = { command: join(dir, basename(EXE)), vaultPath: join(dir, 'data', 'vault.db'), appId: 'smoke' };
+  const plain = await start(dir);
+  await plain.modelApi.write({ kind: 'knowledge', title: 'zebracrossing', body: 'x' });
+  await plain.close();
+  const key = 'a1'.repeat(32);
+  expect((await encryptVault({ ...common, key })).encrypted).toBe(true);
+  expect(readFileSync(common.vaultPath).includes('zebra')).toBe(false);
+  const v = await createVault({ ...common, key });
+  expect((await v.modelApi.recall({ query: 'zebracrossing' })).memories).toHaveLength(1);
+  await v.userApi.runHousekeeping({});
+  await v.close();
 }, 60000);

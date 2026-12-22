@@ -174,3 +174,19 @@ test('an emptied number is never saved as 0', async () => {
   expect(root.querySelector('[role="alert"]')!.textContent).toContain('Daily backups to keep needs a number.');
   expect(document.activeElement).toBe(field('backup.keepDaily'));
 });
+
+test('settings say whether the vault is encrypted', async () => {
+  const YES = 'This vault is encrypted. Without its key it cannot be opened.';
+  const NO = 'This vault is not encrypted.';
+  const shown = async (over: Record<string, unknown>) => {
+    mockBridge(table(over));
+    await renderSettings(root);
+    expect(root.textContent).toContain('Backups');
+    return [YES, NO].filter((s) => root.textContent!.includes(s));
+  };
+  expect(await shown({ hello: { encrypted: true } })).toEqual([YES]);
+  expect(await shown({ hello: { encrypted: false } })).toEqual([NO]);
+  // A service from before 1.3.0 does not say, and a failing hello must not take the settings away.
+  expect(await shown({ hello: { protocolVersion: '1.2.0' } })).toEqual([]);
+  expect(await shown({})).toEqual([]);
+});

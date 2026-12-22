@@ -13,6 +13,8 @@ small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket a
   rules always included.
 - **Inspectable:** revisions, a content-free event log, graph and timeline queries for the vault UI, and JSON
   export and import.
+- **Private when you need it:** give a vault a key, and the vault, its write log and its backups are unreadable
+  without it.
 - **Self-maintaining:** daily backups with restore, archiving of unused episodes and sources, opt-in deletion of
   what the policy archived, and host-driven consolidation into lessons. Settings live in the vault.
 
@@ -21,7 +23,7 @@ small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket a
 | Package | What it is |
 |---|---|
 | `packages/protocol` | Versions, enums, error codes and zod schemas: the single source of truth. Emits `schema/protocol.json`. |
-| `packages/service` | The vault service (`node:sqlite`), built into one executable with `npm run build:service`. |
+| `packages/service` | The vault service (SQLite, optionally encrypted), built with `npm run build:service` into one executable and the engine file beside it. |
 | `packages/client-ts` | `@engram/client`: spawns and supervises the service, exposes `modelApi` / `userApi` and `formatForPrompt`. |
 | `packages/ui` | The browsable graph and timeline UI (static bundle). |
 
@@ -35,7 +37,7 @@ npm test               # all packages
 npm run typecheck
 npm run schema         # regenerate packages/protocol/schema/protocol.json
 npm run docs           # regenerate docs/protocol.md
-npm run build:service  # packages/service/dist/engram-service(.exe)
+npm run build:service  # packages/service/dist/engram-service(.exe) and engram-sqlite.node
 ```
 
 Docs: [integration guide](docs/integration.md) · [protocol reference](docs/protocol.md) ·

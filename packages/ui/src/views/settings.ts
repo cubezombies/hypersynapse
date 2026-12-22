@@ -1,5 +1,5 @@
 import type { ResultOf } from '@engram/protocol';
-import { KINDS, PROTECTED_KINDS } from '@engram/protocol/constants';
+import { KINDS, PROTECTED_KINDS, PROTOCOL_VERSION } from '@engram/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, clear, button, alertBox, fmtDate } from '../text.js';
 
@@ -25,11 +25,14 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
   let items: Item[];
   let status: ResultOf<'housekeeping.status'>;
   let backups: ResultOf<'backup.list'>['items'];
+  let encrypted: boolean | undefined;
   try {
-    const [s, h, b] = await Promise.all([api.settings({}), api.housekeepingStatus({}), api.listBackups({})]);
+    const [s, h, b, info] = await Promise.all([api.settings({}), api.housekeepingStatus({}), api.listBackups({}),
+      api.hello({ clientProtocol: PROTOCOL_VERSION }).catch(() => null)]);
     items = s.items;
     status = h;
     backups = b.items;
+    encrypted = info?.encrypted;
   } catch (error) {
     clear(container);
     container.append(alertBox(error));
@@ -188,6 +191,9 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
   append(container,
     el('h2', {}, 'Settings'),
     message,
+    // A service older than 1.3 does not say.
+    encrypted === undefined ? null : el('p', { class: 'muted' }, encrypted
+      ? 'This vault is encrypted. Without its key it cannot be opened.' : 'This vault is not encrypted.'),
     statusBlock,
     el('section', { 'aria-labelledby': 'ret-title' },
       el('h2', { id: 'ret-title' }, 'Retention'),

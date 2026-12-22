@@ -32,6 +32,12 @@ the vault cannot be opened (for example `1004` when another process holds it). I
 unexpectedly, pending calls reject with code `-32603` and `data.reason: 'service exited'`, and the client
 restarts it, up to `maxRestarts` (default 3) within 60 s. After that it stays down and calls fail at once.
 
+**Ship two files, in the same folder:** `engram-service.exe` and `engram-sqlite.node`, both from
+`packages/service/dist`. They belong together: the program refuses an engine file from another build, so always
+replace both. In an Electron app keep them outside the asar archive (`extraResources`).
+
+To encrypt the vault, pass a `key` as well: see §10.
+
 ## 3. Give the model `modelApi`, and only `modelApi`
 
 `vault.modelApi` holds exactly the model-scope methods: `write`, `recordExperience`, `get`, `list`, `addLink`,
@@ -331,3 +337,67 @@ With `associations.enabled: false` and no proven lessons, recall ranks memories 
 
 Call `await vault.close()` when the app exits. It asks the service to shut down and kills it after 2 s if it
 has not.
+
+## 10. Private vaults
+
+Without a key a vault is an ordinary SQLite file: any program running as the user can read it. With one, the
+vault, its write log and its backups are unreadable without the key.
+
+```ts
+const vault = await createVault({ command, vaultPath, appId, key });   // 32 random bytes, or 64 hex characters
+vault.info.encrypted;                                                  // true
+```
+
+A new vault is created encrypted. Afterwards the same key is needed at every start:
+
+| Code | Meaning |
+|---|---|
+| `1011` `KEY_REQUIRED` | The vault is encrypted (or is not a vault) and no usable key was given. |
+| `1012` `KEY_WRONG` | The key does not open the vault: it is the wrong key, or the file is damaged. The two cannot be told apart. |
+| `1013` `NOT_ENCRYPTED` | A key was given, but the vault is not encrypted. Encrypt it first (below). |
+
+None of these changes the file. The client sends the key over the service's standard input, never as an argument
+or environment variable, and keeps it in memory so it can restart the service. Do not log it.
+
+### Where the key comes from
+
+Make a random key once, with `crypto.randomBytes(32)`, and store it locked, never as plain text:
+
+- **With the user's password:** derive a key from the password with a slow function (`scrypt` or Argon2id, with a
+  random salt) and use that to encrypt the random key with AES-256-GCM. Changing the password then only
+  re-locks the random key: the vault is not touched, and older backups still open.
+- **With the operating system:** Electron's `safeStorage`, or DPAPI, the macOS Keychain or libsecret. The user
+  types nothing, but any program running as that user may be able to ask for the key too.
+
+Do not use the password itself, or a plain hash of it, as the key.
+
+**A lost key means a lost vault.** Nobody can recover it, and its backups use the same key. Tell the user before
+they turn encryption on, and offer them a recovery copy of the key to keep somewhere safe.
+
+### Encrypting an existing vault
+
+```ts
+import { encryptVault } from '@engram/client';
+
+await vault.close();
+const { plainBackups } = await encryptVault({ command, vaultPath, appId, key });
+```
+
+The vault must be closed, and the folder needs free space for a second copy. Save the locked key **before** this
+call: once it succeeds, only the key opens the vault. The service encrypts a copy, compares every row with the
+original, and only then replaces the vault. If anything fails the vault is as it was, and you can call it again.
+
+`plainBackups` lists this vault's older backups, as full paths, which anyone can still read. Ask the user, then
+delete those files, or pass `removePlainBackups: true` if they have already agreed; `removed` then says which are
+gone. A backup too damaged to identify is listed but never removed. An unencrypted backup cannot be restored
+into an encrypted vault.
+
+Deleting or replacing a plain file does not guarantee that its data is gone from the disk: parts can survive in
+free space, on SSDs, in file history and in cloud copies. A vault that was encrypted from its first day has no
+such remains, so for sensitive data offer encryption before the first memory is written.
+
+### What encryption does not cover
+
+- `userApi.exportVault` returns readable text, because that is its purpose. Say so before the user saves an export.
+- While the vault is open, its contents are in the memory of the service and of your app.
+- The file names, sizes and dates of the vault and its backups stay visible.
