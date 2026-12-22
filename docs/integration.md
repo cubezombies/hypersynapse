@@ -115,7 +115,82 @@ contextBridge.exposeInMainWorld('vaultCall', (method, params) => ipcRenderer.inv
 
 Only the vault window should get this bridge; it carries user scope.
 
-## 7. Shutting down
+## 7. Housekeeping and backups
+
+Each vault looks after itself. After the first `hello`, and then every 24 hours while the service runs, it:
+
+1. backs up the vault, if the newest backup is more than 24 hours old;
+2. archives memories nobody has used (by default: episodes and sources unused for 90 days);
+3. deletes memories the policy archived and nobody used since, **only if the user turned deletion on**;
+4. folds recall events older than 30 days into one summary event per day.
+
+A host that runs for a few minutes at a time still gets at most one run and one backup per 24 hours. A
+read-only vault is only backed up. A step that fails (a full disk, say) never stops the vault: it becomes a
+warning in `userApi.housekeepingStatus()` and in the vault UI.
+
+### Protected memories
+
+Housekeeping never archives or deletes a rule, preference, lesson or goal, anything with `origin: user` or
+`trust: trusted`, or anything a protected memory links to (except through `derived_from` and `learned_from`).
+Using a memory (recalling it, writing or revising it, linking it, importing it, or giving recall feedback) resets
+its clock.
+
+### Settings and host defaults
+
+Settings live in the vault, so they travel with it. Pass your app's defaults to `createVault`. They are sent
+after every `hello` and replace your earlier defaults, but never a value the user chose in the vault UI:
+
+```ts
+const vault = await createVault({
+  command, vaultPath, appId: 'vyraxis',
+  defaults: { 'retention.archiveAfterDays': 60, 'backup.keepDaily': 3 }
+});
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `retention.enabled` | `true` | archive unused memories |
+| `retention.kinds` | `["episode","source"]` | kinds that may be archived (protected kinds are refused) |
+| `retention.archiveAfterDays` | `90` | days unused before archiving |
+| `deletion.enabled` | `false` | delete what the policy archived (the user turns this on) |
+| `deletion.afterDays` | `180` | days archived and unused before deletion (at least 7) |
+| `deletion.kinds` | `["episode","source"]` | kinds that may be deleted |
+| `events.compactRecallsAfterDays` | `30` | `0` keeps every recall event |
+| `backup.enabled` | `true` | daily backup |
+| `backup.keepDaily` / `backup.keepWeekly` | `7` / `4` | how many to keep (0–100) |
+
+A value out of range is refused with `INVALID_PARAMS`, and a bad default is reported through `onLog`; the vault
+still opens.
+
+### Backups and restore
+
+Backups are written next to the vault, in `<vault dir>/backups/<vault name>-<UTC stamp>.db`, with SQLite's
+`VACUUM INTO`. The newest backup per day and per week is kept. Pre-migration `.bak-*` files are never rotated.
+Taking a backup can hold other calls for about a second on a large vault, once a day.
+
+`userApi.restoreBackup({ file })` takes a file name from `userApi.listBackups()`, and nothing else. It first
+saves the live vault as `<vault name>-before-restore-<stamp>.db`. It refuses a backup from another app, a
+newer format, or a file that is not a vault, and in each case leaves the vault unchanged. Calls that arrive
+during the swap wait for it. `userApi.backupNow()` takes a backup at once.
+
+### Consolidation (optional)
+
+Before old episodes are archived, your model can turn a group of them into one lesson:
+
+```ts
+const { groups } = await vault.modelApi.consolidationCandidates({ limit: 5 });
+for (const g of groups) {
+  const items = await vault.modelApi.list({ ids: g.memoryIds, limit: g.memoryIds.length });
+  const summary = await summarise(items.items);          // your model call
+  await vault.modelApi.consolidate({ summary: { kind: 'lesson', title: summary.title, body: summary.body }, sourceIds: g.memoryIds });
+}
+```
+
+Groups come from shared `part_of` goals, then shared `about` entities, then vector similarity (cosine 0.8 or
+more) if you stored embeddings. The summary is an untrusted model memory linked `derived_from` each source, and
+the sources are archived by the policy. A lesson is protected by its kind, so the summary stays.
+
+## 8. Shutting down
 
 Call `await vault.close()` when the app exits. It asks the service to shut down and kills it after 2 s if it
 has not.

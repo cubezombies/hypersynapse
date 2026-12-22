@@ -11,6 +11,8 @@ small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket a
   rules always included.
 - **Inspectable:** revisions, a content-free event log, graph and timeline queries for the vault UI, and JSON
   export and import.
+- **Self-maintaining:** daily backups with restore, archiving of unused episodes and sources, opt-in deletion of
+  what the policy archived, and host-driven consolidation into lessons. Settings live in the vault.
 
 ## Packages
 
