@@ -1,0 +1,166 @@
+import { mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { openVault, stamp, type OpenVault } from '../store/db.js';
+import { CURRENT_FORMAT } from '../store/migrations.js';
+import { appendEvent } from '../events/events.js';
+import { getSetting } from '../settings/settings.js';
+import type { Ctx, Handlers } from '../rpc/dispatch.js';
+
+const DAY_MS = 86_400_000;
+type Kind = 'scheduled' | 'before-restore';
+
+export const backupDir = (vaultPath: string) => join(dirname(vaultPath), 'backups');
+const baseName = (vaultPath: string) => basename(vaultPath).replace(/\.db$/i, '');
+
+function parseStamp(s: string): Date {
+  return new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14)));
+}
+
+function files(vaultPath: string): Array<{ file: string; kind: Kind; at: Date }> {
+  const name = baseName(vaultPath).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const scheduled = new RegExp(`^${name}-(\\d{14})\\.db$`);
+  const beforeRestore = new RegExp(`^${name}-before-restore-(\\d{14})\\.db$`);
+  let names: string[];
+  try { names = readdirSync(backupDir(vaultPath)); } catch { return []; }
+  const out: Array<{ file: string; kind: Kind; at: Date }> = [];
+  for (const file of names) {
+    const s = scheduled.exec(file);
+    if (s) { out.push({ file, kind: 'scheduled', at: parseStamp(s[1]) }); continue; }
+    const b = beforeRestore.exec(file);
+    if (b) out.push({ file, kind: 'before-restore', at: parseStamp(b[1]) });
+  }
+  return out.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.file < b.file ? 1 : -1));
+}
+
+function vaultOf(ctx: Ctx): OpenVault {
+  if (!ctx.vault) throw new VaultError(ERROR_CODES.INTERNAL, 'backups need the open vault');
+  return ctx.vault;
+}
+
+/** A consistent copy of the live vault, taken with VACUUM INTO (other work waits for it). */
+function copyTo(ctx: Ctx, target: string): number {
+  try {
+    mkdirSync(dirname(target), { recursive: true });
+    ctx.db.prepare('VACUUM INTO ?').run(target);
+    return statSync(target).size;
+  } catch (error) {
+    throw new VaultError(ERROR_CODES.INTERNAL, `the backup could not be written: ${(error as Error).message}`, { reason: 'backup failed' });
+  }
+}
+
+export function takeBackup(ctx: Ctx, now: Date): { file: string; bytes: number } {
+  const vault = vaultOf(ctx);
+  const file = `${baseName(vault.path)}-${stamp(now)}.db`;
+  return { file, bytes: copyTo(ctx, join(backupDir(vault.path), file)) };
+}
+
+export function backupDue(vaultPath: string, now: Date): boolean {
+  const newest = files(vaultPath).find((f) => f.kind === 'scheduled');
+  return !newest || now.getTime() - newest.at.getTime() > DAY_MS;
+}
+
+function isoWeek(at: Date): string {
+  const t = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const week = Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / DAY_MS + 1) / 7);
+  return `${t.getUTCFullYear()}-${week}`;
+}
+
+/** Keep the newest backup of each of the last `keepDaily` days and of the last `keepWeekly` ISO weeks. */
+export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: number): { removed: string[] } {
+  const scheduled = files(vaultPath).filter((f) => f.kind === 'scheduled');
+  const keep = new Set<string>();
+  const pick = (key: (at: Date) => string, count: number) => {
+    const seen = new Set<string>();
+    for (const f of scheduled) {
+      const k = key(f.at);
+      if (seen.has(k)) continue;
+      if (seen.size >= count) break;
+      seen.add(k);
+      keep.add(f.file);
+    }
+  };
+  pick((at) => at.toISOString().slice(0, 10), keepDaily);
+  pick(isoWeek, keepWeekly);
+  const removed = scheduled.filter((f) => !keep.has(f.file)).map((f) => f.file);
+  for (const file of removed) rmSync(join(backupDir(vaultPath), file), { force: true });
+  return { removed };
+}
+
+export function listBackups(vaultPath: string) {
+  return files(vaultPath).map((f) => ({
+    file: f.file,
+    kind: f.kind,
+    at: f.at.toISOString(),
+    bytes: statSync(join(backupDir(vaultPath), f.file)).size
+  }));
+}
+
+function checkBackup(path: string, appId: string): void {
+  const refuse = (why: string) => new VaultError(ERROR_CODES.NOT_A_VAULT, `this backup cannot be restored: ${why}`, { reason: why });
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+    const meta = new Map((db.prepare('SELECT key, value FROM meta').all() as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
+    if (meta.get('appId') !== appId) throw refuse(`it belongs to "${meta.get('appId') ?? 'no app'}"`);
+    if (Number(meta.get('formatVersion') ?? NaN) > CURRENT_FORMAT) throw refuse('it was written by a newer version of Engram');
+    db.prepare('SELECT 1 FROM memories LIMIT 1').get();
+  } catch (error) {
+    if (error instanceof VaultError) throw error;
+    throw refuse('it is not an Engram vault');
+  } finally {
+    db?.close();
+  }
+}
+
+/**
+ * User action: replace the vault with one of its backups. The live vault is first saved as a before-restore
+ * copy; the connection is then closed, the file replaced and the vault reopened (migrating an older backup).
+ * Runs as one synchronous step, so no other call can see a half-restored vault.
+ */
+export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom: string; savedCurrentAs: string } {
+  const vault = vaultOf(ctx);
+  if (!listBackups(vault.path).some((b) => b.file === file)) {
+    throw new VaultError(ERROR_CODES.INVALID_PARAMS, `no backup named ${file}; use backup.list`, { file });
+  }
+  const source = join(backupDir(vault.path), file);
+  checkBackup(source, ctx.appId);
+
+  const savedCurrentAs = `${baseName(vault.path)}-before-restore-${stamp(now)}.db`;
+  const saved = join(backupDir(vault.path), savedCurrentAs);
+  copyTo(ctx, saved);
+
+  const swapIn = (from: string): OpenVault => {
+    vault.close();
+    for (const suffix of ['-wal', '-shm']) rmSync(vault.path + suffix, { force: true });
+    copyFileSync(from, vault.path);
+    return openVault(vault.path, ctx.appId);
+  };
+  let fresh: OpenVault;
+  try {
+    fresh = swapIn(source);
+  } catch (error) {
+    fresh = swapIn(saved); // put the vault back as it was, then report the failure
+    Object.assign(vault, fresh);
+    Object.assign(ctx, { db: fresh.db, readOnly: fresh.readOnly, formatVersion: fresh.formatVersion });
+    throw error;
+  }
+  Object.assign(vault, fresh);
+  Object.assign(ctx, { db: fresh.db, readOnly: fresh.readOnly, formatVersion: fresh.formatVersion });
+  appendEvent(ctx.db, { type: 'restored', data: { from: file, savedCurrentAs }, at: now });
+  return { restoredFrom: file, savedCurrentAs };
+}
+
+export function backupHandlers(): Handlers {
+  return {
+    'backup.now': (_p, ctx) => {
+      const result = takeBackup(ctx, ctx.now());
+      rotateBackups(vaultOf(ctx).path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'));
+      return result;
+    },
+    'backup.list': (_p, ctx) => ({ items: listBackups(vaultOf(ctx).path) }),
+    'backup.restore': (p, ctx) => restoreBackup(ctx, p.file, ctx.now())
+  };
+}

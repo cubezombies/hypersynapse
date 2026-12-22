@@ -9,6 +9,7 @@ import { listEvents } from './events/events.js';
 import { transferHandlers } from './vault/transfer.js';
 import { settingsHandlers } from './settings/settings.js';
 import { sweepHandlers } from './retention/sweep.js';
+import { backupHandlers } from './backup/backups.js';
 
 /** Every vault method handler beyond hello/shutdown. */
 export function registerHandlers(): Handlers {
@@ -22,6 +23,7 @@ export function registerHandlers(): Handlers {
     'events.list': (p, ctx) => listEvents(ctx, p),
     ...transferHandlers(),
     ...settingsHandlers(),
-    ...sweepHandlers()
+    ...sweepHandlers(),
+    ...backupHandlers()
   };
 }

@@ -46,7 +46,7 @@ try {
 if (opened) serve(opened, args);
 
 function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: string }): void {
-  const ctx: Ctx = { db: vault.db, readOnly: vault.readOnly, appId: args.app, formatVersion: vault.formatVersion, now: () => new Date() };
+  const ctx: Ctx = { db: vault.db, readOnly: vault.readOnly, appId: args.app, formatVersion: vault.formatVersion, now: () => new Date(), vault };
   let closed = false;
   const finish = (code: number) => {
     if (!closed) {

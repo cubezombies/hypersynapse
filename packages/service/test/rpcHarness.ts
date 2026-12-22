@@ -21,7 +21,7 @@ export interface Harness {
 /** A vault, a dispatcher over the given handlers, and stdio streams held in memory. */
 export function harness(extra: Handlers = {}, opts: { readOnly?: boolean; lineMaxBytes?: number } = {}): Harness {
   const vault = openVault(join(freshDir('rpc'), 'vault.db'), 'test');
-  const ctx: Ctx = { db: vault.db, readOnly: opts.readOnly ?? vault.readOnly, appId: 'test', formatVersion: vault.formatVersion, now: () => new Date() };
+  const ctx: Ctx = { db: vault.db, readOnly: opts.readOnly ?? vault.readOnly, appId: 'test', formatVersion: vault.formatVersion, now: () => new Date(), vault };
   const dispatch = createDispatcher({ ...createCoreHandlers({ requestShutdown: () => {} }), ...extra }, ctx);
   const input = new PassThrough();
   const output = new PassThrough();

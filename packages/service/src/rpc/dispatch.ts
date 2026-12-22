@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type MethodName } from '@engram/protocol';
+import type { OpenVault } from '../store/db.js';
 
 export interface Ctx {
   db: DatabaseSync;
@@ -7,6 +8,8 @@ export interface Ctx {
   appId: string;
   formatVersion: number;
   now(): Date;
+  /** The open vault behind `db`, for housekeeping that needs its file (backups, restore). */
+  vault?: OpenVault;
 }
 
 export type Handler = (params: any, ctx: Ctx) => unknown;

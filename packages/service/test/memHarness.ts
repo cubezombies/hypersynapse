@@ -5,7 +5,7 @@ import { freshDir } from './helpers.js';
 
 export function vaultCtx(appId = 'vy'): { vault: OpenVault; ctx: Ctx } {
   const vault = openVault(join(freshDir('mem'), 'vault.db'), appId);
-  const ctx: Ctx = { db: vault.db, readOnly: false, appId, formatVersion: vault.formatVersion, now: () => new Date() };
+  const ctx: Ctx = { db: vault.db, readOnly: false, appId, formatVersion: vault.formatVersion, now: () => new Date(), vault };
   return { vault, ctx };
 }
 

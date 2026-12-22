@@ -31,7 +31,7 @@ export function tx<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
-function stamp(at: Date): string {
+export function stamp(at: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${at.getUTCFullYear()}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
 }

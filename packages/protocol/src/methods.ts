@@ -160,6 +160,18 @@ export const METHODS = {
   'housekeeping.undo': { scope: 'user', params: z.object({ sweepId: Id }), result: z.object({ restored: z.number().int() }) },
   'housekeeping.previewDeletion': { scope: 'user', params: z.object({}), result: z.object({ count: z.number().int() }) },
 
+  'backup.now': { scope: 'user', params: z.object({}), result: z.object({ file: z.string(), bytes: z.number().int() }) },
+  'backup.list': {
+    scope: 'user',
+    params: z.object({}),
+    result: z.object({ items: z.array(z.object({ file: z.string(), kind: z.enum(['scheduled', 'before-restore']), at: Iso, bytes: z.number().int() })) })
+  },
+  'backup.restore': {
+    scope: 'user',
+    params: z.object({ file: z.string().min(1).max(255) }),
+    result: z.object({ restoredFrom: z.string(), savedCurrentAs: z.string() })
+  },
+
   'memory.write': {
     scope: 'model',
     params: z.object({
@@ -354,7 +366,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'settings.get', 'housekeeping.previewDeletion', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
+  'hello', 'settings.get', 'housekeeping.previewDeletion', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));
