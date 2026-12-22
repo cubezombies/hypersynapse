@@ -1,4 +1,4 @@
-import { KINDS } from '@engram/protocol/constants';
+import { KINDS, LIMITS } from '@engram/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, button, alertBox } from '../text.js';
 
@@ -10,7 +10,7 @@ export interface ComposeOptions {
 export function renderCompose(container: HTMLElement, opts: ComposeOptions): void {
   const kind = el('select', { name: 'kind', id: 'c-kind' }, ...KINDS.map((k) => el('option', { value: k }, k)));
   kind.value = 'knowledge';
-  const title = el('input', { name: 'title', id: 'c-title', maxlength: 200, autocomplete: 'off' });
+  const title = el('input', { name: 'title', id: 'c-title', maxlength: LIMITS.titleMax, autocomplete: 'off' });
   const body = el('textarea', { name: 'body', id: 'c-body', rows: 8 });
   const tags = el('input', { name: 'tags', id: 'c-tags', autocomplete: 'off', placeholder: 'comma, separated' });
   const status = el('div', { role: 'status' });

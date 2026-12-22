@@ -89,6 +89,34 @@ test('an active memory has no Restore button', async () => {
   expect(byText(root, 'button', 'Restore')).toBeFalsy();
 });
 
+test('an untrusted memory can be confirmed as trusted', async () => {
+  const spy = mockCall('memory.get', { ...mem, trust: 'untrusted', origin: 'model' }, { 'memory.confirm': { memory: mem } });
+  await renderDetail(root, mem.id);
+  byText(root, 'button', 'Confirm as trusted')!.click();
+  await flush();
+  expect(spy.mock.calls.some(([m, p]) => m === 'memory.confirm' && (p as any).id === mem.id)).toBe(true);
+});
+
+test('a trusted memory or an untrusted rule offers no Confirm', async () => {
+  mockCall('memory.get', mem);
+  await renderDetail(root, mem.id);
+  expect(byText(root, 'button', 'Confirm as trusted')).toBeFalsy();
+  mockCall('memory.get', { ...mem, kind: 'rule', status: 'proposed', trust: 'untrusted' });
+  await renderDetail(root, mem.id);
+  expect(byText(root, 'button', 'Confirm as trusted')).toBeFalsy();
+});
+
+test('each link has a Remove button that calls links.remove', async () => {
+  const spy = mockCall('memory.get', mem, {
+    'links.list': { items: [{ id: 'l1', from: mem.id, to: '01OTHER', type: 'related', createdAt: 'x', direction: 'out', other: { id: '01OTHER', title: 'Borrowing', kind: 'lesson', status: 'active' } }] },
+    'links.remove': { ok: true }
+  });
+  await renderDetail(root, mem.id);
+  byText(root, 'button', 'Remove link')!.click();
+  await flush();
+  expect(spy.mock.calls.some(([m, p]) => m === 'links.remove' && (p as any).id === 'l1')).toBe(true);
+});
+
 test('a failed load shows the error in place', async () => {
   mockCall('memory.get', () => { throw Object.assign(new Error('no memory with id x'), { code: 1003 }); });
   await renderDetail(root, 'x');

@@ -23,6 +23,8 @@ export class VaultProcess {
   private state: State = 'starting';
   private ready: Promise<void> = Promise.resolve();
   private restarts: number[] = [];
+  /** Bumped by each scheduled restart, so a failed attempt can tell whether a newer one is already on its way. */
+  private generation = 0;
   info!: ResultOf<'hello'>;
 
   constructor(private opts: VaultProcessOptions) {}
@@ -47,7 +49,11 @@ export class VaultProcess {
       let settled = false;
       let buffer = '';
       const fail = (error: VaultError) => {
-        if (!settled) { settled = true; reject(error); }
+        if (settled) return;
+        settled = true;
+        // A child that failed its handshake must not linger: nothing will ever talk to it.
+        if (child.exitCode === null && child.signalCode === null) child.kill();
+        reject(error);
       };
 
       child.stderr.setEncoding('utf8');
@@ -98,7 +104,7 @@ export class VaultProcess {
 
   private onExit(): void {
     this.child = null;
-    if (this.state === 'closed' || this.state === 'starting') return;
+    if (this.state === 'closed' || this.state === 'starting' || this.state === 'down') return;
     const now = Date.now();
     this.restarts = this.restarts.filter((t) => now - t < WINDOW_MS);
     const max = this.opts.maxRestarts ?? 3;
@@ -109,11 +115,14 @@ export class VaultProcess {
     }
     this.restarts.push(now);
     const attempt = this.restarts.length;
+    const gen = ++this.generation;
     this.state = 'restarting';
     this.ready = new Promise<void>((resolve, reject) => {
       setTimeout(() => {
         if (this.state === 'closed') return reject(new VaultError(ERROR_CODES.INTERNAL, 'the vault was closed', { reason: 'closed' }));
         this.spawnOnce().then(resolve, (error) => {
+          // The child exited in startup and its exit already scheduled the next restart: wait for that one.
+          if (this.generation !== gen) return void this.ready.then(resolve, reject);
           this.state = 'down';
           reject(error);
         });

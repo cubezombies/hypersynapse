@@ -62,3 +62,11 @@ test('list filters by status and defaults to active and proposed', () => {
   expect(list({ status: 'active' }).items).toHaveLength(1);
   expect(list({}).items).toHaveLength(2);
 });
+
+// Review 2026-12-22, item 16.
+test('a reject reason carrying a credential is refused and the rule stays proposed', () => {
+  const r = modelRule();
+  const token = ['gh', 'p_', 'x'.repeat(36)].join('');
+  expect(() => rejectRule(ctx, { id: r.id, reason: `leaked ${token}` })).toThrow(expect.objectContaining({ code: 1001 }));
+  expect(getMemory(ctx, { id: r.id }).status).toBe('proposed');
+});

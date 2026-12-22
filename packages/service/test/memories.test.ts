@@ -1,6 +1,6 @@
 import { test, expect, beforeEach, afterEach, describe } from 'vitest';
 import { vaultCtx, catchErr } from './memHarness.js';
-import { writeMemory, getMemory, listMemories, reviseMemory, memoryHistory, archiveMemory, deleteMemory, restoreMemory } from '../src/memory/memories.js';
+import { writeMemory, getMemory, listMemories, reviseMemory, memoryHistory, archiveMemory, deleteMemory, restoreMemory, confirmMemory } from '../src/memory/memories.js';
 import { addLink } from '../src/memory/links.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
@@ -89,6 +89,14 @@ test('revise re-runs the secret scan', () => {
   expect(get(m.id).body).toBe(m.body);
 });
 
+// Review 2026-12-22, item 16.
+test('a revision reason carrying a credential is refused', () => {
+  const m = w();
+  const token = ['gh', 'p_', 'x'.repeat(36)].join('');
+  expect(() => revise({ id: m.id, body: 'new body', reason: `token ${token}`, actor: 'user' })).toThrow(expect.objectContaining({ code: 1001 }));
+  expect(get(m.id).body).toBe(m.body);
+});
+
 test('archive sets status and records it', () => {
   const m = w();
   expect(archiveMemory(ctx, { id: m.id }).memory.status).toBe('archived');
@@ -167,4 +175,26 @@ describe('memory.restore', () => {
   test('restoring an active memory is refused', () => {
     expect(() => restoreMemory(ctx, { id: w().id })).toThrow(expect.objectContaining({ code: -32602 }));
   });
+});
+
+// Review 2026-12-22, item 9: the user can vouch for something the model learned.
+describe('memory.confirm', () => {
+  test('marks an untrusted memory trusted, with a user revision', () => {
+    const m = w({ origin: 'model', trust: 'untrusted' });
+    expect(confirmMemory(ctx, { id: m.id }).memory.trust).toBe('trusted');
+    expect(history(m.id).find((r) => r.reason === 'confirmed by the user')).toMatchObject({ actor: 'user', changes: { trust: { from: 'untrusted', to: 'trusted' } } });
+  });
+
+  test('a rule is confirmed by approving it, not here', () => {
+    const r = w({ kind: 'rule', origin: 'model' });
+    expect(() => confirmMemory(ctx, { id: r.id })).toThrow(expect.objectContaining({ code: -32602 }));
+  });
+});
+
+// Review 2026-12-22, item 12: the timeline looks up a page of memories in one call.
+test('list by ids returns just those memories, whatever their status', () => {
+  const a = w(), b = w(), c = w();
+  archiveMemory(ctx, { id: b.id });
+  expect(listMemories(ctx, { ids: [a.id, b.id, 'missing'] }).items.map((m) => m.id).sort()).toEqual([a.id, b.id].sort());
+  expect(listMemories(ctx, { ids: [c.id] }).items).toHaveLength(1);
 });

@@ -75,6 +75,10 @@ export function openVault(path: string, appId: string): OpenVault {
   try {
     const isNew = !existsSync(full);
     db = new DatabaseSync(full);
+    // Another program's database passed by mistake is refused before anything (even WAL mode) changes it.
+    if (!isNew && !tableExists(db, 'meta') && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get() !== undefined) {
+      throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this file is a SQLite database but not an Engram vault', { path: full });
+    }
     applyPragmas(db, false);
 
     if (isNew || !tableExists(db, 'meta')) {

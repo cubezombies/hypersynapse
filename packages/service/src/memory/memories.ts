@@ -55,6 +55,12 @@ export function assertNoSecrets(title: string, body: string, tags: string[]): vo
   if (hit) throw new VaultError(ERROR_CODES.SECRET_DETECTED, `the memory contains a credential (${hit.type}) and was not stored`, { type: hit.type });
 }
 
+/** A reason is stored in the history, so it is held to the same rule as the memory itself. */
+export function assertNoSecretInReason(reason: string | undefined): void {
+  const hit = reason ? scanSecrets(reason) : null;
+  if (hit) throw new VaultError(ERROR_CODES.SECRET_DETECTED, `the reason contains a credential (${hit.type}) and was not stored`, { type: hit.type });
+}
+
 export function recordRevision(
   db: DatabaseSync,
   memoryId: string,
@@ -140,6 +146,7 @@ export function listMemories(ctx: Ctx, p: ParamsOf<'memory.list'>) {
   inList('kind', p.kinds);
   inList('status', p.status);
   inList('trust', p.trust);
+  inList('id', p.ids);
   for (const tag of p.tags ?? []) {
     where.push('EXISTS (SELECT 1 FROM json_each(memories.tags) WHERE value = ?)');
     args.push(tag);
@@ -165,6 +172,7 @@ export function reviseMemory(ctx: Ctx, p: ParamsOf<'memory.revise'>) {
       priority: p.priority === undefined ? before.priority : p.priority
     };
     assertNoSecrets(after.title, after.body, after.tags);
+    assertNoSecretInReason(p.reason);
 
     const changes: Record<string, { from: unknown; to: unknown }> = {};
     for (const field of ['title', 'body', 'tags', 'priority'] as const) {
@@ -231,6 +239,15 @@ export function restoreMemory(ctx: Ctx, { id }: { id: string }) {
   });
 }
 
+/** User action: vouch for a memory the model wrote or learned. Rules are confirmed by rules.approve instead. */
+export function confirmMemory(ctx: Ctx, { id }: { id: string }) {
+  return tx(ctx.db, () => {
+    const m = requireMemory(ctx.db, id);
+    if (m.kind === 'rule') throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'a rule is confirmed by approving it (rules.approve)', { id });
+    return { memory: setStatus(ctx, id, m.status, { actor: 'user', reason: 'confirmed by the user', event: 'revised', extra: { trust: 'trusted' } }) };
+  });
+}
+
 export function deleteMemory(ctx: Ctx, { id }: { id: string }) {
   return tx(ctx.db, () => {
     const m = requireMemory(ctx.db, id);
@@ -249,6 +266,7 @@ export function memoryHandlers(): Handlers {
     'memory.history': (p, ctx) => memoryHistory(ctx, p),
     'memory.archive': (p, ctx) => archiveMemory(ctx, p),
     'memory.restore': (p, ctx) => restoreMemory(ctx, p),
+    'memory.confirm': (p, ctx) => confirmMemory(ctx, p),
     'memory.delete': (p, ctx) => deleteMemory(ctx, p)
   };
 }

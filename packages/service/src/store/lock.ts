@@ -1,48 +1,87 @@
-import { writeFileSync, readFileSync, unlinkSync } from 'node:fs';
+import { writeFileSync, readFileSync, unlinkSync, statSync, readlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { basename } from 'node:path';
 import { VaultError, ERROR_CODES } from '@engram/protocol';
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // EPERM means the process exists but belongs to someone else.
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
+/** An empty or unreadable lock this young may be one another process is still writing. */
+const UNREADABLE_GRACE_MS = 5000;
 
-function readHolder(lockPath: string): { pid: number } | null {
+interface Holder { pid: number; exe?: string; raw: string }
+
+const norm = (name: string) => basename(name).toLowerCase();
+
+/** The program a pid is running, or null if it cannot be told. */
+function imageOf(pid: number): string | null {
   try {
-    const parsed = JSON.parse(readFileSync(lockPath, 'utf8'));
-    return Number.isInteger(parsed?.pid) && parsed.pid > 0 ? { pid: parsed.pid } : null;
+    if (process.platform === 'win32') {
+      const out = execFileSync('tasklist', ['/FO', 'CSV', '/NH', '/FI', `PID eq ${pid}`], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      const m = /^"([^"]+)","(\d+)"/m.exec(out);
+      return m && Number(m[2]) === pid ? norm(m[1]) : null;
+    }
+    try { return norm(readlinkSync(`/proc/${pid}/exe`)); } catch { /* not Linux */ }
+    const out = execFileSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 5000 }).trim();
+    return out ? norm(out) : null;
   } catch {
     return null;
   }
 }
 
+function alive(holder: Holder): boolean {
+  try {
+    process.kill(holder.pid, 0);
+  } catch (error) {
+    // EPERM means the process exists but belongs to someone else.
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false;
+  }
+  // The pid exists. If the lock names its program and that pid now runs another one, the pid was reused.
+  if (!holder.exe) return true;
+  const image = imageOf(holder.pid);
+  return image === null || image === norm(holder.exe);
+}
+
+function readLock(lockPath: string): { holder: Holder | null; raw: string | null } {
+  let raw: string;
+  try { raw = readFileSync(lockPath, 'utf8'); } catch { return { holder: null, raw: null }; }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Number.isInteger(parsed?.pid) || parsed.pid <= 0) return { holder: null, raw };
+    return { holder: { pid: parsed.pid, exe: typeof parsed.exe === 'string' ? parsed.exe : undefined, raw }, raw };
+  } catch {
+    return { holder: null, raw };
+  }
+}
+
+function youngerThanGrace(lockPath: string): boolean {
+  try { return Date.now() - statSync(lockPath).mtimeMs < UNREADABLE_GRACE_MS; } catch { return false; }
+}
+
 /**
- * Take the vault's lockfile (`${dbPath}.lock`). A lock left by a process that no longer exists, or one
- * that cannot be read, is stale and is replaced. Returns the release function.
+ * Take the vault's lockfile (`${dbPath}.lock`). A lock left by a process that no longer exists (or whose pid
+ * now runs another program), or one that stays unreadable past a short grace period, is stale and is
+ * replaced. Returns the release function.
  */
 export function acquireLock(dbPath: string): () => void {
   const lockPath = `${dbPath}.lock`;
-  const body = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() });
+  const body = JSON.stringify({ pid: process.pid, exe: basename(process.execPath), startedAt: new Date().toISOString() });
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       writeFileSync(lockPath, body, { flag: 'wx' });
       return () => {
-        if (readHolder(lockPath)?.pid === process.pid) {
+        if (readLock(lockPath).holder?.pid === process.pid) {
           try { unlinkSync(lockPath); } catch { /* already gone */ }
         }
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const holder = readHolder(lockPath);
-      if (holder && alive(holder.pid)) {
-        throw new VaultError(ERROR_CODES.VAULT_IN_USE, 'the vault is open in another process', { pid: holder.pid });
+      const { holder, raw } = readLock(lockPath);
+      if (holder ? alive(holder) : youngerThanGrace(lockPath)) {
+        throw new VaultError(ERROR_CODES.VAULT_IN_USE, 'the vault is open in another process', holder ? { pid: holder.pid } : { reason: 'lock being written' });
       }
-      try { unlinkSync(lockPath); } catch { /* raced with another cleaner */ }
+      // Remove it only if it is still the lock judged stale, not one another process has just taken.
+      if (readLock(lockPath).raw === raw) {
+        try { unlinkSync(lockPath); } catch { /* raced with another cleaner */ }
+      }
     }
   }
   throw new VaultError(ERROR_CODES.VAULT_IN_USE, 'the vault lock could not be taken');

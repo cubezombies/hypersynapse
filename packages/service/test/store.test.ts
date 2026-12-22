@@ -1,5 +1,5 @@
 import { test, expect, beforeEach } from 'vitest';
-import { writeFileSync, readdirSync } from 'node:fs';
+import { writeFileSync, readdirSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openVault, tx } from '../src/store/db.js';
@@ -29,6 +29,44 @@ test('second open while held → VAULT_IN_USE', () => {
 test('stale lock from dead pid is replaced', () => {
   writeFileSync(p + '.lock', JSON.stringify({ pid: 999999, startedAt: 'x' }));
   expect(() => openVault(p, 'vy').close()).not.toThrow();
+});
+
+// Review 2026-12-22, item 13: lock races and PID reuse.
+test('a just-created empty lock is not stolen', () => {
+  writeFileSync(p + '.lock', '');
+  expect(() => openVault(p, 'vy')).toThrow(expect.objectContaining({ code: 1004 }));
+});
+
+test('an empty lock older than the grace period is stale', () => {
+  writeFileSync(p + '.lock', '');
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(p + '.lock', old, old);
+  expect(() => openVault(p, 'vy').close()).not.toThrow();
+});
+
+test('a live pid running a different program is a reused pid, so the lock is stale', () => {
+  writeFileSync(p + '.lock', JSON.stringify({ pid: process.pid, exe: 'not-the-engram-service.exe', startedAt: 'x' }));
+  expect(() => openVault(p, 'vy').close()).not.toThrow();
+});
+
+// Review 2026-12-22, item 15: a SQLite file that is not a vault is left untouched.
+test('a SQLite file with other tables and no meta is refused, not migrated', () => {
+  const raw = new DatabaseSync(p);
+  raw.exec("CREATE TABLE photos(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO photos(name) VALUES('cat')");
+  raw.close();
+  expect(() => openVault(p, 'vy')).toThrow(expect.objectContaining({ code: 1010 }));
+  const check = new DatabaseSync(p);
+  const tables = (check.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((t) => t.name);
+  check.close();
+  expect(tables).toEqual(['photos']);
+  expect(readdirSync(dir)).not.toContain('vault.db.lock');
+});
+
+test('an existing empty file becomes a new vault', () => {
+  writeFileSync(p, '');
+  const v = openVault(p, 'vy');
+  expect(v.formatVersion).toBe(1);
+  v.close();
 });
 
 test('newer format opens read-only', () => {

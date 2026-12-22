@@ -27,6 +27,7 @@ export interface UserApi {
   history: Fn<'memory.history'>;
   archive: Fn<'memory.archive'>;
   restore: Fn<'memory.restore'>;
+  confirm: Fn<'memory.confirm'>;
   delete: Fn<'memory.delete'>;
   addLink: Fn<'links.add'>;
   removeLink: Fn<'links.remove'>;
@@ -86,6 +87,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     history: bind('memory.history'),
     archive: bind('memory.archive'),
     restore: bind('memory.restore'),
+    confirm: bind('memory.confirm'),
     delete: bind('memory.delete'),
     addLink: bind('links.add'),
     removeLink: bind('links.remove'),

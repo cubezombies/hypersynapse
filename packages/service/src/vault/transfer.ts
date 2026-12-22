@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
-import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, type ParamsOf, type Memory } from '@engram/protocol';
+import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, rowToMemory } from '../memory/memories.js';
 import { scanSecrets } from '../safety/secrets.js';
@@ -54,6 +54,7 @@ const ExportFile = z.object({
   memories: z.array(MemorySchema),
   revisions: z.array(RevisionSchema).default([]),
   links: z.array(LinkSchema).default([]),
+  events: z.array(EventSchema).default([]),
   embeddings: z.array(z.object({ memoryId: z.string(), modelId: z.string().min(1), vector: z.array(z.number()).min(1) })).optional()
 });
 
@@ -110,6 +111,13 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       if (exists.get(l.from) && exists.get(l.to)) links += Number(insLink.run(l.id, l.from, l.to, l.type, l.createdAt).changes);
     }
 
+    // The timeline of each imported memory comes with it; events of memories not imported stay behind.
+    let events = 0;
+    const insEvent = db.prepare('INSERT OR IGNORE INTO events(id, at, type, memory_id, data_json) VALUES(?, ?, ?, ?, ?)');
+    for (const e of file.events) {
+      if (e.memoryId && added.has(e.memoryId)) events += Number(insEvent.run(e.id, e.at, e.type, e.memoryId, JSON.stringify(e.data ?? {})).changes);
+    }
+
     let embeddings = 0;
     for (const e of file.embeddings ?? []) {
       if (!added.has(e.memoryId)) continue;
@@ -122,7 +130,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       }
     }
 
-    const counts = { memories: added.size, revisions, links, embeddings };
+    const counts = { memories: added.size, revisions, links, events, embeddings };
     appendEvent(db, { type: 'imported', data: { counts, sourceAppId: file.appId }, at: ctx.now() });
     return { imported: added.size, skipped, counts };
   });

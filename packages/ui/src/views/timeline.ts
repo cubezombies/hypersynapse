@@ -1,4 +1,5 @@
 import type { ResultOf } from '@engram/protocol';
+import { EVENT_TYPES } from '@engram/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, button, alertBox } from '../text.js';
 
@@ -11,6 +12,12 @@ export interface TimelineOptions {
   onOpenMemory(id: string): void;
 }
 
+// One recall per model turn would bury everything else, so recalls are shown only on request.
+const WITHOUT_RECALLS = EVENT_TYPES.filter((t) => t !== 'recalled');
+const pad = (n: number) => String(n).padStart(2, '0');
+const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const localTime = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
 const dataKind = (data: unknown): string =>
   data && typeof data === 'object' && typeof (data as { kind?: unknown }).kind === 'string' ? (data as { kind: string }).kind : '';
 
@@ -20,20 +27,33 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
   const memories = new Map<string, Memory | null>();
   const list = el('ol', { class: 'timeline', 'aria-label': 'Events by day' });
   const more = el('div', {});
-  append(container, el('h2', {}, 'Timeline'), list, more);
+  let showRecalls = false;
+  const toggle = button('Show recalls', () => {
+    showRecalls = !showRecalls;
+    toggle.textContent = showRecalls ? 'Hide recalls' : 'Show recalls';
+    toggle.setAttribute('aria-pressed', String(showRecalls));
+    events.length = 0;
+    void load();
+  }, '');
+  toggle.setAttribute('aria-pressed', 'false');
+  append(container, el('h2', {}, 'Timeline'), toggle, list, more);
 
+  // One call for the page: deleted memories are simply absent and stay null.
   async function lookup(ids: string[]): Promise<void> {
-    await Promise.all(ids.filter((id) => !memories.has(id)).map(async (id) => {
-      memories.set(id, null);
-      try { memories.set(id, await api.get({ id })); } catch { /* deleted or unreadable: stays null */ }
-    }));
+    const wanted = ids.filter((id) => !memories.has(id));
+    if (!wanted.length) return;
+    for (const id of wanted) memories.set(id, null);
+    try {
+      const found = await api.list({ ids: wanted, limit: wanted.length });
+      for (const m of found.items) memories.set(m.id, m);
+    } catch { /* unreadable: the events still show, without links */ }
   }
 
   function item(ev: Event): HTMLElement {
     const m = ev.memoryId ? memories.get(ev.memoryId) ?? null : null;
     const kind = m?.kind ?? dataKind(ev.data);
     const text = kind ? `${ev.type} · ${kind}` : ev.type;
-    const time = el('time', { datetime: ev.at, class: 'muted' }, ev.at.slice(11, 16));
+    const time = el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at));
     if (m) {
       const b = button(text, () => opts.onOpenMemory(m.id), 'link');
       return el('li', { class: 'event' }, time, b, el('span', { class: 'muted' }, m.title));
@@ -44,7 +64,7 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
   function draw(): void {
     const days = new Map<string, Event[]>();
     for (const ev of events) {
-      const day = ev.at.slice(0, 10);
+      const day = localDay(ev.at);
       (days.get(day) ?? days.set(day, []).get(day)!).push(ev);
     }
     const max = Math.max(1, ...[...days.values()].map((d) => d.length));
@@ -63,7 +83,7 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
   async function load(cursor?: string): Promise<void> {
     more.replaceChildren();
     try {
-      const page = await api.listEvents({ limit: PAGE, ...(cursor ? { cursor } : {}) });
+      const page = await api.listEvents({ limit: PAGE, ...(showRecalls ? {} : { types: [...WITHOUT_RECALLS] }), ...(cursor ? { cursor } : {}) });
       await lookup([...new Set(page.items.map((e) => e.memoryId).filter((x): x is string => !!x))]);
       events.push(...page.items);
       draw();

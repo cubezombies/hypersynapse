@@ -145,6 +145,7 @@ export const METHODS = {
       status: z.array(StatusSchema).optional(),
       trust: z.array(TrustSchema).optional(),
       tags: z.array(z.string()).optional(),
+      ids: z.array(Id).max(500).optional(),
       limit: z.number().int().min(1).max(500).optional(),
       cursor: Cursor
     }),
@@ -166,6 +167,7 @@ export const METHODS = {
   'memory.history': { scope: 'user', params: ById, result: z.object({ items: z.array(RevisionSchema) }) },
   'memory.archive': { scope: 'user', params: ById, result: MemoryResult },
   'memory.restore': { scope: 'user', params: ById, result: MemoryResult },
+  'memory.confirm': { scope: 'user', params: ById, result: MemoryResult },
   'memory.delete': { scope: 'user', params: ById, result: Ok },
 
   'links.add': {

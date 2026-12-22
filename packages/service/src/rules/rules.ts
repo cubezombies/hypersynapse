@@ -1,6 +1,6 @@
 import { VaultError, ERROR_CODES, type ParamsOf, type Kind } from '@engram/protocol';
 import { tx } from '../store/db.js';
-import { MEMORY_COLUMNS, rowToMemory, requireMemory, setStatus } from '../memory/memories.js';
+import { MEMORY_COLUMNS, rowToMemory, requireMemory, setStatus, assertNoSecretInReason } from '../memory/memories.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 export function listRules(ctx: Ctx, { status }: ParamsOf<'rules.list'>) {
@@ -32,6 +32,7 @@ export function approveRule(ctx: Ctx, { id }: { id: string }) {
 export function rejectRule(ctx: Ctx, { id, reason }: ParamsOf<'rules.reject'>) {
   return tx(ctx.db, () => {
     requireProposedRule(ctx, id);
+    assertNoSecretInReason(reason);
     return { memory: setStatus(ctx, id, 'archived', { actor: 'user', reason: reason ?? 'rejected', event: 'rule_rejected' }) };
   });
 }

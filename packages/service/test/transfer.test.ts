@@ -168,3 +168,19 @@ test('a memory with an invalid date is refused', () => {
   const p = craft((doc) => { doc.memories[0].createdAt = 'not a date'; });
   expect(() => imp(fresh('vy'), p)).toThrow(expect.objectContaining({ code: 1007 }));
 });
+
+// Review 2026-12-22, item 17: imported memories keep their timeline.
+test("imported memories bring their own events; other memories' events stay behind", () => {
+  const src = fresh('vy');
+  const a = w(src, { title: 'Kept history' });
+  reviseMemory(src, { id: a.id, body: 'second body', reason: 'edit', actor: 'user' });
+  const p = file();
+  exp(src, p);
+  const dst = fresh('vy');
+  imp(dst, p);
+  const types = (dst.db.prepare('SELECT type FROM events WHERE memory_id = ? ORDER BY id').all(a.id) as any[]).map((e) => e.type);
+  expect(types).toEqual(['written', 'revised']);
+  // Re-importing adds nothing twice.
+  imp(dst, p);
+  expect((dst.db.prepare('SELECT count(*) AS n FROM events WHERE memory_id = ?').get(a.id) as any).n).toBe(2);
+});

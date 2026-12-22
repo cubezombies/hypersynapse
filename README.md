@@ -23,7 +23,7 @@ small standalone process over JSON-RPC on stdin/stdout. Nothing opens a socket a
 
 ## Development
 
-Requires Node ≥ 22.13 (developed on 26).
+Requires Node ≥ 25.5 (the single-executable build uses `--build-sea`; developed on 26).
 
 ```sh
 npm install

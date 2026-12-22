@@ -32,37 +32,42 @@ if (!args) {
   process.exit(2);
 }
 
-let vault: ReturnType<typeof openVault>;
+let opened: ReturnType<typeof openVault> | null = null;
 try {
-  vault = openVault(args.vault, args.app);
+  opened = openVault(args.vault, args.app);
 } catch (error) {
   const code = error instanceof VaultError ? error.code : ERROR_CODES.INTERNAL;
   const message = error instanceof Error ? error.message : String(error);
+  log(`cannot open the vault: ${message}`);
+  // One fatal line for the client; exit once it is flushed, with nothing else left to run.
+  process.exitCode = 1;
   process.stdout.write(JSON.stringify({ fatal: { code, message } }) + '\n', () => process.exit(1));
-  throw new Error('unreachable'); // keeps the type checker sure vault is assigned
 }
+if (opened) serve(opened, args);
 
-const ctx: Ctx = { db: vault.db, readOnly: vault.readOnly, appId: args.app, formatVersion: vault.formatVersion, now: () => new Date() };
-let closed = false;
-const finish = (code: number) => {
-  if (!closed) {
-    closed = true;
-    try { vault.close(); } catch (error) { log(`close failed: ${(error as Error).message}`); }
-  }
-  process.exit(code);
-};
+function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: string }): void {
+  const ctx: Ctx = { db: vault.db, readOnly: vault.readOnly, appId: args.app, formatVersion: vault.formatVersion, now: () => new Date() };
+  let closed = false;
+  const finish = (code: number) => {
+    if (!closed) {
+      closed = true;
+      try { vault.close(); } catch (error) { log(`close failed: ${(error as Error).message}`); }
+    }
+    process.exit(code);
+  };
 
-let shutdownRequested = false;
-const handlers: Handlers = {
-  ...createCoreHandlers({ requestShutdown: () => { shutdownRequested = true; } }),
-  ...registerHandlers()
-};
-const dispatch = createDispatcher(handlers, ctx);
+  let shutdownRequested = false;
+  const handlers: Handlers = {
+    ...createCoreHandlers({ requestShutdown: () => { shutdownRequested = true; } }),
+    ...registerHandlers()
+  };
+  const dispatch = createDispatcher(handlers, ctx);
 
-log(`vault open: app=${args.app} format=${vault.formatVersion}${vault.readOnly ? ' (read-only)' : ''}`);
-serveStdio(process.stdin, process.stdout, dispatch, {
-  lineMaxBytes: LIMITS.lineMaxBytes,
-  onResponse: () => { if (shutdownRequested) finish(0); }
-}).then(() => finish(0));
+  log(`vault open: app=${args.app} format=${vault.formatVersion}${vault.readOnly ? ' (read-only)' : ''}`);
+  serveStdio(process.stdin, process.stdout, dispatch, {
+    lineMaxBytes: LIMITS.lineMaxBytes,
+    onResponse: () => { if (shutdownRequested) finish(0); }
+  }).then(() => finish(0));
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => finish(0));
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => finish(0));
+}

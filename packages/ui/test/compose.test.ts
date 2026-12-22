@@ -46,3 +46,13 @@ test('warns about near matches after saving', async () => {
   await flush(); await flush();
   expect(root.textContent).toContain('Similar memory: Use tabs');
 });
+
+// Review 2026-12-22, item 18: the form allows what the service allows.
+test('the title field allows the full title length', async () => {
+  const { LIMITS } = await import('@engram/protocol/constants');
+  mockBridge({});
+  const root = document.createElement('div');
+  document.body.append(root);
+  await renderCompose(root, { onSaved: () => {} } as any);
+  expect(root.querySelector('#c-title')!.getAttribute('maxlength')).toBe(String(LIMITS.titleMax));
+});

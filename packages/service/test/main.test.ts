@@ -46,3 +46,12 @@ test('a vault that cannot be opened → one fatal JSON line, exit 1', async () =
   expect(r.code).toBe(1);
   expect(JSON.parse(r.stdout.trim())).toMatchObject({ fatal: { code: 1004 } });
 }, 30000);
+
+// Review 2026-12-22, item 14: a fatal open is reported cleanly, without an uncaught stack trace.
+test('a fatal open leaves no stack trace on stderr', async () => {
+  const vault = join(freshDir('fatal'), 'vault.db');
+  await run(['--vault', vault, '--app', 'vy'], [JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'shutdown', params: {} })]);
+  const r = await run(['--vault', vault, '--app', 'kindred'], []);
+  expect(r.code).toBe(1);
+  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[engram\] /);
+}, 30000);

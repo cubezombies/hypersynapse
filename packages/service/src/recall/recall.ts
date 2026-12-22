@@ -6,6 +6,7 @@ import { vectorsFor, cosine } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 interface Row { id: string; kind: Kind; title: string; body: string; trust: RecallItem['trust']; confidence: number; updated_at: string; priority: number | null }
+type Meta = Pick<Row, 'id' | 'confidence' | 'updated_at'>;
 
 const DAY_MS = 86_400_000;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -46,8 +47,8 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     const hits = db.prepare(`SELECT m.id, bm25(memories_fts) AS s FROM memories_fts f JOIN memories m ON m.seq = f.rowid
       WHERE memories_fts MATCH ? AND ${base}`).all(query, ...kindArgs) as Array<{ id: string; s: number }>;
     if (hits.length) {
-      const min = Math.min(...hits.map((h) => h.s));
-      const max = Math.max(...hits.map((h) => h.s));
+      let min = Infinity, max = -Infinity;
+      for (const h of hits) { if (h.s < min) min = h.s; if (h.s > max) max = h.s; }
       for (const h of hits) text.set(h.id, max === min ? 1 : (max - h.s) / (max - min));
     }
   }
@@ -61,8 +62,9 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     for (const [id, v] of vectors) vec.set(id, clamp01(cosine(q, v)));
   }
 
-  const allCandidates = db.prepare(`SELECT m.id, m.kind, m.title, m.body, m.trust, m.confidence, m.updated_at, m.priority FROM memories m WHERE ${base}`)
-    .all(...kindArgs) as unknown as Row[];
+  // Score on metadata only; bodies are read just for the memories the budget loop looks at.
+  const allCandidates = db.prepare(`SELECT m.id, m.confidence, m.updated_at FROM memories m WHERE ${base}`)
+    .all(...kindArgs) as unknown as Meta[];
   let searchMode: 'hybrid' | 'text' | 'hybrid-partial' = 'text';
   if (hybrid) searchMode = allCandidates.every((r) => vectors.has(r.id)) ? 'hybrid' : 'hybrid-partial';
 
@@ -83,8 +85,10 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
 
   const memories: RecallItem[] = [];
   let usedTokens = 0;
-  for (const { r, score } of scored) {
+  const full = db.prepare('SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories WHERE id = ?');
+  for (const { r: meta, score } of scored) {
     if (memories.length >= limit) break;
+    const r = full.get(meta.id) as unknown as Row;
     const cost = tokenEstimate(r, charsPerToken);
     // Skip what doesn't fit rather than stop: one long memory must not hide shorter ones below it.
     if (usedTokens + cost + rulesTokenEstimate > p.tokenBudget) continue;
