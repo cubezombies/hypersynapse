@@ -212,7 +212,8 @@ Only `renderer` needs a GPU, so the rest is tested without one.
 - **A real browser** (headless Edge) with the built window, its CSP and a demo vault: dots are drawn, a chosen memory
   is clicked open, keyboard-only use works, both themes and reduced motion render, the fallback appears without WebGL,
   and the console is clean. The last Graph bug passed every simulated test, so this check is required.
-- Picking at 50,000: at 40×, every sampled dot that is in view can be clicked individually, as in the prototype.
+- Picking at 50,000: at 40×, at least 97 of 100 sampled dots open with one click and the rest from a list of 2 or 3
+  (two memories can line up exactly from one side); at 80× all of them open with one click.
 - By the owner: a look on the real PC. By a weaker machine: untested until one is available, and reported as such.
 
 ## 13. Left to the builder
