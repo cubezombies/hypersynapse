@@ -6,6 +6,7 @@ import { appendEvent } from '../events/events.js';
 import { vectorsFor, cosine } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 import { creditLesson } from '../learning/lessons.js';
+import { learnTogether } from '../learning/associations.js';
 import { provenLessons } from '../learning/state.js';
 import { getSetting } from '../settings/settings.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
@@ -165,6 +166,7 @@ export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recal
       updated += changed;
       if (changed) creditLesson(ctx, id, helpful ? 1 : -1);
     }
+    learnTogether(ctx, memoryIds, helpful);
     markUsed(ctx.db, new Set(memoryIds), ctx.now());
     return { updated };
   });

@@ -4,6 +4,7 @@ import { takeBackup, backupDue, rotateBackups, SCHEDULE_SLACK_MS } from '../back
 import { serialized } from './flight.js';
 import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
 import { startCheckpointer } from '../store/checkpointer.js';
+import { pruneAssociations } from '../learning/associations.js';
 import { promoteWaiting } from '../learning/lessons.js';
 import { compactRecalls } from '../retention/compact.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
@@ -67,7 +68,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
       await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });
       await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
       await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
-      await step('learning', () => { result.promoted = promoteWaiting(ctx); });
+      await step('learning', () => { result.promoted = promoteWaiting(ctx); pruneAssociations(ctx); });
     } finally {
       await checkpointer?.stop();
     }
