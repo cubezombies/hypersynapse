@@ -159,7 +159,10 @@ hosts need no Node install [call].
 1. **Secret scan.** Refuse content matching key, token or password patterns (the error names the pattern
    type, never the value).
 2. **Trust.** Content the model learned from external sources is stored `untrusted` and can never be
-   `kind: rule`.
+   `kind: rule`. *Amended 2026-12-22 (review item 2, owner decision):* everything with `origin: model` is
+   stored `untrusted`, because the model cannot vouch for itself. A model rule may be untrusted, but only as
+   `proposed`; approval makes it `trusted`. A rule that binds at once (a user rule) must be trusted, and only
+   trusted rules are ever active, including after an import.
 3. **Rules.** `origin: user` → `active`. `origin: model` → `proposed`; becomes binding only through
    `rules.approve` (a user action in the host or the vault UI).
 4. **Duplicates and contradictions.** The vault returns near matches (by embedding similarity and full-text

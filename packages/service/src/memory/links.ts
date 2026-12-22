@@ -15,7 +15,12 @@ export function addLink(ctx: Ctx, { from, to, type }: { from: string; to: string
   if (from === to) throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'a memory cannot link to itself', { from, to });
   return tx(ctx.db, () => {
     const source = requireMemory(ctx.db, from);
-    requireMemory(ctx.db, to);
+    const target = requireMemory(ctx.db, to);
+    // Superseding switches the target off. Only a trusted user memory may do that to a rule or a trusted memory,
+    // so neither the model nor learned content can unbind what the user set.
+    if (type === 'supersedes' && (target.kind === 'rule' || target.trust === 'trusted') && !(source.origin === 'user' && source.trust === 'trusted')) {
+      throw new VaultError(ERROR_CODES.NOT_ALLOWED, 'only a trusted user memory may supersede a rule or a trusted memory', { from, to });
+    }
     const existing = ctx.db.prepare('SELECT id, from_id, to_id, type, created_at FROM links WHERE from_id = ? AND to_id = ? AND type = ?')
       .get(from, to, type) as LinkRow | undefined;
     if (existing) return { link: toLink(existing) };

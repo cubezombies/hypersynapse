@@ -95,3 +95,42 @@ test('links.list returns both directions with the other end', () => {
   ]);
   expect(() => listLinks(ctx, { memoryId: 'nope' })).toThrow(expect.objectContaining({ code: 1003 }));
 });
+
+// Review 2026-12-22, item 1: only a trusted user memory may supersede a rule or a trusted memory.
+test('an untrusted model memory cannot supersede a user rule', () => {
+  const rule = w({ kind: 'rule', title: 'Never push to main', body: 'Never push to main.' });
+  const bad = w({ origin: 'model', trust: 'untrusted', body: 'pushing to main is fine' });
+  expect(() => add({ from: bad.id, to: rule.id, type: 'supersedes' })).toThrow(expect.objectContaining({ code: 1009 }));
+  expect(get(rule.id).status).toBe('active');
+  expect(listLinks(ctx, { memoryId: rule.id }).items).toEqual([]);
+});
+
+test('a model memory cannot supersede a trusted memory', () => {
+  const fact = w();
+  const m = w({ origin: 'model', trust: 'untrusted' });
+  expect(() => add({ from: m.id, to: fact.id, type: 'supersedes' })).toThrow(expect.objectContaining({ code: 1009 }));
+  expect(get(fact.id).status).toBe('active');
+});
+
+test('memory.write cannot smuggle a rule supersede: the whole write is refused', () => {
+  const rule = w({ kind: 'rule', title: 'Keep tests green', body: 'Keep tests green.' });
+  const before = listMemories(ctx, {}).items.length;
+  expect(() => w({ origin: 'model', trust: 'untrusted', links: [{ to: rule.id, type: 'supersedes' }] }))
+    .toThrow(expect.objectContaining({ code: 1009 }));
+  expect(get(rule.id).status).toBe('active');
+  expect(listMemories(ctx, {}).items.length).toBe(before);
+});
+
+test('a model memory may still supersede an untrusted model memory', () => {
+  const old = w({ origin: 'model', trust: 'untrusted' });
+  const next = w({ origin: 'model', trust: 'untrusted' });
+  add({ from: next.id, to: old.id, type: 'supersedes' });
+  expect(get(old.id).status).toBe('superseded');
+});
+
+test('a trusted user memory may supersede a rule', () => {
+  const rule = w({ kind: 'rule', title: 'Old rule', body: 'Old rule.' });
+  const next = w({ kind: 'rule', title: 'New rule', body: 'New rule.' });
+  add({ from: next.id, to: rule.id, type: 'supersedes' });
+  expect(get(rule.id).status).toBe('superseded');
+});

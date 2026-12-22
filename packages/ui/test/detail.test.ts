@@ -74,6 +74,21 @@ test('archive calls memory.archive', async () => {
   expect(spy.mock.calls.some(([m, p]) => m === 'memory.archive' && (p as any).id === mem.id)).toBe(true);
 });
 
+test('a superseded memory offers Restore, which calls memory.restore', async () => {
+  const gone = { ...mem, status: 'superseded' };
+  const spy = mockCall('memory.get', gone, { 'memory.restore': { memory: { ...mem, status: 'active' } } });
+  await renderDetail(root, mem.id);
+  byText(root, 'button', 'Restore')!.click();
+  await flush();
+  expect(spy.mock.calls.some(([m, p]) => m === 'memory.restore' && (p as any).id === mem.id)).toBe(true);
+});
+
+test('an active memory has no Restore button', async () => {
+  mockCall('memory.get', mem);
+  await renderDetail(root, mem.id);
+  expect(byText(root, 'button', 'Restore')).toBeFalsy();
+});
+
 test('a failed load shows the error in place', async () => {
   mockCall('memory.get', () => { throw Object.assign(new Error('no memory with id x'), { code: 1003 }); });
   await renderDetail(root, 'x');

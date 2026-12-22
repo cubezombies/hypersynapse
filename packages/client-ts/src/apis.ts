@@ -6,7 +6,8 @@ type Fn<M extends MethodName> = (params: ParamsOf<M>) => Promise<ResultOf<M>>;
 type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 
 export interface ModelApi {
-  write(params: Optional<Omit<ParamsOf<'memory.write'>, 'origin'>, 'trust'>): Promise<ResultOf<'memory.write'>>;
+  /** Always stored as origin 'model', trust 'untrusted'; a rule becomes a proposal for the user to approve. */
+  write(params: Omit<ParamsOf<'memory.write'>, 'origin' | 'trust'>): Promise<ResultOf<'memory.write'>>;
   get: Fn<'memory.get'>;
   list: Fn<'memory.list'>;
   addLink: Fn<'links.add'>;
@@ -25,6 +26,7 @@ export interface UserApi {
   revise: Fn<'memory.revise'>;
   history: Fn<'memory.history'>;
   archive: Fn<'memory.archive'>;
+  restore: Fn<'memory.restore'>;
   delete: Fn<'memory.delete'>;
   addLink: Fn<'links.add'>;
   removeLink: Fn<'links.remove'>;
@@ -64,7 +66,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
   // A plain, frozen object holding only model-scope functions: nothing reaches a user method from here,
   // not by property, prototype or a generic call.
   const modelApi: ModelApi = Object.freeze({
-    write: (p: Parameters<ModelApi['write']>[0]) => call('memory.write', { ...p, origin: 'model', trust: p.trust ?? 'untrusted' } as ParamsOf<'memory.write'>),
+    write: (p: Parameters<ModelApi['write']>[0]) => call('memory.write', { ...p, origin: 'model', trust: 'untrusted' } as ParamsOf<'memory.write'>),
     get: bind('memory.get'),
     list: bind('memory.list'),
     addLink: bind('links.add'),
@@ -83,6 +85,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     revise: bind('memory.revise'),
     history: bind('memory.history'),
     archive: bind('memory.archive'),
+    restore: bind('memory.restore'),
     delete: bind('memory.delete'),
     addLink: bind('links.add'),
     removeLink: bind('links.remove'),

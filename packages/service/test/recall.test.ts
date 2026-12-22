@@ -142,3 +142,13 @@ test('unicode round-trip and search', () => {
   expect(find('Ñandú').memories.map((m) => m.id)).toEqual([ids[2]]);
   expect(Number.isFinite(find('😀 所有権').usedTokens)).toBe(true);
 });
+
+// Review 2026-12-22, item 4: one memory too large for the budget must not hide the ones that fit.
+test('a top hit too large for the budget is skipped, smaller hits still fill', () => {
+  const big = w({ title: 'rust big', body: 'rust '.repeat(3000), embedding: { modelId: 'm', vector: [1, 0, 0] } }).id;
+  const small = w({ title: 'rust small', body: 'short', embedding: { modelId: 'm', vector: [0.8, 0.6, 0] } }).id;
+  const r = recall({ query: 'rust', queryEmbedding: [1, 0, 0], modelId: 'm', tokenBudget: 200 });
+  expect(r.memories.map((m) => m.id)).toEqual([small]);
+  expect(r.memories.map((m) => m.id)).not.toContain(big);
+  expect(r.usedTokens).toBeLessThanOrEqual(200);
+});

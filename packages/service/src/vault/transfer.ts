@@ -90,8 +90,9 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
 
     for (const m of file.memories as Memory[]) {
       if (exists.get(m.id)) { skipped += 1; continue; }
-      // An approval belongs to the app that gave it: another app's active model rule comes in as a proposal.
-      const status = foreign && m.kind === 'rule' && m.origin === 'model' && m.status === 'active' ? 'proposed' : m.status;
+      // An approval belongs to the app that gave it, and only trusted rules bind: another app's active rule, or
+      // an untrusted one from anywhere, comes in as a proposal for this vault's user to approve.
+      const status = m.kind === 'rule' && m.status === 'active' && (foreign || m.trust !== 'trusted') ? 'proposed' : m.status;
       insert.run(m.id, m.kind, m.title, m.body, JSON.stringify(m.tags), status, m.origin, m.trust, m.confidence, m.priority,
         m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount);
       added.add(m.id);

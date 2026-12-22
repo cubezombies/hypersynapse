@@ -99,7 +99,10 @@ function initialConfidence(p: ParamsOf<'memory.write'>): number {
 export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
   const tags = p.tags ?? [];
   assertNoSecrets(p.title, p.body, tags);
-  if (p.kind === 'rule' && p.trust === 'untrusted') {
+  // The model cannot vouch for itself: whatever it writes is untrusted until the user approves or confirms it.
+  if (p.origin === 'model') p = { ...p, trust: 'untrusted' };
+  // A rule that would bind at once (a user rule) must be trusted; a model rule only becomes a proposal.
+  if (p.kind === 'rule' && p.trust === 'untrusted' && p.origin !== 'model') {
     throw new VaultError(ERROR_CODES.UNTRUSTED_RULE, 'a rule cannot come from untrusted content');
   }
   const status = p.kind === 'rule' && p.origin === 'model' ? 'proposed' : 'active';
@@ -216,6 +219,18 @@ export function archiveMemory(ctx: Ctx, { id }: { id: string }) {
   return tx(ctx.db, () => ({ memory: setStatus(ctx, id, 'archived', { actor: 'user', reason: 'archived', event: 'archived' }) }));
 }
 
+/** User action: bring a superseded or archived memory back. An untrusted rule returns as a proposal, never binding. */
+export function restoreMemory(ctx: Ctx, { id }: { id: string }) {
+  return tx(ctx.db, () => {
+    const m = requireMemory(ctx.db, id);
+    if (m.status !== 'superseded' && m.status !== 'archived') {
+      throw new VaultError(ERROR_CODES.INVALID_PARAMS, `only a superseded or archived memory can be restored (status is ${m.status})`, { id });
+    }
+    const status = m.kind === 'rule' && m.trust !== 'trusted' ? 'proposed' : 'active';
+    return { memory: setStatus(ctx, id, status, { actor: 'user', reason: 'restored', event: 'revised' }) };
+  });
+}
+
 export function deleteMemory(ctx: Ctx, { id }: { id: string }) {
   return tx(ctx.db, () => {
     const m = requireMemory(ctx.db, id);
@@ -233,6 +248,7 @@ export function memoryHandlers(): Handlers {
     'memory.revise': (p, ctx) => reviseMemory(ctx, p),
     'memory.history': (p, ctx) => memoryHistory(ctx, p),
     'memory.archive': (p, ctx) => archiveMemory(ctx, p),
+    'memory.restore': (p, ctx) => restoreMemory(ctx, p),
     'memory.delete': (p, ctx) => deleteMemory(ctx, p)
   };
 }

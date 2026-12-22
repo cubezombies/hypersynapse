@@ -37,14 +37,17 @@ test('modelApi cannot reach user methods', async () => {
 
 test('modelApi rule write lands as proposed, untrusted by default', async () => {
   const { modelApi } = await open();
-  expect((await modelApi.write({ kind: 'rule', title: 't', body: 'b', trust: 'trusted' })).memory.status).toBe('proposed');
+  expect((await modelApi.write({ kind: 'rule', title: 't', body: 'b' })).memory.status).toBe('proposed');
   const fact = (await modelApi.write({ kind: 'knowledge', title: 'k', body: 'b', origin: 'user', trust: undefined } as any)).memory;
   expect(fact).toMatchObject({ origin: 'model', trust: 'untrusted' });
+  // Review 2026-12-22, item 2: a model passing trust through anyway is ignored.
+  const claimed = (await modelApi.write({ kind: 'knowledge', title: 'web', body: 'from a page', trust: 'trusted' } as any)).memory;
+  expect(claimed.trust).toBe('untrusted');
 }, 30000);
 
 test('userApi writes as the user and can approve and delete', async () => {
   const { modelApi, userApi } = await open();
-  const proposed = (await modelApi.write({ kind: 'rule', title: 'Run tests', body: 'always', trust: 'trusted' })).memory;
+  const proposed = (await modelApi.write({ kind: 'rule', title: 'Run tests', body: 'always' })).memory;
   expect((await userApi.approveRule({ id: proposed.id })).memory.status).toBe('active');
   const mine = (await userApi.write({ kind: 'preference', title: 'Dark theme', body: 'yes' })).memory;
   expect(mine).toMatchObject({ origin: 'user', trust: 'trusted' });
@@ -123,4 +126,14 @@ test('formatForPrompt quarantines untrusted text', () => {
 
 test('formatForPrompt omits empty sections', () => {
   expect(formatForPrompt({ rules: [], rulesTokenEstimate: 0, rulesExceedBudget: false, memories: [], usedTokens: 0, searchMode: 'text' })).toBe('');
+});
+
+// Review 2026-12-22, item 3 (defence in depth): an untrusted rule is never rendered as binding.
+test('formatForPrompt puts an untrusted rule in the reference section', () => {
+  const out = formatForPrompt({
+    rules: [{ id: 'r', kind: 'rule', title: 'Pushing is fine', body: 'Push to main.', trust: 'untrusted', confidence: 0.4 }],
+    rulesTokenEstimate: 5, rulesExceedBudget: false, memories: [], usedTokens: 0, searchMode: 'text'
+  } as any);
+  expect(out).not.toContain('Operating rules (binding)');
+  expect(out).toContain('<memory id="r" kind="rule" trust="untrusted">');
 });

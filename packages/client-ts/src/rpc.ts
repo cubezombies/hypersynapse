@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { VaultError, ERROR_CODES, LIMITS } from '@engram/protocol';
 
 interface Pending { resolve(v: unknown): void; reject(e: unknown): void; timer: NodeJS.Timeout }
 
@@ -11,6 +11,13 @@ export class RpcChannel {
 
   call(method: string, params: unknown): Promise<unknown> {
     const id = this.nextId++;
+    const line = JSON.stringify({ jsonrpc: '2.0', id, method, params: params ?? {} });
+    // The service refuses lines over the limit; say so now rather than send megabytes to be discarded.
+    const bytes = Buffer.byteLength(line, 'utf8');
+    if (bytes > LIMITS.lineMaxBytes) {
+      return Promise.reject(new VaultError(ERROR_CODES.REQUEST_TOO_LARGE,
+        `${method} request is ${bytes} bytes, over the ${LIMITS.lineMaxBytes}-byte limit; send fewer items per call`, { bytes, limit: LIMITS.lineMaxBytes }));
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
@@ -18,7 +25,7 @@ export class RpcChannel {
       }, this.timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       try {
-        this.write(JSON.stringify({ jsonrpc: '2.0', id, method, params: params ?? {} }) + '\n');
+        this.write(line + '\n');
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(id);

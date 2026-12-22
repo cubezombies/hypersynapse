@@ -11,7 +11,8 @@ export const ERROR_CODES = {
   VAULT_READ_ONLY: 1005,
   PROTOCOL_MISMATCH: 1006,
   IMPORT_INVALID: 1007,
-  REQUEST_TOO_LARGE: 1008
+  REQUEST_TOO_LARGE: 1008,
+  NOT_ALLOWED: 1009
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

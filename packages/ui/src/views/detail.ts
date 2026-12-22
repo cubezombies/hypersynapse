@@ -15,7 +15,7 @@ const badge = (text: string, tone = '') => el('span', { class: `badge ${tone}`.t
 const field = (label: string, value: string) => el('div', { class: 'field' }, el('dt', {}, label), el('dd', {}, value));
 const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
-/** The full record for one memory, with edit, archive and delete. */
+/** The full record for one memory, with edit, archive, restore and delete. */
 export async function renderDetail(container: HTMLElement, memoryId: string, opts: DetailOptions = {}): Promise<void> {
   clear(container);
   container.append(el('p', { class: 'muted', 'aria-live': 'polite' }, 'Loading…'));
@@ -108,6 +108,8 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
 
   const actions = el('div', { class: 'actions' },
     button('Edit', edit),
+    memory.status === 'superseded' || memory.status === 'archived'
+      ? button('Restore', () => void run(() => api.restore({ id: memory.id }), rerender)) : null,
     memory.status !== 'archived' ? button('Archive', () => void run(() => api.archive({ id: memory.id }), rerender)) : null,
     button('Delete', del, 'danger-quiet')
   );

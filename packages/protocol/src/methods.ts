@@ -4,7 +4,7 @@ import { KINDS, STATUSES, ORIGINS, TRUST, LINK_TYPES, EVENT_TYPES, LIMITS } from
 // ---- shared pieces -------------------------------------------------------------------------------
 
 const Id = z.string().min(1).max(128);
-const Iso = z.string();
+const Iso = z.iso.datetime({ offset: true });
 export const KindSchema = z.enum(KINDS);
 export const StatusSchema = z.enum(STATUSES);
 export const OriginSchema = z.enum(ORIGINS);
@@ -165,6 +165,7 @@ export const METHODS = {
   },
   'memory.history': { scope: 'user', params: ById, result: z.object({ items: z.array(RevisionSchema) }) },
   'memory.archive': { scope: 'user', params: ById, result: MemoryResult },
+  'memory.restore': { scope: 'user', params: ById, result: MemoryResult },
   'memory.delete': { scope: 'user', params: ById, result: Ok },
 
   'links.add': {

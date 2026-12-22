@@ -1,6 +1,7 @@
-import { test, expect, beforeEach, afterEach } from 'vitest';
+import { test, expect, beforeEach, afterEach, describe } from 'vitest';
 import { vaultCtx, catchErr } from './memHarness.js';
-import { writeMemory, getMemory, listMemories, reviseMemory, memoryHistory, archiveMemory, deleteMemory } from '../src/memory/memories.js';
+import { writeMemory, getMemory, listMemories, reviseMemory, memoryHistory, archiveMemory, deleteMemory, restoreMemory } from '../src/memory/memories.js';
+import { addLink } from '../src/memory/links.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
 
@@ -22,8 +23,18 @@ test('user rule is active, model rule is proposed', () => {
   expect(write({ kind: 'rule', title: 'Run tests first', body: '…', origin: 'model', trust: 'trusted' }).memory.status).toBe('proposed');
 });
 
-test('untrusted rule refused', () => {
-  expect(() => write({ kind: 'rule', title: 't', body: 'b', origin: 'model', trust: 'untrusted' })).toThrow(expect.objectContaining({ code: 1002 }));
+test('a user rule from untrusted content is refused', () => {
+  expect(() => write({ kind: 'rule', title: 't', body: 'b', origin: 'user', trust: 'untrusted' })).toThrow(expect.objectContaining({ code: 1002 }));
+});
+
+// Review 2026-12-22, item 2: the model cannot vouch for itself.
+test('a model rule is stored untrusted and proposed', () => {
+  expect(write({ kind: 'rule', title: 't', body: 'b', origin: 'model', trust: 'untrusted' }).memory).toMatchObject({ status: 'proposed', trust: 'untrusted' });
+});
+
+test('model writes are stored untrusted even when they claim trusted', () => {
+  expect(write({ kind: 'knowledge', title: 'k', body: 'b', origin: 'model', trust: 'trusted' }).memory.trust).toBe('untrusted');
+  expect(write({ kind: 'rule', title: 'r', body: 'b', origin: 'model', trust: 'trusted' }).memory.trust).toBe('untrusted');
 });
 
 test('secret refused, value not echoed', () => {
@@ -42,7 +53,7 @@ test('secret in tags refused', () => {
 
 test('initial confidence by origin/trust', () => {
   expect(w({ origin: 'user', trust: 'trusted' }).confidence).toBe(0.9);
-  expect(w({ origin: 'model', trust: 'trusted' }).confidence).toBe(0.6);
+  expect(w({ origin: 'model', trust: 'trusted' }).confidence).toBe(0.4); // the model cannot vouch for itself (review 2026-12-22);
   expect(w({ origin: 'model', trust: 'untrusted' }).confidence).toBe(0.4);
   expect(w({ origin: 'import', trust: 'trusted', confidence: 0.77 }).confidence).toBe(0.77);
 });
@@ -120,7 +131,7 @@ test('list filters by kind, status, trust and tags', () => {
   w({ kind: 'rule', origin: 'model', trust: 'trusted' });
   expect(listMemories(ctx, { kinds: ['lesson'] }).items).toHaveLength(2);
   expect(listMemories(ctx, { tags: ['a', 'b'] }).items).toHaveLength(1);
-  expect(listMemories(ctx, { trust: ['untrusted'] }).items).toHaveLength(1);
+  expect(listMemories(ctx, { trust: ['untrusted'] }).items).toHaveLength(2);
   expect(listMemories(ctx, { status: ['proposed'] }).items).toHaveLength(1);
 });
 
@@ -128,4 +139,32 @@ test('write is atomic: a failing link leaves no memory and no written event', ()
   expect(() => w({ links: [{ to: 'missing-id', type: 'about' }] })).toThrow();
   expect(listMemories(ctx, {}).items).toHaveLength(0);
   expect(rawEvents()).toHaveLength(0);
+});
+
+// Review 2026-12-22, item 1: a user-scope way back from superseded or archived.
+describe('memory.restore', () => {
+  test('restores a superseded memory to active, with a revision', () => {
+    const a = w(), b = w();
+    addLink(ctx, { from: b.id, to: a.id, type: 'supersedes' });
+    const { memory } = restoreMemory(ctx, { id: a.id });
+    expect(memory.status).toBe('active');
+    expect(memoryHistory(ctx, { id: a.id }).items.find((r) => r.reason === 'restored')).toEqual(expect.objectContaining({ actor: 'user', changes: { status: { from: 'superseded', to: 'active' } } }));
+  });
+
+  test('restores an archived memory', () => {
+    const a = w();
+    archiveMemory(ctx, { id: a.id });
+    expect(restoreMemory(ctx, { id: a.id }).memory.status).toBe('active');
+  });
+
+  test('an untrusted rule comes back as proposed, never active', () => {
+    const r = w({ kind: 'rule', origin: 'model', trust: 'trusted' });
+    ctx.db.prepare("UPDATE memories SET trust = 'untrusted' WHERE id = ?").run(r.id); // as an old import could leave it
+    archiveMemory(ctx, { id: r.id });
+    expect(restoreMemory(ctx, { id: r.id }).memory.status).toBe('proposed');
+  });
+
+  test('restoring an active memory is refused', () => {
+    expect(() => restoreMemory(ctx, { id: w().id })).toThrow(expect.objectContaining({ code: -32602 }));
+  });
 });

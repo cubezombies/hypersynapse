@@ -50,8 +50,16 @@ export function serveStdio(
     track(dispatch(req).then((res) => write(req, res)));
   };
 
-  const tooLarge = () => {
-    track(write(null, errorResponse(null, ERROR_CODES.REQUEST_TOO_LARGE, `request line exceeds ${options.lineMaxBytes} bytes`)));
+  // The id sits near the start of a request line; recover it so the caller hears back instead of timing out.
+  const idFrom = (head: Buffer): string | number | null => {
+    const m = /"id"\s*:\s*(-?\d+|"(?:[^"\\]|\\.){0,128}")/.exec(head.toString('utf8'));
+    if (!m) return null;
+    try { return JSON.parse(m[1]) as string | number; } catch { return null; }
+  };
+
+  const tooLarge = (head: Buffer) => {
+    const id = idFrom(head);
+    track(write(null, errorResponse(id, ERROR_CODES.REQUEST_TOO_LARGE, `request line exceeds ${options.lineMaxBytes} bytes`)));
   };
 
   return new Promise<void>((resolve) => {
@@ -63,9 +71,10 @@ export function serveStdio(
         if (!discarding) {
           if (size + piece.length > options.lineMaxBytes) {
             discarding = true;
+            const head = Buffer.concat([...parts, piece.subarray(0, 512)]).subarray(0, 512);
             parts = [];
             size = 0;
-            tooLarge();
+            tooLarge(head);
           } else {
             parts.push(piece);
             size += piece.length;

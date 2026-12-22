@@ -38,10 +38,13 @@ restarts it, up to `maxRestarts` (default 3) within 60 s. After that it stays do
 `feedback`, `listRules`, `missingEmbeddings` and `putEmbeddings`. It is a plain frozen object, so a model's
 tools cannot reach a user method through it by any route. Expose these as the model's memory tools.
 
-- `modelApi.write` always stores `origin: 'model'` and defaults to `trust: 'untrusted'`. Pass
-  `trust: 'trusted'` only for what the model concluded itself, never for text it read from files, web pages or
-  tool output.
-- A rule the model writes is stored as `proposed` and binds nothing until the user approves it.
+- `modelApi.write` always stores `origin: 'model'` and `trust: 'untrusted'`. It takes no trust argument: the
+  model cannot vouch for itself, and the service enforces this for every `origin: 'model'` write.
+- A rule the model writes is stored as `proposed` and binds nothing until the user approves it. Approval marks it
+  `trusted`. Only a trusted rule is ever active.
+- Superseding switches a memory off, so only a trusted user memory may supersede a rule or a trusted memory.
+  The model gets `NOT_ALLOWED` if it tries. The user can bring back a superseded or archived memory with
+  `userApi.restore`.
 - Writes containing credentials are refused with `SECRET_DETECTED`; the error says which kind, never the value.
 - `write` returns `nearMatches`, similar memories that already exist. Show them, or have the model revise or
   link instead of duplicating.
@@ -76,7 +79,7 @@ The vault never runs a model. The host embeds text and hands over the numbers:
 ```ts
 let batch;
 do {
-  batch = await vault.modelApi.missingEmbeddings({ modelId: 'embeddinggemma-2', limit: 64 });
+  batch = await vault.modelApi.missingEmbeddings({ modelId: 'embeddinggemma-2', limit: 32 });
   const vectors = await embed(batch.items.map((i) => i.text));
   if (batch.items.length) {
     await vault.modelApi.putEmbeddings({ items: batch.items.map((i, k) => ({ memoryId: i.memoryId, modelId: 'embeddinggemma-2', vector: vectors[k] })) });
@@ -87,6 +90,10 @@ do {
 All vectors for one `modelId` must have the same dimensions. To change the embedding model, use a new
 `modelId`; old vectors stay until you delete them. Pass the same `modelId` and a `queryEmbedding` to `recall`
 for hybrid search. `searchMode` reports `hybrid`, `hybrid-partial` (some memories still lack vectors) or `text`.
+
+Each request must fit on one line of at most 1 MiB, and a vector costs about 20 bytes per dimension as JSON.
+Keep `putEmbeddings` batches to about 32 vectors up to 1,024 dimensions, and to 8 at 4,096 dimensions. A request
+over the limit is refused at once with `REQUEST_TOO_LARGE`: send fewer items per call.
 
 ## 6. Hosting the vault UI
 

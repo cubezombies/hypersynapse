@@ -129,3 +129,42 @@ test('export will not overwrite', () => {
   expect(existsSync(p)).toBe(true);
   expect(() => exp(v, p)).toThrow(expect.objectContaining({ code: -32602 }));
 });
+
+// Review 2026-12-22, item 3: an import never brings in a rule that binds without this vault's approval.
+function craft(mutate: (doc: any) => void): string {
+  const src = fresh('vy');
+  w(src, { kind: 'rule', title: 'Imported rule', body: 'Do the thing.' });
+  const p = file();
+  exp(src, p);
+  const doc = JSON.parse(readFileSync(p, 'utf8'));
+  mutate(doc);
+  writeFileSync(p, JSON.stringify(doc));
+  return p;
+}
+const ruleOf = (ctx: Ctx) => list(ctx).items.find((m) => m.kind === 'rule')!;
+
+test('an untrusted active rule in the file arrives as a proposal', () => {
+  const p = craft((doc) => { doc.memories[0].trust = 'untrusted'; });
+  const dst = fresh('vy');
+  imp(dst, p);
+  expect(ruleOf(dst)).toMatchObject({ status: 'proposed', trust: 'untrusted' });
+});
+
+test("another app's active user rule arrives as a proposal", () => {
+  const p = craft(() => {});
+  const dst = fresh('kindred');
+  imp(dst, p);
+  expect(ruleOf(dst).status).toBe('proposed');
+});
+
+test("this app's own trusted active rule stays active on restore", () => {
+  const p = craft(() => {});
+  const dst = fresh('vy');
+  imp(dst, p);
+  expect(ruleOf(dst).status).toBe('active');
+});
+
+test('a memory with an invalid date is refused', () => {
+  const p = craft((doc) => { doc.memories[0].createdAt = 'not a date'; });
+  expect(() => imp(fresh('vy'), p)).toThrow(expect.objectContaining({ code: 1007 }));
+});

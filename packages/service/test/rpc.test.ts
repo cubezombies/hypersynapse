@@ -69,6 +69,13 @@ test('pipelined requests resolve by id', async () => {
   expect(h.responses.map((r) => r.id)).not.toEqual(ids);
 });
 
+test('oversized request answers with its own id, so the caller is not left waiting', async () => {
+  h = harness();
+  const next = h.nextResponse();
+  h.input.write('{"jsonrpc":"2.0","id":7,"method":"embeddings.put","params":{"x":"' + 'x'.repeat(1048577) + '"}}\n');
+  expect(await next).toMatchObject({ id: 7, error: { code: 1008 } });
+});
+
 test('oversized line → REQUEST_TOO_LARGE, then serves next', async () => {
   h = harness();
   const next = h.nextResponse();

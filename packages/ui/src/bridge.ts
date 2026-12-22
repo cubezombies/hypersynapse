@@ -24,6 +24,7 @@ export const api = {
   revise: fn('memory.revise'),
   history: fn('memory.history'),
   archive: fn('memory.archive'),
+  restore: fn('memory.restore'),
   delete: fn('memory.delete'),
   addLink: fn('links.add'),
   removeLink: fn('links.remove'),

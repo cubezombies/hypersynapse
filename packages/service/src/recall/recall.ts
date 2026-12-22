@@ -86,7 +86,8 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   for (const { r, score } of scored) {
     if (memories.length >= limit) break;
     const cost = tokenEstimate(r, charsPerToken);
-    if (usedTokens + cost + rulesTokenEstimate > p.tokenBudget) break;
+    // Skip what doesn't fit rather than stop: one long memory must not hide shorter ones below it.
+    if (usedTokens + cost + rulesTokenEstimate > p.tokenBudget) continue;
     memories.push(toItem(r, score));
     usedTokens += cost;
   }
