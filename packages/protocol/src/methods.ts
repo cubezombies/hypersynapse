@@ -53,6 +53,16 @@ export const RevisionSchema = z.object({
 
 export const NearMatchSchema = z.object({ id: Id, title: z.string(), kind: KindSchema, score: z.number() });
 
+/** Why a memory was recalled: its score by signal (the parts add up to it), and what brought it in by association. */
+export const WhySchema = z.object({
+  similarity: z.number(),
+  text: z.number(),
+  confidence: z.number(),
+  recency: z.number(),
+  association: z.number(),
+  via: Id.nullable()
+});
+
 export const RecallItemSchema = z.object({
   id: Id,
   kind: KindSchema,
@@ -60,7 +70,9 @@ export const RecallItemSchema = z.object({
   body: z.string(),
   trust: TrustSchema,
   confidence: Confidence,
-  score: z.number().optional()
+  score: z.number().optional(),
+  // Null for what no query reached: rules and reserved lessons.
+  why: WhySchema.nullable().optional()
 });
 
 export const EventSchema = z.object({
@@ -299,7 +311,8 @@ export const METHODS = {
       query: z.string().max(LIMITS.bodyMax),
       queryEmbedding: Vector.optional(),
       modelId: z.string().min(1).optional(),
-      tokenBudget: z.number().int().min(0),
+      // Omitted: the vault's recall.tokenBudget (and recall.limit) settings apply.
+      tokenBudget: z.number().int().min(0).optional(),
       kinds: z.array(KindSchema).optional(),
       limit: z.number().int().min(1).max(50).optional(),
       charsPerToken: z.number().positive().optional()

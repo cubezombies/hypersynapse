@@ -3506,8 +3506,7 @@ Params:
     }
   },
   "required": [
-    "query",
-    "tokenBudget"
+    "query"
   ]
 }
 ```
@@ -3563,6 +3562,54 @@ Result:
           },
           "score": {
             "type": "number"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "similarity": {
+                    "type": "number"
+                  },
+                  "text": {
+                    "type": "number"
+                  },
+                  "confidence": {
+                    "type": "number"
+                  },
+                  "recency": {
+                    "type": "number"
+                  },
+                  "association": {
+                    "type": "number"
+                  },
+                  "via": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "similarity",
+                  "text",
+                  "confidence",
+                  "recency",
+                  "association",
+                  "via"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3628,6 +3675,54 @@ Result:
           },
           "score": {
             "type": "number"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "similarity": {
+                    "type": "number"
+                  },
+                  "text": {
+                    "type": "number"
+                  },
+                  "confidence": {
+                    "type": "number"
+                  },
+                  "recency": {
+                    "type": "number"
+                  },
+                  "association": {
+                    "type": "number"
+                  },
+                  "via": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "similarity",
+                  "text",
+                  "confidence",
+                  "recency",
+                  "association",
+                  "via"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

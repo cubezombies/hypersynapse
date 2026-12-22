@@ -1,4 +1,7 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { setSettings } from '../src/settings/settings.js';
+import { seedRecallFixture, FIXTURE_NOW, FIXTURE_TEXT, FIXTURE_HYBRID } from './fixtures/recall-v030.js';
 import { vaultCtx } from './memHarness.js';
 import { writeMemory, getMemory, archiveMemory } from '../src/memory/memories.js';
 import { addLink } from '../src/memory/links.js';
@@ -151,4 +154,58 @@ test('a top hit too large for the budget is skipped, smaller hits still fill', (
   expect(r.memories.map((m) => m.id)).toEqual([small]);
   expect(r.memories.map((m) => m.id)).not.toContain(big);
   expect(r.usedTokens).toBeLessThanOrEqual(200);
+});
+
+// ---- learning memory: weights, budget and explanations ----
+
+const golden = JSON.parse(readFileSync(new URL('./fixtures/recall-v030.json', import.meta.url), 'utf8')) as Record<'text' | 'hybrid', Array<{ id: string; score: number }>>;
+const fixture = (values: Record<string, unknown> = {}) => {
+  ctx.now = () => new Date(FIXTURE_NOW);
+  seedRecallFixture(ctx);
+  setSettings(ctx, { values: { 'associations.enabled': false, ...values } as never });
+};
+
+test('default settings reproduce v0.3.0 exactly', () => {
+  fixture();
+  for (const [mode, params] of [['text', FIXTURE_TEXT], ['hybrid', FIXTURE_HYBRID]] as const) {
+    const got = recall(params).memories;
+    expect(got.map((m) => m.id)).toEqual(golden[mode].map((g) => g.id));
+    got.forEach((m, i) => expect(m.score).toBeCloseTo(golden[mode][i].score, 12));
+  }
+});
+
+test('why adds up to the score', () => {
+  fixture();
+  for (const params of [FIXTURE_TEXT, FIXTURE_HYBRID]) {
+    for (const m of recall(params).memories) {
+      const y = m.why!;
+      expect(y.similarity + y.text + y.confidence + y.recency + y.association).toBeCloseTo(m.score!, 12);
+      expect(y.via).toBeNull();
+    }
+  }
+  rule('explained');
+  expect(recall({ query: 'x', tokenBudget: 100 }).rules[0].why).toBeNull();
+});
+
+test('similarity-only weights without embeddings fall back to text', () => {
+  fixture({ 'recall.weights': { similarity: 1, text: 0, confidence: 0, recency: 0 } });
+  const got = recall(FIXTURE_TEXT).memories;
+  expect(got.length).toBeGreaterThan(0);
+  expect(got.every((m) => Number.isFinite(m.score))).toBe(true);
+  expect(got[0].score).toBe(1);
+  expect(got[0].why!.text).toBe(1);
+});
+
+test("an app's weights change the order", () => {
+  fixture({ 'recall.weights': { similarity: 0, text: 0, confidence: 0, recency: 1 } });
+  const ages = recall(FIXTURE_TEXT).memories.map((m) => Date.parse(getMemory(ctx, { id: m.id }).updatedAt));
+  expect(ages).toEqual([...ages].sort((a, b) => b - a));
+});
+
+test('budget and limit come from settings when omitted, and the call wins when given', () => {
+  fixture({ 'recall.tokenBudget': 60, 'recall.limit': 2 });
+  const omitted = recall({ query: FIXTURE_TEXT.query });
+  expect(omitted.memories).toHaveLength(2);
+  expect(omitted.usedTokens).toBeLessThanOrEqual(60);
+  expect(recall(FIXTURE_TEXT).memories).toHaveLength(35);
 });

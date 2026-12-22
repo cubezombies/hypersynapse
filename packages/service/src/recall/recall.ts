@@ -5,6 +5,8 @@ import { ftsQuery } from '../search/fts.js';
 import { appendEvent } from '../events/events.js';
 import { vectorsFor, cosine } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
+import { getSetting } from '../settings/settings.js';
+import { directScore, effectiveWeights, type Why } from './score.js';
 
 interface Row { id: string; kind: Kind; title: string; body: string; trust: RecallItem['trust']; confidence: number; updated_at: string; priority: number | null }
 type Meta = Pick<Row, 'id' | 'confidence' | 'updated_at'>;
@@ -16,9 +18,9 @@ export function tokenEstimate(item: { title: string; body: string }, charsPerTok
   return Math.ceil((item.title.length + item.body.length + 16) / charsPerToken);
 }
 
-const toItem = (r: Row, score?: number): RecallItem => {
-  const item: RecallItem = { id: r.id, kind: r.kind, title: r.title, body: r.body, trust: r.trust, confidence: r.confidence };
-  if (score !== undefined) item.score = score;
+const toItem = (r: Row, scored?: { score: number; why: Why }): RecallItem => {
+  const item: RecallItem = { id: r.id, kind: r.kind, title: r.title, body: r.body, trust: r.trust, confidence: r.confidence, why: scored?.why ?? null };
+  if (scored) item.score = scored.score;
   return item;
 };
 
@@ -28,8 +30,9 @@ const toItem = (r: Row, score?: number): RecallItem => {
  */
 export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   const charsPerToken = p.charsPerToken ?? 4;
-  const limit = p.limit ?? 20;
   const db = ctx.db;
+  const limit = p.limit ?? getSetting(db, 'recall.limit');
+  const tokenBudget = p.tokenBudget ?? getSetting(db, 'recall.tokenBudget');
 
   const ruleRows = db.prepare(`SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories
     WHERE kind = 'rule' AND status = 'active' ORDER BY priority IS NULL, priority, created_at, id`).all() as unknown as Row[];
@@ -77,30 +80,27 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   }
 
   const now = ctx.now().getTime();
+  const weights = effectiveWeights(getSetting(db, 'recall.weights'), hybrid);
+  const recencyDays = getSetting(db, 'recall.recencyDays');
   const scored = allCandidates
     // Only memories the query actually reaches: a text hit or a positive vector similarity.
     .filter((r) => text.has(r.id) || (vec.get(r.id) ?? 0) > 0)
-    .map((r) => {
-      const t = text.get(r.id) ?? 0;
-      const v = vec.get(r.id) ?? 0;
-      const recency = Math.exp(-Math.max(0, now - Date.parse(r.updated_at)) / DAY_MS / 90);
-      const score = hybrid
-        ? 0.5 * v + 0.3 * t + 0.1 * r.confidence + 0.1 * recency
-        : 0.6 * t + 0.2 * r.confidence + 0.2 * recency;
-      return { r, score };
-    })
-    .sort((a, b) => b.score - a.score || (a.r.id < b.r.id ? -1 : 1));
+    .map((r) => ({
+      id: r.id,
+      ...directScore({ v: vec.get(r.id) ?? 0, t: text.get(r.id) ?? 0, confidence: r.confidence, ageDays: (now - Date.parse(r.updated_at)) / DAY_MS }, weights, recencyDays)
+    }))
+    .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
 
   const memories: RecallItem[] = [];
   let usedTokens = 0;
   const full = db.prepare('SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories WHERE id = ?');
-  for (const { r: meta, score } of scored) {
+  for (const s of scored) {
     if (memories.length >= limit) break;
-    const r = full.get(meta.id) as unknown as Row;
+    const r = full.get(s.id) as unknown as Row;
     const cost = tokenEstimate(r, charsPerToken);
     // Skip what doesn't fit rather than stop: one long memory must not hide shorter ones below it.
-    if (usedTokens + cost + rulesTokenEstimate > p.tokenBudget) continue;
-    memories.push(toItem(r, score));
+    if (usedTokens + cost + rulesTokenEstimate > tokenBudget) continue;
+    memories.push(toItem(r, s));
     usedTokens += cost;
   }
 
@@ -115,7 +115,7 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     });
   }
 
-  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > p.tokenBudget, memories, usedTokens, searchMode };
+  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > tokenBudget, memories, usedTokens, searchMode };
 }
 
 export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recall.feedback'>) {
