@@ -157,3 +157,21 @@ test('a format-1 vault migrates to 2 with a backup and last_used_at backfilled',
   v.close();
   expect(readdirSync(dir).some((f) => /\.bak-1-\d{14}$/.test(f))).toBe(true);
 });
+
+test('the format-2 backfill counts a newer link as use', () => {
+  const raw = new DatabaseSync(p);
+  raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  MIGRATIONS[0](raw);
+  raw.exec("INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy')");
+  const ins = raw.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count)
+    VALUES(?, 'episode', 't', 'b', '[]', 'active', 'model', 'untrusted', 0.4, NULL, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'vy', 0, NULL, 0, 0)`);
+  ins.run('01A');
+  ins.run('01B');
+  raw.exec("INSERT INTO links(id, from_id, to_id, type, created_at) VALUES('L1', '01B', '01A', 'related', '2026-05-01T00:00:00.000Z')");
+  raw.close();
+  const v = openVault(p, 'vy');
+  const used = (id: string) => (v.db.prepare('SELECT last_used_at AS u FROM memories WHERE id = ?').get(id) as any).u;
+  expect(used('01A')).toBe('2026-05-01T00:00:00.000Z');
+  expect(used('01B')).toBe('2026-05-01T00:00:00.000Z');
+  v.close();
+});

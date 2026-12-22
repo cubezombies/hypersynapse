@@ -1,6 +1,7 @@
 import { readMeta, writeMeta } from '../store/db.js';
 import { getSetting } from '../settings/settings.js';
-import { takeBackup, backupDue, rotateBackups } from '../backup/backups.js';
+import { takeBackup, backupDue, rotateBackups, SCHEDULE_SLACK_MS } from '../backup/backups.js';
+import { serialized } from './flight.js';
 import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
 import { startCheckpointer } from '../store/checkpointer.js';
 import { compactRecalls } from '../retention/compact.js';
@@ -32,9 +33,15 @@ function lastRun(ctx: Ctx): HousekeepingResult | null {
  * Backup (when due) → archive sweep → deletion sweep → recall compaction. Skipped if a run happened in the
  * last 24 h, unless forced. Each step's failure is a warning, never fatal. A read-only vault is only backed up.
  */
-export async function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
+export function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
+  return serialized(ctx, () => runOnce(ctx, now, opts));
+}
+
+async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<HousekeepingResult> {
   const previous = lastRun(ctx);
-  if (!opts.force && previous && now.getTime() - Date.parse(previous.at) < HOUSEKEEPING_INTERVAL_MS) {
+  // A run recorded in the future (the clock moved back) never switches housekeeping off.
+  const age = previous ? now.getTime() - Date.parse(previous.at) : Infinity;
+  if (previous && !opts.force && age >= 0 && age < HOUSEKEEPING_INTERVAL_MS - SCHEDULE_SLACK_MS) {
     return { ...previous, skipped: true };
   }
 

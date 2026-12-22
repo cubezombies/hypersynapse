@@ -4,6 +4,9 @@ import { createDispatcher, type Ctx, type Handlers } from './rpc/dispatch.js';
 import { serveStdio } from './rpc/server.js';
 import { createCoreHandlers } from './rpc/core.js';
 import { registerHandlers } from './handlers.js';
+
+/** After hello, how long a quiet host waits before the first housekeeping run. */
+const HOUSEKEEPING_START_DELAY_MS = 3000;
 import { runHousekeeping, HOUSEKEEPING_INTERVAL_MS } from './housekeeping/housekeeping.js';
 
 // node:sqlite is experimental in some Node versions; its warning would pollute stderr.
@@ -67,6 +70,8 @@ function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: st
   log(`vault open: app=${args.app} format=${vault.formatVersion}${vault.readOnly ? ' (read-only)' : ''}`);
   // Housekeeping starts once the first hello has been answered (start-up is never delayed), then every 24 h.
   let housekeepingStarted = false;
+  let greeted = false;
+  let housekeepingFallback: NodeJS.Timeout | undefined;
   const housekeep = () => {
     runHousekeeping(ctx, ctx.now())
       .then((r) => { if (!r.skipped) log(`housekeeping: archived ${r.archived}, deleted ${r.deleted}${r.warnings.length ? `, warnings: ${r.warnings.join('; ')}` : ''}`); })
@@ -75,6 +80,7 @@ function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: st
   const startHousekeeping = () => {
     if (housekeepingStarted) return;
     housekeepingStarted = true;
+    clearTimeout(housekeepingFallback);
     setImmediate(housekeep);
     setInterval(housekeep, HOUSEKEEPING_INTERVAL_MS).unref();
   };
@@ -83,7 +89,15 @@ function serve(vault: NonNullable<typeof opened>, args: { vault: string; app: st
     lineMaxBytes: LIMITS.lineMaxBytes,
     onResponse: (req, res) => {
       if (shutdownRequested) return finish(0);
-      if ((req as { method?: string } | null)?.method === 'hello' && !('error' in res && res.error)) startHousekeeping();
+      // Housekeeping waits for the host's next call after hello, which is where a client sends its
+      // settings.defaults, so the first sweep runs under the host's settings. A quiet host gets it after 3 s.
+      const method = (req as { method?: string } | null)?.method;
+      if (method === 'hello' && !('error' in res && res.error)) {
+        greeted = true;
+        housekeepingFallback ??= setTimeout(startHousekeeping, HOUSEKEEPING_START_DELAY_MS);
+      } else if (greeted) {
+        startHousekeeping();
+      }
     }
   }).then(() => finish(0));
 

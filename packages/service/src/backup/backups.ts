@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { VaultError, ERROR_CODES } from '@engram/protocol';
 import { openVault, stamp, type OpenVault } from '../store/db.js';
+import { housekeepingIdle } from '../housekeeping/flight.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
 import { appendEvent } from '../events/events.js';
 import { getSetting } from '../settings/settings.js';
@@ -56,9 +57,13 @@ export function takeBackup(ctx: Ctx, now: Date): { file: string; bytes: number }
   return { file, bytes: copyTo(ctx, join(backupDir(vault.path), file)) };
 }
 
+/** A daily timer can fire a moment early; this much early still counts as a day. */
+export const SCHEDULE_SLACK_MS = 30 * 60_000;
+
+/** Due when no scheduled backup up to `now` is younger than a day. A file stamped in the future is ignored. */
 export function backupDue(vaultPath: string, now: Date): boolean {
-  const newest = files(vaultPath).find((f) => f.kind === 'scheduled');
-  return !newest || now.getTime() - newest.at.getTime() > DAY_MS;
+  const newest = files(vaultPath).find((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
+  return !newest || now.getTime() - newest.at.getTime() > DAY_MS - SCHEDULE_SLACK_MS;
 }
 
 function isoWeek(at: Date): string {
@@ -105,7 +110,9 @@ function checkBackup(path: string, appId: string): void {
     db = new DatabaseSync(path, { readOnly: true });
     const meta = new Map((db.prepare('SELECT key, value FROM meta').all() as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
     if (meta.get('appId') !== appId) throw refuse(`it belongs to "${meta.get('appId') ?? 'no app'}"`);
-    if (Number(meta.get('formatVersion') ?? NaN) > CURRENT_FORMAT) throw refuse('it was written by a newer version of Engram');
+    const format = Number(meta.get('formatVersion'));
+    if (!Number.isInteger(format) || format < 1) throw refuse('it has no format version');
+    if (format > CURRENT_FORMAT) throw refuse('it was written by a newer version of Engram');
     db.prepare('SELECT 1 FROM memories LIMIT 1').get();
   } catch (error) {
     if (error instanceof VaultError) throw error;
@@ -118,7 +125,8 @@ function checkBackup(path: string, appId: string): void {
 /**
  * User action: replace the vault with one of its backups. The live vault is first saved as a before-restore
  * copy; the connection is then closed, the file replaced and the vault reopened (migrating an older backup).
- * Runs as one synchronous step, so no other call can see a half-restored vault.
+ * Runs as one synchronous step, so no other call can see a half-restored vault, and only once no housekeeping
+ * run is in flight (the handler waits), so a run never sees the vault swapped under it.
  */
 export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom: string; savedCurrentAs: string } {
   const vault = vaultOf(ctx);
@@ -161,6 +169,9 @@ export function backupHandlers(): Handlers {
       return result;
     },
     'backup.list': (_p, ctx) => ({ items: listBackups(vaultOf(ctx).path) }),
-    'backup.restore': (p, ctx) => restoreBackup(ctx, p.file, ctx.now())
+    'backup.restore': async (p, ctx) => {
+      await housekeepingIdle(ctx);
+      return restoreBackup(ctx, p.file, ctx.now());
+    }
   };
 }

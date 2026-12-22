@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
-import { writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { writeFileSync, readdirSync, mkdirSync, rmSync, existsSync, copyFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { vaultCtx } from './memHarness.js';
@@ -108,4 +108,36 @@ test('restore refuses path-like names, non-vaults, other apps and newer formats,
   expect(() => restoreBackup(ctx, 'vault-20260103000000.db', NOW)).toThrow(expect.objectContaining({ code: 1010 }));
   expect(titles()).toEqual(['keep']);
   expect(readdirSync(dir).some((f) => f.includes('before-restore'))).toBe(false);
+});
+
+test('restore refuses a backup with no format version', () => {
+  w('keep');
+  const dir = backupDir(vault.path);
+  mkdirSync(dir, { recursive: true });
+  const bad = openVault(join(dir, 'vault-20260105000000.db'), 'vy');
+  bad.db.exec("DELETE FROM meta WHERE key = 'formatVersion'");
+  bad.close();
+  expect(() => restoreBackup(ctx, 'vault-20260105000000.db', NOW)).toThrow(expect.objectContaining({ code: 1010 }));
+  expect(titles()).toEqual(['keep']);
+});
+
+test('a restore that fails after the swap puts the vault back and keeps serving', () => {
+  w('keep');
+  const dir = backupDir(vault.path);
+  mkdirSync(dir, { recursive: true });
+  // Passes the checks (right app, older format, has a memories relation) but cannot be migrated.
+  const raw = new DatabaseSync(join(dir, 'vault-20260104000000.db'));
+  raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES('formatVersion','1'), ('appId','vy'); CREATE VIEW memories AS SELECT 1 AS id");
+  raw.close();
+  expect(() => restoreBackup(ctx, 'vault-20260104000000.db', NOW)).toThrow();
+  expect(titles()).toEqual(['keep']);
+  w('still writable');
+  expect(titles()).toEqual(['keep', 'still writable']);
+});
+
+test('a backup stamped in the future does not stop daily backups', () => {
+  const dir = backupDir(vault.path);
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(vault.path, join(dir, 'vault-20270101000000.db'));
+  expect(backupDue(vault.path, NOW)).toBe(true);
 });

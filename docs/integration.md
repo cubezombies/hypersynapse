@@ -117,7 +117,8 @@ Only the vault window should get this bridge; it carries user scope.
 
 ## 7. Housekeeping and backups
 
-Each vault looks after itself. After the first `hello`, and then every 24 hours while the service runs, it:
+Each vault looks after itself. Shortly after the first `hello` (at the host's next call, which is where the
+client sends your defaults, or after 3 s), and then every 24 hours while the service runs, it:
 
 1. backs up the vault, if the newest backup is more than 24 hours old;
 2. archives memories nobody has used (by default: episodes and sources unused for 90 days);
@@ -169,7 +170,7 @@ Backups are written next to the vault, in `<vault dir>/backups/<vault name>-<UTC
 Taking a backup can hold other calls for about a second on a large vault, once a day.
 
 `userApi.restoreBackup({ file })` takes a file name from `userApi.listBackups()`, and nothing else. It first
-saves the live vault as `<vault name>-before-restore-<stamp>.db`. It refuses a backup from another app, a
+saves the live vault as `<vault name>-before-restore-<stamp>.db`, and waits for a housekeeping run in progress. It refuses a backup from another app, a
 newer format, or a file that is not a vault, and in each case leaves the vault unchanged. Calls that arrive
 during the swap wait for it. `userApi.backupNow()` takes a backup at once.
 

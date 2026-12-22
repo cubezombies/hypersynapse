@@ -95,7 +95,8 @@ export const MIGRATIONS: ReadonlyArray<(db: DatabaseSync) => void> = [
         data_json TEXT NOT NULL
       );
       ALTER TABLE memories ADD COLUMN last_used_at TEXT;
-      UPDATE memories SET last_used_at = max(updated_at, coalesce(last_recalled_at, ''));
+      UPDATE memories SET last_used_at = max(updated_at, coalesce(last_recalled_at, ''),
+        coalesce((SELECT max(l.created_at) FROM links l WHERE l.from_id = memories.id OR l.to_id = memories.id), ''));
       CREATE INDEX memories_retention ON memories(status, kind, last_used_at);
     `);
   }

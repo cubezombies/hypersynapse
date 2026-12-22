@@ -2,7 +2,7 @@ import { VaultError, ERROR_CODES } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { appendEvent } from '../events/events.js';
-import { setStatus, removeMemory } from '../memory/memories.js';
+import { setStatus, removeMemory, markUsed } from '../memory/memories.js';
 import { getSetting } from '../settings/settings.js';
 import { archiveCandidates, deletionCandidates } from './eligibility.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
@@ -62,6 +62,8 @@ export function undoSweep(ctx: Ctx, sweepId: string): { restored: number } {
     for (const id of ids) {
       if (!still.get(id)) continue;
       setStatus(ctx, id, 'active', { actor: 'user', reason: 'undo retention sweep', event: 'revised' });
+      // Undo is the user saying these still matter: restart their clock, or the next run takes them again.
+      markUsed(ctx.db, [id], ctx.now());
       restored += 1;
     }
     return { restored };

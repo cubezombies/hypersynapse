@@ -132,3 +132,11 @@ test('preview count equals what the next run deletes, even before deletion is on
   expect((await runDeletionSweep(ctx, later(181))).deleted).toBe(3);
   expect(previewDeletion(ctx, later(181))).toEqual({ count: 0 });
 });
+
+test('undo sticks: the next sweep does not take the restored memories again', async () => {
+  w(); w();
+  const r = await runArchiveSweep(ctx, later(91));
+  clock += 91 * DAY;
+  expect(undoSweep(ctx, r.sweepId!).restored).toBe(2);
+  expect((await runArchiveSweep(ctx, new Date(clock))).archived).toBe(0);
+});

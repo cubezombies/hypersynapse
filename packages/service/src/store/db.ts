@@ -17,6 +17,16 @@ export interface OpenVault {
   close(): void;
 }
 
+/** Close once: a second close (a restore rolling back, say) does nothing. */
+function closer(handle: DatabaseSync, release: () => void): () => void {
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    try { handle.close(); } finally { release(); }
+  };
+}
+
 /** Run fn in one IMMEDIATE transaction; roll back if it throws. Nested calls join the outer transaction. */
 export function tx<T>(db: DatabaseSync, fn: () => T): T {
   if (db.isTransaction) return fn();
@@ -104,7 +114,7 @@ export function openVault(path: string, appId: string): OpenVault {
         db = new DatabaseSync(full, { readOnly: true });
         applyPragmas(db, true);
         const handle = db;
-        return { db: handle, readOnly: true, formatVersion: version, path: full, close: () => { handle.close(); release(); } };
+        return { db: handle, readOnly: true, formatVersion: version, path: full, close: closer(handle, release) };
       }
       if (version < CURRENT_FORMAT) {
         const backup = `${full}.bak-${version}-${stamp(new Date())}`;
@@ -115,7 +125,7 @@ export function openVault(path: string, appId: string): OpenVault {
     }
 
     const handle = db;
-    return { db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, close: () => { handle.close(); release(); } };
+    return { db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, close: closer(handle, release) };
   } catch (error) {
     try { db?.close(); } catch { /* already closed */ }
     release();

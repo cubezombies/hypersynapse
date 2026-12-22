@@ -7,7 +7,7 @@ import { writeMemory } from '../src/memory/memories.js';
 import { appendEvent } from '../src/events/events.js';
 import { setSettings } from '../src/settings/settings.js';
 import { recall } from '../src/recall/recall.js';
-import { backupDir } from '../src/backup/backups.js';
+import { backupDir, takeBackup, backupHandlers } from '../src/backup/backups.js';
 import { runHousekeeping, housekeepingStatus } from '../src/housekeeping/housekeeping.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
@@ -107,3 +107,29 @@ test('a 50,000-memory vault sweeps while recall keeps answering within 100 ms', 
   expect(r.archived).toBe(50_000);
   expect(worst).toBeLessThan(100);
 }, 120_000);
+
+test('a run recorded in the future does not switch housekeeping off', async () => {
+  await runHousekeeping(ctx, new Date(clock + 10 * DAY));
+  expect((await runHousekeeping(ctx, new Date(clock))).skipped).toBe(false);
+});
+
+test('the daily timer firing a moment early still runs', async () => {
+  await runHousekeeping(ctx, new Date(clock));
+  expect((await runHousekeeping(ctx, new Date(clock + DAY - 1000))).skipped).toBe(false);
+});
+
+test('a restore waits for a running housekeeping run instead of swapping the vault under it', async () => {
+  const { file } = takeBackup(ctx, new Date(clock));
+  ctx.db.exec('BEGIN');
+  for (let i = 0; i < 300; i += 1) ep();
+  ctx.db.exec('COMMIT');
+  clock += 91 * DAY;
+  const order: string[] = [];
+  const run = runHousekeeping(ctx, new Date(clock), { force: true }).then((r) => { order.push('run'); return r; });
+  const restore = Promise.resolve(backupHandlers()['backup.restore']!({ file } as never, ctx)).then(() => order.push('restore'));
+  const r = await run;
+  await restore;
+  expect(order).toEqual(['run', 'restore']);
+  expect(r.warnings).toEqual([]);
+  expect(r.archived).toBe(300);
+});
