@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { PROTOCOL_VERSION, VaultError, ERROR_CODES, type ResultOf } from '@engram/protocol';
+import { PROTOCOL_VERSION, VaultError, ERROR_CODES, type ResultOf, type ParamsOf } from '@engram/protocol';
 import { RpcChannel } from './rpc.js';
 
 export interface VaultProcessOptions {
@@ -11,6 +11,11 @@ export interface VaultProcessOptions {
   /** Restarts allowed within any 60 s window before the client stays down. */
   maxRestarts?: number;
   onLog?: (line: string) => void;
+  /**
+   * The host's defaults for this vault's settings, sent after every hello (start and restart). They replace
+   * earlier host defaults but never a value the user chose.
+   */
+  defaults?: ParamsOf<'settings.defaults'>['values'];
 }
 
 type State = 'starting' | 'ready' | 'restarting' | 'down' | 'closed';
@@ -93,8 +98,13 @@ export class VaultProcess {
       });
 
       rpc.call('hello', { clientProtocol: PROTOCOL_VERSION })
-        .then((info) => {
+        .then(async (info) => {
           this.info = info as ResultOf<'hello'>;
+          if (this.opts.defaults && Object.keys(this.opts.defaults).length) {
+            // A vault that cannot take them (read-only, say) still opens: the defaults are a preference.
+            await rpc.call('settings.defaults', { values: this.opts.defaults })
+              .catch((error) => this.opts.onLog?.(`engram: host defaults were not applied: ${(error as Error).message}`));
+          }
           this.state = 'ready';
           if (!settled) { settled = true; resolve(); }
         })

@@ -31,9 +31,37 @@ test('modelApi cannot reach user methods', async () => {
   expect('delete' in modelApi).toBe(false);
   expect('call' in modelApi).toBe(false);
   expect(Object.getPrototypeOf(modelApi)).toBe(Object.prototype);
-  expect(Object.keys(modelApi).sort()).toEqual(['addLink', 'feedback', 'get', 'list', 'listRules', 'missingEmbeddings', 'putEmbeddings', 'recall', 'write']);
+  expect(Object.keys(modelApi).sort()).toEqual(['addLink', 'consolidate', 'consolidationCandidates', 'feedback', 'get', 'list', 'listRules', 'missingEmbeddings', 'putEmbeddings', 'recall', 'settings', 'write']);
   expect(Object.isFrozen(modelApi)).toBe(true);
 }, 30000);
+
+test('modelApi exposes only model-scope additions', async () => {
+  const { modelApi, userApi } = await open();
+  expect('restoreBackup' in modelApi).toBe(false);
+  expect('setSettings' in modelApi).toBe(false);
+  expect('runHousekeeping' in modelApi).toBe(false);
+  expect('consolidate' in modelApi).toBe(true);
+  expect('consolidationCandidates' in modelApi).toBe(true);
+  expect('settings' in modelApi).toBe(true);
+  for (const name of ['settings', 'setSettings', 'runHousekeeping', 'housekeepingStatus', 'undoSweep', 'previewDeletion', 'backupNow', 'listBackups', 'restoreBackup']) {
+    expect(typeof (userApi as any)[name]).toBe('function');
+  }
+  expect((await modelApi.consolidationCandidates({})).groups).toEqual([]);
+}, 30000);
+
+test('host defaults are applied on start and survive a restart without overwriting user choices', async () => {
+  const v = await open(tmp('defaults'), { defaults: { 'retention.archiveAfterDays': 30, 'backup.keepDaily': 3 } });
+  const value = async (key: string) => (await v.userApi.settings({})).items.find((i) => i.key === key)!;
+  expect(await value('retention.archiveAfterDays')).toMatchObject({ value: 30, source: 'host' });
+  await v.userApi.setSettings({ values: { 'retention.archiveAfterDays': 60 } });
+
+  const old = v.pid()!;
+  process.kill(old, 'SIGKILL');
+  while (v.pid() === old) await new Promise((r) => setTimeout(r, 10));
+  expect(await value('retention.archiveAfterDays')).toMatchObject({ value: 60, source: 'user' });
+  expect(await value('backup.keepDaily')).toMatchObject({ value: 3, source: 'host' });
+  expect(await value('backup.keepWeekly')).toMatchObject({ value: 4, source: 'builtin' });
+}, 60000);
 
 test('modelApi rule write lands as proposed, untrusted by default', async () => {
   const { modelApi } = await open();

@@ -16,6 +16,11 @@ export interface ModelApi {
   listRules: Fn<'rules.list'>;
   missingEmbeddings: Fn<'embeddings.missing'>;
   putEmbeddings: Fn<'embeddings.put'>;
+  settings: Fn<'settings.get'>;
+  /** Old unused memories the next sweep would archive, grouped for the model to summarise. */
+  consolidationCandidates: Fn<'retention.candidates'>;
+  /** Store the model's summary (untrusted) and archive the memories it replaces. */
+  consolidate: Fn<'retention.consolidate'>;
 }
 
 export interface UserApi {
@@ -44,6 +49,15 @@ export interface UserApi {
   graphExpand: Fn<'graph.expand'>;
   exportVault: Fn<'vault.export'>;
   importVault: Fn<'vault.import'>;
+  settings: Fn<'settings.get'>;
+  setSettings: Fn<'settings.set'>;
+  runHousekeeping: Fn<'housekeeping.run'>;
+  housekeepingStatus: Fn<'housekeeping.status'>;
+  undoSweep: Fn<'housekeeping.undo'>;
+  previewDeletion: Fn<'housekeeping.previewDeletion'>;
+  backupNow: Fn<'backup.now'>;
+  listBackups: Fn<'backup.list'>;
+  restoreBackup: Fn<'backup.restore'>;
   call: Call;
 }
 
@@ -75,7 +89,10 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     feedback: bind('recall.feedback'),
     listRules: bind('rules.list'),
     missingEmbeddings: bind('embeddings.missing'),
-    putEmbeddings: bind('embeddings.put')
+    putEmbeddings: bind('embeddings.put'),
+    settings: bind('settings.get'),
+    consolidationCandidates: bind('retention.candidates'),
+    consolidate: bind('retention.consolidate')
   });
 
   const userApi: UserApi = Object.freeze({
@@ -104,6 +121,15 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     graphExpand: bind('graph.expand'),
     exportVault: bind('vault.export'),
     importVault: bind('vault.import'),
+    settings: bind('settings.get'),
+    setSettings: bind('settings.set'),
+    runHousekeeping: bind('housekeeping.run'),
+    housekeepingStatus: bind('housekeeping.status'),
+    undoSweep: bind('housekeeping.undo'),
+    previewDeletion: bind('housekeeping.previewDeletion'),
+    backupNow: bind('backup.now'),
+    listBackups: bind('backup.list'),
+    restoreBackup: bind('backup.restore'),
     call
   });
 
