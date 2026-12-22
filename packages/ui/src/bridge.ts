@@ -39,5 +39,14 @@ export const api = {
   graphSnapshot: fn('graph.snapshot'),
   graphExpand: fn('graph.expand'),
   exportVault: fn('vault.export'),
-  importVault: fn('vault.import')
+  importVault: fn('vault.import'),
+  settings: fn('settings.get'),
+  setSettings: fn('settings.set'),
+  runHousekeeping: fn('housekeeping.run'),
+  housekeepingStatus: fn('housekeeping.status'),
+  undoSweep: fn('housekeeping.undo'),
+  previewDeletion: fn('housekeeping.previewDeletion'),
+  backupNow: fn('backup.now'),
+  listBackups: fn('backup.list'),
+  restoreBackup: fn('backup.restore')
 };

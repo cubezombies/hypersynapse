@@ -1,0 +1,167 @@
+import type { ResultOf } from '@engram/protocol';
+import { KINDS, PROTECTED_KINDS } from '@engram/protocol/constants';
+import { api } from '../bridge.js';
+import { el, append, clear, button, alertBox, fmtDate } from '../text.js';
+
+type Item = ResultOf<'settings.get'>['items'][number];
+type Values = Record<string, unknown>;
+
+/** Kinds a sweep may take: protected kinds are never offered. */
+const SWEEP_KINDS = KINDS.filter((k) => !(PROTECTED_KINDS as readonly string[]).includes(k));
+const SOURCE_LABEL: Record<Item['source'], string> = { builtin: 'default', host: 'app default', user: 'your choice' };
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** The service's backup stamp (UTC, 14 digits), so the restore prompt can name the copy it will save. */
+const stampNow = (d = new Date()) =>
+  `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
+const vaultNameOf = (file: string) => file.replace(/-before-restore-\d{14}\.db$/, '').replace(/-\d{14}\.db$/, '');
+const size = (bytes: number) => (bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Housekeeping status, retention, deletion and backups for this vault. */
+export async function renderSettings(container: HTMLElement, notice = ''): Promise<void> {
+  let items: Item[];
+  let status: ResultOf<'housekeeping.status'>;
+  let backups: ResultOf<'backup.list'>['items'];
+  try {
+    const [s, h, b] = await Promise.all([api.settings({}), api.housekeepingStatus({}), api.listBackups({})]);
+    items = s.items;
+    status = h;
+    backups = b.items;
+  } catch (error) {
+    clear(container);
+    container.append(alertBox(error));
+    return;
+  }
+
+  const refresh = (text = '') => renderSettings(container, text);
+  const current = new Map(items.map((i) => [i.key, i]));
+  const value = (key: string) => current.get(key)?.value;
+  const message = el('div', { class: 'status', role: 'status', 'aria-live': 'polite' }, notice);
+  const act = async (task: () => Promise<unknown>, after?: (r: any) => string) => {
+    try {
+      const r = await task();
+      await refresh(after ? after(r) : '');
+    } catch (error) {
+      message.replaceChildren(alertBox(error));
+    }
+  };
+
+  // ---- form fields: each reads its own value back for Save ----
+  const readers: Array<() => [string, unknown]> = [];
+  const source = (key: string) => el('span', { class: 'badge' }, SOURCE_LABEL[current.get(key)?.source ?? 'builtin']);
+  const fieldId = (key: string) => `setting-${key.replace(/\./g, '-')}`;
+
+  const checkbox = (key: string, label: string) => {
+    const input = el('input', { type: 'checkbox', name: key, id: fieldId(key), checked: value(key) === true });
+    readers.push(() => [key, input.checked]);
+    return el('div', { class: 'setting' }, input, el('label', { for: fieldId(key) }, label), source(key));
+  };
+  const number = (key: string, label: string, min: number, max: number) => {
+    const input = el('input', { type: 'number', name: key, id: fieldId(key), min, max, step: 1, value: String(value(key) ?? ''), inputmode: 'numeric' });
+    readers.push(() => [key, Number(input.value)]);
+    return el('div', { class: 'setting' }, el('label', { for: fieldId(key) }, label), input, source(key));
+  };
+  const kinds = (key: string, legend: string) => {
+    const chosen = new Set((value(key) as string[] | undefined) ?? []);
+    const boxes = SWEEP_KINDS.map((k) => {
+      const id = `${fieldId(key)}-${k}`;
+      const input = el('input', { type: 'checkbox', name: key, value: k, id, checked: chosen.has(k) });
+      return { k, input, node: el('span', {}, input, el('label', { for: id }, k)) };
+    });
+    readers.push(() => [key, boxes.filter((b) => b.input.checked).map((b) => b.k).sort()]);
+    return el('fieldset', { class: 'setting checks' }, el('legend', {}, legend), ...boxes.map((b) => b.node), source(key));
+  };
+
+  const save = () => {
+    const values: Values = {};
+    for (const read of readers) {
+      const [key, v] = read();
+      if (JSON.stringify(v) !== JSON.stringify(Array.isArray(value(key)) ? [...(value(key) as string[])].sort() : value(key))) values[key] = v;
+    }
+    if (!Object.keys(values).length) { message.replaceChildren('Nothing to save.'); return; }
+    void act(() => api.setSettings({ values } as never), () => 'Settings saved.');
+  };
+
+  // ---- deletion: its own switch, saved only after the user sees what it would delete ----
+  const deletionOn = value('deletion.enabled') === true;
+  const deletionSwitch = el('input', { type: 'checkbox', name: 'deletion.enabled', id: fieldId('deletion.enabled'), checked: deletionOn });
+  const deletionConfirm = el('div', { class: 'work' });
+  deletionSwitch.addEventListener('change', () => {
+    if (!deletionSwitch.checked) {
+      void act(() => api.setSettings({ values: { 'deletion.enabled': false } }), () => 'Deletion is off.');
+      return;
+    }
+    deletionSwitch.checked = false;
+    void api.previewDeletion({}).then(({ count }) => {
+      const cancel = button('Cancel', () => { deletionConfirm.replaceChildren(); deletionSwitch.focus(); });
+      const confirm = button('Turn on deletion', () => void act(() => api.setSettings({ values: { 'deletion.enabled': true } }), () => 'Deletion is on.'), 'danger');
+      deletionConfirm.replaceChildren(el('div', { class: 'danger-zone', role: 'alertdialog', 'aria-label': 'Confirm deletion' },
+        el('p', {}, `Turn on deletion? The next run would delete ${plural(count, 'memory', 'memories')}.`),
+        el('div', { class: 'actions' }, confirm, cancel)));
+      confirm.focus();
+    }).catch((error) => message.replaceChildren(alertBox(error)));
+  });
+
+  // ---- housekeeping status ----
+  const last = status.lastRun;
+  const statusBlock = el('section', { 'aria-labelledby': 'hk-title' },
+    el('h2', { id: 'hk-title' }, 'Housekeeping'),
+    el('dl', { class: 'fields' },
+      el('div', { class: 'field' }, el('dt', {}, 'Last run'), el('dd', {}, last ? fmtDate(last.at) : 'Not yet')),
+      last ? el('div', { class: 'field' }, el('dt', {}, 'Result'), el('dd', {},
+        `${plural(last.archived, 'archived', 'archived')}, ${plural(last.deleted, 'deleted', 'deleted')}, ${plural(last.compactedDays, 'day', 'days')} of recalls compacted`)) : null,
+      el('div', { class: 'field' }, el('dt', {}, 'Next run'), el('dd', {}, status.nextRunAt ? fmtDate(status.nextRunAt) : 'On next start'))),
+    ...status.warnings.map((w) => el('p', { class: 'alert', role: 'alert' }, w)),
+    el('div', { class: 'actions' }, button('Run now', () => void act(() => api.runHousekeeping({}), () => 'Housekeeping finished.'), '')));
+
+  // ---- backups ----
+  const restorePanel = el('div', { class: 'work' });
+  const askRestore = (file: string) => {
+    const saved = `${vaultNameOf(file)}-before-restore-${stampNow()}.db`;
+    const cancel = button('Cancel', () => restorePanel.replaceChildren());
+    const confirm = button('Restore this backup', () => void act(() => api.restoreBackup({ file }),
+      (r: ResultOf<'backup.restore'>) => `Restored from ${r.restoredFrom}. The previous vault is saved as ${r.savedCurrentAs}.`), 'danger');
+    restorePanel.replaceChildren(el('div', { class: 'danger-zone', role: 'alertdialog', 'aria-label': 'Confirm restore' },
+      el('p', {}, `Restore this backup? The current vault is saved first as ${saved}.`),
+      el('div', { class: 'actions' }, confirm, cancel)));
+    confirm.focus();
+  };
+  const backupList = backups.length
+    ? el('ul', { class: 'rows' }, ...backups.map((b) => el('li', { class: 'backup' },
+        el('span', { class: 'mono' }, b.file),
+        el('span', { class: 'badge' }, b.kind === 'before-restore' ? 'before restore' : 'scheduled'),
+        el('span', { class: 'muted' }, `${fmtDate(b.at)} · ${size(b.bytes)}`),
+        button('Restore', () => askRestore(b.file), ''))))
+    : el('p', { class: 'muted' }, 'No backups yet.');
+
+  clear(container);
+  append(container,
+    el('h2', {}, 'Settings'),
+    message,
+    statusBlock,
+    el('section', { 'aria-labelledby': 'ret-title' },
+      el('h2', { id: 'ret-title' }, 'Retention'),
+      el('p', { class: 'muted' }, 'Unused memories of these kinds are archived. Rules, preferences, lessons, goals and anything you wrote or confirmed are never touched.'),
+      checkbox('retention.enabled', 'Archive memories nobody has used'),
+      number('retention.archiveAfterDays', 'Archive after this many days unused', 1, 36500),
+      kinds('retention.kinds', 'Kinds to archive'),
+      number('events.compactRecallsAfterDays', 'Summarise recall events older than this many days (0 = never)', 0, 36500)),
+    el('section', { 'aria-labelledby': 'del-title' },
+      el('h2', { id: 'del-title' }, 'Deletion'),
+      el('div', { class: 'setting' }, deletionSwitch,
+        el('label', { for: fieldId('deletion.enabled') }, 'Delete memories the retention policy archived after they stay unused'), source('deletion.enabled')),
+      el('p', { class: 'alert' }, 'Deleted memories are gone from the vault. Backups keep them for about 4 weeks.'),
+      deletionConfirm,
+      number('deletion.afterDays', 'Delete after this many days archived and unused', 7, 36500),
+      kinds('deletion.kinds', 'Kinds to delete')),
+    el('section', { 'aria-labelledby': 'bk-title' },
+      el('h2', { id: 'bk-title' }, 'Backups'),
+      checkbox('backup.enabled', 'Back up this vault every day'),
+      number('backup.keepDaily', 'Daily backups to keep', 0, 100),
+      number('backup.keepWeekly', 'Weekly backups to keep', 0, 100),
+      el('div', { class: 'actions' }, button('Back up now', () => void act(() => api.backupNow({}), (r: ResultOf<'backup.now'>) => `Saved ${r.file}.`), '')),
+      backupList,
+      restorePanel),
+    el('div', { class: 'actions' }, button('Save settings', save, 'primary')));
+}

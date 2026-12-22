@@ -105,3 +105,13 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .form { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s3); align-items: start; max-width: 720px; }
 .form > button { grid-column: 2; justify-self: start; }
 .form textarea, .form input, .form select { width: 100%; }
+
+/* Settings */
+.setting { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: var(--s2) 0; }
+.setting > label { font-size: 14px; color: var(--fg); }
+.setting input[type="number"] { width: 8em; }
+fieldset.setting { border: 0; padding: 0; }
+.backup { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--s2); align-items: center; }
+.backup .mono { overflow-wrap: anywhere; }
+.sweep:empty { display: none; }
+.sweep { margin: var(--s1) 0 var(--s2) var(--s4); }

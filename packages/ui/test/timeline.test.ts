@@ -98,3 +98,44 @@ test('days and times are shown in local time', async () => {
     if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
   }
 });
+
+test('a swept event opens its list with Undo, which calls housekeeping.undo', async () => {
+  const spy = mockBridge({
+    'events.list': { items: [
+      ev('s2', '2026-12-02T03:00:00.000Z', 'swept', null, { sweepId: 'SW2', kind: 'delete', count: 3, ids: ['A', 'B', 'C'] }),
+      ev('s1', '2026-12-01T03:00:00.000Z', 'swept', null, { sweepId: 'SW1', kind: 'archive', count: 2, ids: ['01MEM', 'GONE'] })
+    ], nextCursor: null },
+    'memory.list': (p: any) => ({ items: p.ids.includes('01MEM') ? [mem] : [], nextCursor: null }),
+    'housekeeping.undo': { restored: 1 }
+  });
+  const opened: string[] = [];
+  await renderTimeline(root, { onOpenMemory: (id) => opened.push(id) });
+  expect(root.textContent).toContain('Retention deleted 3 memories');
+  expect(byText(root, 'button', 'Retention deleted 3 memories')).toBeNull();
+  byText(root, 'button', 'Retention archived 2 memories')!.click();
+  await flush(); await flush();
+  byText(root, 'button', 'Rust ownership')!.click();
+  expect(opened).toEqual(['01MEM']);
+  byText(root, 'button', 'Undo')!.click();
+  await flush(); await flush();
+  expect(spy).toHaveBeenCalledWith('housekeeping.undo', { sweepId: 'SW1' });
+  expect(root.textContent).toContain('Restored 1 memory');
+});
+
+test('recalls_compacted appears only with Show recalls', async () => {
+  const spy = mockBridge({
+    'events.list': (p: any) => ({
+      items: !p.types || p.types.includes('recalls_compacted')
+        ? [ev('c1', '2026-11-01T00:00:00.000Z', 'recalls_compacted', null, { day: '2026-11-01', count: 5, ids: ['01MEM'] })]
+        : [],
+      nextCursor: null
+    }),
+    'memory.list': { items: [], nextCursor: null }
+  });
+  await renderTimeline(root, { onOpenMemory: () => {} });
+  expect(spy.mock.calls[0][1]).toMatchObject({ types: expect.not.arrayContaining(['recalls_compacted']) });
+  expect(root.textContent).not.toContain('Recalls on this day');
+  byText(root, 'button', 'Show recalls')!.click();
+  await flush(); await flush();
+  expect(root.textContent).toContain('Recalls on this day: 5');
+});

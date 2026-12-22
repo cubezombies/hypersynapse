@@ -12,8 +12,19 @@ export interface TimelineOptions {
   onOpenMemory(id: string): void;
 }
 
-// One recall per model turn would bury everything else, so recalls are shown only on request.
-const WITHOUT_RECALLS = EVENT_TYPES.filter((t) => t !== 'recalled');
+// One recall per model turn would bury everything else, so recalls (and their daily summaries) are shown only on request.
+const WITHOUT_RECALLS = EVENT_TYPES.filter((t) => t !== 'recalled' && t !== 'recalls_compacted');
+/** How many memories a swept entry lists when opened; the rest are counted. */
+const SWEEP_SHOWN = 50;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const num = (data: unknown, key: string): number => {
+  const v = data && typeof data === 'object' ? (data as Record<string, unknown>)[key] : undefined;
+  return typeof v === 'number' ? v : 0;
+};
+const strings = (data: unknown, key: string): string[] => {
+  const v = data && typeof data === 'object' ? (data as Record<string, unknown>)[key] : undefined;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const localTime = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -49,7 +60,46 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
     } catch { /* unreadable: the events still show, without links */ }
   }
 
+  /** A retention sweep: the archive kind opens its memories with Undo; deletions only report the count. */
+  function sweptItem(ev: Event, time: HTMLElement): HTMLElement {
+    const count = num(ev.data, 'count');
+    const data = ev.data as { sweepId?: unknown; kind?: unknown };
+    if (data?.kind === 'delete') return el('li', { class: 'event' }, time, el('span', {}, `Retention deleted ${plural(count, 'memory', 'memories')}`));
+    const panel = el('div', { class: 'sweep' });
+    const open = button(`Retention archived ${plural(count, 'memory', 'memories')}`, () => {
+      open.setAttribute('aria-expanded', 'true');
+      void showSweep();
+    }, 'link');
+    open.setAttribute('aria-expanded', 'false');
+    async function showSweep(): Promise<void> {
+      const ids = strings(ev.data, 'ids');
+      const shown = ids.slice(0, SWEEP_SHOWN);
+      await lookup(shown);
+      const status = el('p', { role: 'status', 'aria-live': 'polite' });
+      const undo = button('Undo', () => {
+        undo.disabled = true;
+        void api.undoSweep({ sweepId: String(data.sweepId) })
+          .then((r) => status.replaceChildren(`Restored ${plural(r.restored, 'memory', 'memories')}`))
+          .catch((error) => { undo.disabled = false; status.replaceChildren(alertBox(error)); });
+      }, '');
+      panel.replaceChildren();
+      append(panel,
+        el('ul', { class: 'events' }, ...shown.map((id) => {
+          const m = memories.get(id);
+          return el('li', {}, m ? button(m.title, () => opts.onOpenMemory(m.id), 'link') : el('span', { class: 'muted' }, 'deleted memory'));
+        })),
+        ids.length > shown.length ? el('p', { class: 'muted' }, `and ${ids.length - shown.length} more`) : null,
+        el('div', { class: 'actions' }, undo),
+        status);
+    }
+    return el('li', { class: 'event' }, time, open, panel);
+  }
+
   function item(ev: Event): HTMLElement {
+    if (ev.type === 'swept') return sweptItem(ev, el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at)));
+    if (ev.type === 'recalls_compacted') {
+      return el('li', { class: 'event' }, el('span', {}, `Recalls on this day: ${num(ev.data, 'count')}`));
+    }
     const m = ev.memoryId ? memories.get(ev.memoryId) ?? null : null;
     const kind = m?.kind ?? dataKind(ev.data);
     const text = kind ? `${ev.type} · ${kind}` : ev.type;

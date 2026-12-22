@@ -9,6 +9,7 @@ import { createFilters } from './views/filters.js';
 import { renderGraph } from './views/graph.js';
 import { renderTimeline } from './views/timeline.js';
 import { renderCompose } from './views/compose.js';
+import { renderSettings } from './views/settings.js';
 
 export type View = 'memories' | 'rules';
 
@@ -58,7 +59,7 @@ export async function boot(): Promise<void> {
     onDeleted: () => void show(current),
     onChanged: () => void show(current)
   });
-  const filters = createFilters(() => { if (current !== 'rules') void show(current); });
+  const filters = createFilters(() => { if (current !== 'rules' && current !== 'settings') void show(current); });
 
   const shell: Shell = { main, openMemory, show: (v) => show(v), filters };
 
@@ -67,6 +68,7 @@ export async function boot(): Promise<void> {
     for (const [v, b] of navButtons) b.setAttribute('aria-current', v === view ? 'page' : 'false');
     clear(main);
     if (view === 'rules') return renderRules(main, { onNavigate: openMemory });
+    if (view === 'settings') return renderSettings(main);
     const extra = extraViews.find((x) => x.id === view);
     if (extra) return extra.render(main, shell);
     try {
@@ -102,6 +104,7 @@ export async function boot(): Promise<void> {
         navItem('memories', 'Memories'),
         ...extraViews.map((v) => navItem(v.id, v.label)),
         navItem('rules', 'Rules'),
+        navItem('settings', 'Settings'),
         filters.element),
       main,
       detail)
