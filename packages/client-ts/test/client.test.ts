@@ -31,7 +31,7 @@ test('modelApi cannot reach user methods', async () => {
   expect('delete' in modelApi).toBe(false);
   expect('call' in modelApi).toBe(false);
   expect(Object.getPrototypeOf(modelApi)).toBe(Object.prototype);
-  expect(Object.keys(modelApi).sort()).toEqual(['addLink', 'consolidate', 'consolidationCandidates', 'feedback', 'get', 'list', 'listRules', 'missingEmbeddings', 'putEmbeddings', 'recall', 'settings', 'write']);
+  expect(Object.keys(modelApi).sort()).toEqual(['addLink', 'consolidate', 'consolidationCandidates', 'feedback', 'get', 'list', 'listRules', 'missingEmbeddings', 'putEmbeddings', 'recall', 'recordExperience', 'settings', 'write']);
   expect(Object.isFrozen(modelApi)).toBe(true);
 }, 30000);
 
@@ -202,3 +202,29 @@ test('formatForPrompt puts lessons after preferences and before reference, escap
   expect(at.every((i) => i >= 0)).toBe(true);
   expect(s.match(/^## Operating rules/gm)).toHaveLength(1);
 });
+
+test('modelApi.recordExperience cannot claim to be the user', async () => {
+  const { modelApi, userApi } = await open();
+  expect('demoteLesson' in modelApi).toBe(false);
+  const fields = { situation: 'Build broke', approach: 'Bisected.', outcome: 'success' as const };
+  const mine = await modelApi.recordExperience({ ...fields, origin: 'user', takeaway: { title: 'Bisect', body: 'Early.' } } as any);
+  expect(mine.memory).toMatchObject({ origin: 'model', trust: 'untrusted' });
+  expect(mine.lesson!.memory).toMatchObject({ origin: 'model', trust: 'untrusted' });
+  expect((await userApi.recordExperience(fields)).memory).toMatchObject({ origin: 'user', trust: 'trusted' });
+}, 30000);
+
+test('the learning loop end to end', async () => {
+  const { modelApi, userApi } = await open();
+  const { lesson } = await modelApi.recordExperience({
+    situation: 'Tests failed after a schema change', approach: 'Rebuilt the native cache.', outcome: 'success',
+    takeaway: { title: 'Rebuild after a schema change', body: 'The cache goes stale.' }
+  });
+  const id = lesson!.memory.id;
+  expect((await modelApi.recall({ query: 'paint colours' })).lessons).toEqual([]);
+  for (let i = 0; i < 3; i += 1) await modelApi.feedback({ memoryIds: [id], helpful: true });
+  const r = await modelApi.recall({ query: 'paint colours' });
+  expect(r.lessons!.map((l) => l.id)).toEqual([id]);
+  expect(formatForPrompt(r)).toContain("## Lessons learned (from this app's experience — follow when relevant; rules and user preferences come first)\n- Rebuild after a schema change: The cache goes stale.");
+  await userApi.demoteLesson({ id });
+  expect((await modelApi.recall({ query: 'paint colours' })).lessons).toEqual([]);
+}, 30000);

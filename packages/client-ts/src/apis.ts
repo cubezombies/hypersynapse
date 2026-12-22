@@ -8,6 +8,8 @@ type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 export interface ModelApi {
   /** Always stored as origin 'model', trust 'untrusted'; a rule becomes a proposal for the user to approve. */
   write(params: Omit<ParamsOf<'memory.write'>, 'origin' | 'trust'>): Promise<ResultOf<'memory.write'>>;
+  /** One finished task: what it was, what was done and what it taught. Stored as origin 'model', untrusted. */
+  recordExperience(params: Omit<ParamsOf<'memory.writeExperience'>, 'origin'>): Promise<ResultOf<'memory.writeExperience'>>;
   get: Fn<'memory.get'>;
   list: Fn<'memory.list'>;
   addLink: Fn<'links.add'>;
@@ -26,6 +28,8 @@ export interface ModelApi {
 export interface UserApi {
   hello: Fn<'hello'>;
   write(params: Optional<ParamsOf<'memory.write'>, 'origin' | 'trust'>): Promise<ResultOf<'memory.write'>>;
+  /** The user's own experience: trusted, and so is its lesson. */
+  recordExperience(params: Omit<ParamsOf<'memory.writeExperience'>, 'origin'>): Promise<ResultOf<'memory.writeExperience'>>;
   get: Fn<'memory.get'>;
   list: Fn<'memory.list'>;
   revise: Fn<'memory.revise'>;
@@ -42,6 +46,8 @@ export interface UserApi {
   listRules: Fn<'rules.list'>;
   approveRule: Fn<'rules.approve'>;
   rejectRule: Fn<'rules.reject'>;
+  /** Take a lesson out of "Lessons learned"; it can earn its place again. */
+  demoteLesson: Fn<'lessons.demote'>;
   missingEmbeddings: Fn<'embeddings.missing'>;
   putEmbeddings: Fn<'embeddings.put'>;
   listEvents: Fn<'events.list'>;
@@ -82,6 +88,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
   // not by property, prototype or a generic call.
   const modelApi: ModelApi = Object.freeze({
     write: (p: Parameters<ModelApi['write']>[0]) => call('memory.write', { ...p, origin: 'model', trust: 'untrusted' } as ParamsOf<'memory.write'>),
+    recordExperience: (p: Parameters<ModelApi['recordExperience']>[0]) => call('memory.writeExperience', { ...p, origin: 'model' } as ParamsOf<'memory.writeExperience'>),
     get: bind('memory.get'),
     list: bind('memory.list'),
     addLink: bind('links.add'),
@@ -98,6 +105,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
   const userApi: UserApi = Object.freeze({
     hello: bind('hello'),
     write: (p: Parameters<UserApi['write']>[0]) => call('memory.write', { origin: 'user', trust: 'trusted', ...p } as ParamsOf<'memory.write'>),
+    recordExperience: (p: Parameters<UserApi['recordExperience']>[0]) => call('memory.writeExperience', { ...p, origin: 'user' } as ParamsOf<'memory.writeExperience'>),
     get: bind('memory.get'),
     list: bind('memory.list'),
     revise: bind('memory.revise'),
@@ -114,6 +122,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     listRules: bind('rules.list'),
     approveRule: bind('rules.approve'),
     rejectRule: bind('rules.reject'),
+    demoteLesson: bind('lessons.demote'),
     missingEmbeddings: bind('embeddings.missing'),
     putEmbeddings: bind('embeddings.put'),
     listEvents: bind('events.list'),
