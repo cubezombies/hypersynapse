@@ -1,6 +1,6 @@
 # The brain window: a living view of the vault — design
 
-Date: 2026-12-22. Status: draft, waiting for the owner's approval. Calls the owner has not made are marked *(my call)*.
+Date: 2026-12-22. Status: approved by the owner 2026-12-22. Calls the owner has not made are marked *(my call)*.
 Next after it: idle reflection (its own design), then the Python client.
 
 ## 1. Intent
@@ -148,10 +148,11 @@ How connections are found, limits, idleness and which model runs are for the ref
 
 All are `user` scope. `graph.snapshot` and `graph.expand` stay for existing clients.
 
-**`brain.page`** (read): `{ after?: seq, limit ≤ 10000, statuses? }` →
+**`brain.page`** (read): `{ after?: seq, limit ≤ 10000, statuses?, ids? ≤ 200 }` →
 `{ kinds, statuses, columns: { seq, id, kind, status, flags, createdAt, lastUsedAt, recallCount }, next, total }`.
 Columns are parallel arrays, kind and status are indexes into the given tables, and times are whole seconds.
-`flags`: 1 proven, 2 trusted. There are no titles. The estimate is under 5 MB for 50,000 memories, in five or more pages, so
+`flags`: 1 proven, 2 trusted. There are no titles.
+`ids` fetches named memories again after they changed. The estimate is under 5 MB for 50,000 memories, in five or more pages, so
 recalls can run in between.
 
 **`brain.titles`** (read): `{ ids ≤ 200 }` → `{ items: [{ id, title }] }`. Missing ids are left out.
