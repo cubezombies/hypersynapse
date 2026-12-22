@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from '@engram/protocol';
 import { test, expect, afterEach } from 'vitest';
 import { harness, type Harness } from './rpcHarness.js';
 
@@ -6,12 +7,12 @@ afterEach(() => h?.close());
 
 test('hello returns versions', async () => {
   h = harness();
-  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: '1.3.0', formatVersion: 3, appId: 'test', readOnly: false });
+  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: PROTOCOL_VERSION, formatVersion: 3, appId: 'test', readOnly: false });
 });
 
 test('a 1.0.0 client passes hello against protocol 1.1', async () => {
   h = harness();
-  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: '1.3.0' });
+  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: PROTOCOL_VERSION });
 });
 
 test('major protocol mismatch', async () => {
@@ -86,7 +87,7 @@ test('oversized line → REQUEST_TOO_LARGE, then serves next', async () => {
   const next = h.nextResponse();
   h.input.write('x'.repeat(1048577) + '\n');
   expect(await next).toMatchObject({ id: null, error: { code: 1008 } });
-  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: '1.3.0' });
+  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: PROTOCOL_VERSION });
 });
 
 test('the first hello decides which client protocol recall answers for', async () => {

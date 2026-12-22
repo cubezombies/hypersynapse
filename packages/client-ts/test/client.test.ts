@@ -1,7 +1,7 @@
 import { test, expect, afterEach } from 'vitest';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createVault, formatForPrompt, type Vault } from '../src/index.js';
+import { createVault, formatForPrompt, PROTOCOL_VERSION, type Vault } from '../src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const SERVICE = { command: process.execPath, args: ['--import', 'tsx', join(ROOT, 'packages', 'service', 'src', 'main.ts')] };
@@ -21,7 +21,7 @@ const open = async (vaultPath = tmp('v'), extra: Record<string, unknown> = {}) =
 
 test('connects and reports info', async () => {
   const v = await open();
-  expect(v.info.protocolVersion).toBe('1.3.0');
+  expect(v.info.protocolVersion).toBe(PROTOCOL_VERSION);
   expect(v.info.appId).toBe('test');
 }, 30000);
 

@@ -53,6 +53,10 @@ export interface UserApi {
   listEvents: Fn<'events.list'>;
   graphSnapshot: Fn<'graph.snapshot'>;
   graphExpand: Fn<'graph.expand'>;
+  brainPage: Fn<'brain.page'>;
+  brainTitles: Fn<'brain.titles'>;
+  brainConnections: Fn<'brain.connections'>;
+  brainMatch: Fn<'brain.match'>;
   exportVault: Fn<'vault.export'>;
   importVault: Fn<'vault.import'>;
   settings: Fn<'settings.get'>;
@@ -128,6 +132,10 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     listEvents: bind('events.list'),
     graphSnapshot: bind('graph.snapshot'),
     graphExpand: bind('graph.expand'),
+    brainPage: bind('brain.page'),
+    brainTitles: bind('brain.titles'),
+    brainConnections: bind('brain.connections'),
+    brainMatch: bind('brain.match'),
     exportVault: bind('vault.export'),
     importVault: bind('vault.import'),
     settings: bind('settings.get'),

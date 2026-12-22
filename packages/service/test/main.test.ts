@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from '@engram/protocol';
 import { test, expect } from 'vitest';
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -26,7 +27,7 @@ test('main.ts end-to-end: hello then shutdown', async () => {
   ]);
   expect(r.code).toBe(0);
   const responses = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
-  expect(responses.find((x) => x.id === 1).result).toMatchObject({ protocolVersion: '1.3.0', appId: 'test' });
+  expect(responses.find((x) => x.id === 1).result).toMatchObject({ protocolVersion: PROTOCOL_VERSION, appId: 'test' });
   expect(responses.find((x) => x.id === 2).result).toEqual({ ok: true });
   // stderr carries only the service's own log lines.
   for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[engram\] /);

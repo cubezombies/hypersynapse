@@ -8,7 +8,8 @@ interface LinkRow { id: string; from_id: string; to_id: string; type: LinkType }
 const KIND_CLUSTER = 'cluster:kind:';
 const NODE_COLUMNS = 'm.id, m.kind, m.title, m.confidence, m.recall_count, m.status, m.trust';
 
-function where(filters: GraphFilters = {}): { sql: string; args: Array<string | number> } {
+/** The filters as SQL over `memories m`; also used by the brain's search. */
+export function filterSql(filters: GraphFilters = {}): { sql: string; args: Array<string | number> } {
   const parts: string[] = [];
   const args: Array<string | number> = [];
   const inList = (column: string, values?: readonly string[]) => {
@@ -52,7 +53,7 @@ function linksAmong(ctx: Ctx, ids: Set<string>): GEdge[] {
 
 /** Matching memories, split into entities, members of each entity (via `about`), and loose memories by kind. */
 function partition(ctx: Ctx, filters?: GraphFilters) {
-  const w = where(filters);
+  const w = filterSql(filters);
   const rows = ctx.db.prepare(`SELECT ${NODE_COLUMNS} FROM memories m WHERE ${w.sql} ORDER BY m.updated_at DESC, m.id DESC`).all(...w.args) as unknown as NodeRow[];
   const byId = new Map(rows.map((r) => [r.id, r]));
   const entities = rows.filter((r) => r.kind === 'entity');
@@ -80,7 +81,7 @@ export function graphSnapshot(ctx: Ctx, p: ParamsOf<'graph.snapshot'>) {
   const limit = p.limit ?? 2000;
 
   if (p.mode === 'full') {
-    const w = where(p.filters);
+    const w = filterSql(p.filters);
     const total = (ctx.db.prepare(`SELECT count(*) AS n FROM memories m WHERE ${w.sql}`).get(...w.args) as { n: number }).n;
     const rows = ctx.db.prepare(`SELECT ${NODE_COLUMNS} FROM memories m WHERE ${w.sql} ORDER BY m.updated_at DESC, m.id DESC LIMIT ?`)
       .all(...w.args, limit) as unknown as NodeRow[];

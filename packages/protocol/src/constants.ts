@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = '1.3.0';
+export const PROTOCOL_VERSION = '1.4.0';
 export const FORMAT_VERSION = 3;
 
 export const KINDS = ['rule', 'preference', 'knowledge', 'skill', 'episode', 'lesson', 'goal', 'entity', 'source'] as const;
@@ -15,6 +15,9 @@ export const EVENT_TYPES = [
   'rule_approved', 'rule_rejected', 'linked', 'unlinked', 'imported',
   'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted'
 ] as const;
+
+/** Bits of a memory's `flags` in `brain.page`. */
+export const BRAIN_FLAGS = { proven: 1, trusted: 2 } as const;
 
 /** Built-in housekeeping, recall and learning settings. A vault stores only what the host or the user changed. */
 export const SETTING_DEFAULTS = Object.freeze({

@@ -5,6 +5,7 @@ import { embeddingHandlers } from './embeddings/embeddings.js';
 import { recallHandlers } from './recall/recall.js';
 import { ruleHandlers } from './rules/rules.js';
 import { graphHandlers } from './graph/graph.js';
+import { brainHandlers } from './brain/brain.js';
 import { listEvents } from './events/events.js';
 import { transferHandlers } from './vault/transfer.js';
 import { settingsHandlers } from './settings/settings.js';
@@ -24,6 +25,7 @@ export function registerHandlers(): Handlers {
     ...recallHandlers(),
     ...ruleHandlers(),
     ...graphHandlers(),
+    ...brainHandlers(),
     'events.list': (p, ctx) => listEvents(ctx, p),
     ...transferHandlers(),
     ...settingsHandlers(),

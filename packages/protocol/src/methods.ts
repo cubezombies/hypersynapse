@@ -441,6 +441,52 @@ export const METHODS = {
     result: z.object({ nodes: z.array(GNodeSchema), edges: z.array(GEdgeSchema) })
   },
 
+  // The brain window's data: parallel columns, one entry per memory. Kind and status index the given tables, times are seconds.
+  'brain.page': {
+    scope: 'user',
+    params: z.object({
+      after: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(10_000),
+      statuses: z.array(StatusSchema).optional(),
+      ids: z.array(Id).min(1).max(200).optional()
+    }),
+    result: z.object({
+      kinds: z.array(z.string()),
+      statuses: z.array(z.string()),
+      columns: z.object({
+        seq: z.array(z.number().int()),
+        id: z.array(Id),
+        kind: z.array(z.number().int()),
+        status: z.array(z.number().int()),
+        flags: z.array(z.number().int()),
+        createdAt: z.array(z.number().int()),
+        lastUsedAt: z.array(z.number().int().nullable()),
+        recallCount: z.array(z.number().int())
+      }),
+      next: z.number().int().nullable(),
+      total: z.number().int()
+    })
+  },
+  'brain.titles': {
+    scope: 'user',
+    params: z.object({ ids: z.array(Id).min(1).max(200) }),
+    result: z.object({ items: z.array(z.object({ id: Id, title: z.string() })) })
+  },
+  'brain.connections': {
+    scope: 'user',
+    params: z.object({ ids: z.array(Id).min(1).max(50), limit: z.number().int().min(1).max(1000) }),
+    result: z.object({
+      links: z.array(z.object({ id: Id, from: Id, to: Id, type: LinkTypeSchema })),
+      associations: z.array(z.object({ a: Id, b: Id, strength: z.number() })),
+      total: z.number().int()
+    })
+  },
+  'brain.match': {
+    scope: 'user',
+    params: z.object({ filters: GraphFiltersSchema }),
+    result: z.object({ seqs: z.array(z.number().int()), total: z.number().int() })
+  },
+
   'vault.export': {
     scope: 'user',
     params: z.object({ path: z.string().min(1), includeEmbeddings: z.boolean().optional() }),
@@ -477,6 +523,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
   'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
-  'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export'
+  'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export',
+  'brain.page', 'brain.titles', 'brain.connections', 'brain.match'
 ];
 export const WRITE_METHODS = METHOD_NAMES.filter((name) => !READ_METHODS.includes(name));
