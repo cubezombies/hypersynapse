@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { KINDS, STATUSES, PROTOCOL_VERSION } from '@engram/protocol/constants';
-import { mockBridge, byText, flush, mem, type } from './fixtures.js';
+import { mockBridge, eventLog, byText, flush, mem, type } from './fixtures.js';
 
 const gpu = vi.hoisted(() => ({ none: false, dims: [] as number[][] }));
 vi.mock('../src/brain/renderer.js', async (original) => ({
@@ -180,4 +180,57 @@ test('the badge shows how much needs you', async () => {
   await start({ 'catchup.get': { since: new Date().toISOString(), until: new Date().toISOString(), sections: [{ id: 'needs_you', total: 3, items: [{ type: 'rule_proposed', at: new Date().toISOString(), memoryIds: ['m0'], count: 1 }] }] } });
   await until(() => document.querySelector('header .count')?.textContent === '3');
   expect(document.querySelector('header .count')!.parentElement!.getAttribute('aria-label')).toBe('Catch up, 3 need you');
+});
+
+test('news that came while a memory was open is not recorded as seen', async () => {
+  const base = Date.now();
+  let looks = 0;
+  const events: any[] = [];
+  await start({ 'events.list': eventLog(() => events), 'catchup.get': () => ({ since: new Date(base).toISOString(), until: new Date(base + 1000 * looks++).toISOString(), sections: [] }) });
+  await until(() => text().includes('3 memories') && looks >= 2);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(base + 60_000);
+  const shown = new Date(base + 1000 * (looks - 1)).toISOString();
+  brain().o.onOpen('m1');
+  const before = looks;
+  brain().o.onOpen('m2');
+  clock.mockReturnValue(base + 120_000);
+  await until(() => document.querySelector('aside.detail')!.textContent!.includes('Title m2'));
+  events.unshift({ id: 'E1', at: new Date(base).toISOString(), type: 'written', memoryId: 'm0', data: {} }); // Catch up looks again, unseen
+  for (let i = 0; i < 50 && looks === before; i += 1) await new Promise((r) => setTimeout(r, 100));
+  expect(looks).toBeGreaterThan(before);
+  window.dispatchEvent(new Event('pagehide'));
+  clock.mockRestore();
+  expect(calls('catchup.seen').map((c) => c[1])).toEqual([{ until: shown }]);
+});
+
+test('a search keeps its hits when a status is ticked, and grows as more of the vault is read', async () => {
+  let more: (() => void) | null = null;
+  const part = (p: any) => { const r: any = page({ ids: p.after ? ['m2'] : ['m0', 'm1'] }); r.next = p.after ? null : 2; return r; };
+  let first = true;
+  await start({
+    'brain.match': async () => { await new Promise((r) => setTimeout(r, 10)); return { seqs: [2, 3], total: 2 }; },
+    'brain.page': (p: any) => (first && p.after ? new Promise((r) => { more = () => { first = false; r(part(p)); }; }) : part(p))
+  });
+  await until(() => more);
+  type(document.querySelector<HTMLInputElement>('.top-search')!, 'title');
+  await until(() => text().includes('1 found'));
+  more!();
+  await until(() => text().includes('2 found'));
+  document.querySelector<HTMLInputElement>('input[name=status][value=archived]')!.click();
+  await until(() => calls('brain.page').length > 2);
+  await new Promise((r) => setTimeout(r, 400));
+  expect(document.querySelector('aside.detail h2')!.textContent).toBe('2 found');
+});
+
+test('a chosen kind also holds in the list', async () => {
+  await start();
+  await until(() => text().includes('3 memories'));
+  nav('Memories').click();
+  await until(() => text().includes('From the list'));
+  document.querySelector<HTMLElement>('[data-kind=skill]')!.click();
+  await until(() => calls('graph.snapshot').length === 2);
+  expect((calls('graph.snapshot').at(-1)![1] as any).filters.kinds).toEqual(['skill']);
+  document.querySelector<HTMLElement>('[data-kind=skill]')!.click();
+  await until(() => calls('graph.snapshot').length === 3);
+  expect((calls('graph.snapshot').at(-1)![1] as any).filters.kinds).toBeUndefined();
 });

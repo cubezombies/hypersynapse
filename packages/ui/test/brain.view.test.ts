@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { KINDS, STATUSES } from '@engram/protocol/constants';
-import { mockBridge } from './fixtures.js';
+import { mockBridge, eventLog } from './fixtures.js';
 import { HOME, project, type Camera } from '../src/brain/camera.js';
 import { position } from '../src/brain/layout.js';
 import { histogram } from '../src/brain/growth.js';
@@ -50,7 +50,7 @@ const press = async (x: number, y: number) => { pointer('pointerdown', x, y); po
 const key = async (k: string, target: HTMLElement = canvas()) => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await advance(1500); };
 async function open(over: any = {}) {
   spy = mockBridge({
-    'brain.page': page, 'events.list': () => ({ items: events, nextCursor: null }),
+    'brain.page': page, 'events.list': eventLog(() => events),
     'brain.titles': (p: any) => ({ items: memories.filter((m) => p.ids.includes(m.id)).map((m) => ({ id: m.id, title: m.title })) }),
     'brain.connections': { links: [], associations: [], total: 0 }, 'brain.match': { seqs: [], total: 0 }, ...over
   });
@@ -348,4 +348,91 @@ test('a late connections answer for another memory is dropped', async () => {
   answers.m1(); answers.m0();
   await advance(50);
   expect(drawn.lines).toEqual([expect.objectContaining({ from: 1, to: 4 })]);
+});
+
+const lit = () => drawn.dims.at(-1)!.flatMap((d, i) => (d === 0 && i < view.source.data.count ? [view.source.data.ids[i]] : []));
+
+test('changing the status filter keeps the chosen memory and its own connections in front', async () => {
+  seed(30);
+  memories[0].status = 'archived';
+  await open({ 'brain.connections': { links: [{ id: 'l', from: 'm20', to: 'm21', type: 'about' }], associations: [], total: 1 } });
+  view.select('m20');
+  await advance(500);
+  expect(lit()).toEqual(['m20', 'm21']);
+  await view.setFilters({ status: ['active', 'proposed', 'archived'] });
+  await advance(1500);
+  expect(lit()).toEqual(['m20', 'm21']);
+  expect(drawn.lines.map((l: any) => [view.source.data.ids[l.from], view.source.data.ids[l.to]])).toEqual([['m20', 'm21']]);
+  await view.setFilters({ status: ['archived'] }); // neither is there now
+  await advance(1500);
+  expect(drawn.lines).toEqual([]);
+  expect(lit()).toEqual(['m0']);
+});
+
+test('no line points at a dot that is gone while other memories load', async () => {
+  seed(30);
+  let hold: (() => void) | null = null;
+  let slow = false;
+  await open({ 'brain.page': (p: any) => (slow ? new Promise((r) => { hold = () => r(page(p)); }) : page(p)), 'brain.connections': { links: [{ id: 'l', from: 'm20', to: 'm21', type: 'about' }], associations: [], total: 1 } });
+  view.select('m20');
+  await advance(500);
+  expect(drawn.lines).toHaveLength(1);
+  slow = true;
+  void view.setFilters({ status: ['archived'] });
+  await advance(200);
+  expect(view.source.data.count).toBe(0);
+  expect(drawn.lines).toEqual([]);
+  hold!();
+  await advance(200);
+});
+
+test('a memory opened before the brain knows it dims nothing, and is in front once it arrives', async () => {
+  seed(3);
+  await open();
+  view.pause();
+  memories.push({ id: 'new', kind: 'goal', title: 'New', recalls: 0, created: NOW / 1000, status: 'active' });
+  events = [{ id: 'E1', at: new Date(NOW).toISOString(), type: 'written', memoryId: 'new', data: {} }];
+  view.select('new');
+  await advance(100);
+  expect(lit()).toEqual(['m0', 'm1', 'm2']);
+  view.resume();
+  await advance(5000);
+  expect(lit()).toEqual(['new']);
+});
+
+test('the matches of a search are known when a status change is done', async () => {
+  seed(5);
+  await open({ 'brain.match': async () => { await new Promise((r) => setTimeout(r, 10)); return { seqs: [2, 3], total: 2 }; } });
+  const change = view.setFilters({ status: ['active'], search: 'x' }).then(() => view.matches(10));
+  await advance(200);
+  expect(await change).toEqual({ ids: ['m1', 'm2'], total: 2 });
+});
+
+test('time spent minimised or covered does not count as slow drawing', async () => {
+  media = {};
+  seed(30);
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => frames.push(f));
+  await open();
+  let t = 1000;
+  const step = (ms: number) => { t += ms; for (const f of frames.splice(0)) f(t); };
+  for (let i = 0; i < 5; i += 1) step(16);
+  for (let i = 0; i < 3; i += 1) { step(60_000); step(16); }
+  expect(drawn.scenes.at(-1).quality).toEqual({ scale: 1, glow: true });
+  for (let i = 0; i < 12; i += 1) step(300); // really slow
+  expect(drawn.scenes.at(-1).quality.scale).toBeLessThan(1);
+});
+
+test('an entry in the keyboard list opens what it says, also after everything was read again', async () => {
+  seed(5);
+  await open();
+  const list = $('.brain-list');
+  await key('Enter');
+  await key('End', list);
+  expect(list.querySelector('[aria-selected=true]')!.textContent).toContain('Title 0');
+  memories[0].status = 'archived'; // every index moves
+  events = [{ id: 'E1', at: new Date(NOW).toISOString(), type: 'swept', memoryId: null, data: {} }];
+  await advance(4000);
+  await key('Enter', list);
+  expect(opts.onOpen.mock.calls).toEqual([['m0']]);
 });

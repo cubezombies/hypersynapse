@@ -193,3 +193,51 @@ test('looking again with nothing changed leaves the panel, and the focus in it, 
   await panel.refresh();
   expect(document.activeElement).toBe(b);
 });
+
+test('only what was on screen counts as seen', async () => {
+  await open([]);
+  panel.shown();
+  await vi.advanceTimersByTimeAsync(6000);
+  panel.hidden(); // a memory is opened instead
+  result = { since: iso(2 * DAY), until: iso(-60_000), sections: [section('learned', [item('written')])] };
+  await panel.refresh();
+  await vi.advanceTimersByTimeAsync(600_000);
+  panel.leave();
+  expect(calls('catchup.seen')).toEqual([{ until: iso() }]);
+});
+
+test('a short look, and a long time in another panel, records nothing', async () => {
+  await open([section('learned', [item('written')])]);
+  panel.shown();
+  await vi.advanceTimersByTimeAsync(1000);
+  panel.hidden();
+  await vi.advanceTimersByTimeAsync(600_000);
+  panel.leave();
+  expect(calls('catchup.seen')).toEqual([]);
+});
+
+test('news keeps the focus where it is, and the items that did not change', async () => {
+  await open([section('needs_you', [item('rule_proposed')]), section('used', [item('recalls', { count: 1, memoryIds: ['b'] })], 1)]);
+  const approve = byText(panel.element, 'button', 'Approve')!;
+  approve.focus();
+  result.sections = [result.sections[0], section('learned', [item('written', { memoryIds: ['c'] })]), section('used', [item('recalls', { count: 2, memoryIds: ['b'] })], 2)];
+  await panel.refresh();
+  expect([...panel.element.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Needs you (1)', 'Learned (1)', 'Used (2)']);
+  expect(document.activeElement).toBe(approve);
+  const name = byText(panel.element, 'button', 'Title b')!;
+  name.focus();
+  result.sections[2] = section('used', [item('recalls', { count: 3, memoryIds: ['b'] })], 3);
+  await panel.refresh();
+  expect(text()).toContain('3 recalls. Used most:');
+  expect(document.activeElement!.textContent).toBe('Title b');
+  expect(opts.onHighlight.mock.calls.at(-1)).toEqual([['b']]);
+});
+
+test('an item that goes while it is pointed at lets go of the brain', async () => {
+  await open([section('learned', [item('written')])]);
+  panel.element.querySelector('.catch-item')!.dispatchEvent(new Event('pointerenter'));
+  expect(opts.onHighlight).toHaveBeenLastCalledWith(['a']);
+  result.sections = [];
+  await panel.refresh();
+  expect(opts.onHighlight).toHaveBeenLastCalledWith([]);
+});

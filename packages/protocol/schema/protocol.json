@@ -6141,6 +6141,12 @@
           "cursor": {
             "type": "string",
             "minLength": 1
+          },
+          "after": {
+            "description": "A `head` from an earlier answer: only what arrived since, newest arrival first, whatever the clock did meanwhile. Not together with `cursor`. When `nextCursor` is not null, more arrived than fits: read everything again",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           }
         },
         "required": [
@@ -6215,11 +6221,21 @@
               "string",
               "null"
             ]
+          },
+          "head": {
+            "type": "string",
+            "description": "Marks the newest event now; give it back as `after`"
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "True when `after` does not fit this log, for example after a restore: read everything again"
           }
         },
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "head",
+          "reset"
         ],
         "additionalProperties": false
       }

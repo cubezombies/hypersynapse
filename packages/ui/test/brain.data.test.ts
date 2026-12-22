@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { KINDS, STATUSES } from '@engram/protocol/constants';
-import { mockBridge } from './fixtures.js';
+import { mockBridge, eventLog } from './fixtures.js';
 import { createBrainSource, type Change, type BrainSource } from '../src/brain/data.js';
 
 interface M { seq: number; id: string; kind: string; status: string; recalls: number; used?: number }
@@ -27,7 +27,7 @@ function page(p: any) {
     }
   };
 }
-const listEvents = (p: any) => ({ items: events.slice(0, p.limit), nextCursor: events.length > p.limit ? 'more' : null });
+const listEvents = eventLog(() => events);
 const bridge = (over: any = {}) => mockBridge({
   'brain.page': page, 'events.list': listEvents,
   'brain.titles': (p: any) => ({ items: memories.filter((m) => p.ids.includes(m.id)).map((m) => ({ id: m.id, title: `T ${m.id}` })) }), ...over
@@ -249,4 +249,35 @@ test('titles are asked for once, in batches, and again after a revision', async 
   await tick();
   await source.titles(['m7', 'm8']);
   expect(asked()).toEqual([200, 51, 1]);
+});
+
+test('changes keep arriving after the clock was set back', async () => {
+  add('a');
+  event('written', 'a');
+  bridge();
+  await source.load();
+  source.watch();
+  await tick();
+  vi.setSystemTime(Date.now() - 600_000);
+  add('b');
+  events.unshift({ id: 'A-lower-id', at: new Date().toISOString(), type: 'written', memoryId: 'b', data: {} });
+  await tick();
+  expect(shownIds()).toEqual(['a', 'b']);
+});
+
+test('an event log that was replaced reloads everything', async () => {
+  add('a'); add('b');
+  event('written', 'a'); event('written', 'b');
+  bridge();
+  await source.load();
+  source.watch();
+  await tick();
+  memories.pop();
+  events = [{ id: 'other', at: new Date().toISOString(), type: 'written', memoryId: 'a', data: {} }];
+  await tick();
+  expect(types().at(-1)).toBe('reloaded');
+  expect(shownIds()).toEqual(['a']);
+  const n = seen.length;
+  await tick(6000);
+  expect(seen.length).toBe(n);
 });

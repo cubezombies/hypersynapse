@@ -50,6 +50,8 @@ const MARKED = 8;
 const CLICK_PX = 5;
 const DRIFT_MS = 30_000;
 const SLOW_FRAME_MS = 40;
+/** Longer than any frame takes: the window was minimised or covered meanwhile. */
+const AWAY_MS = 1000;
 const LIST_MS = 500;
 const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'memory' : 'memories'}`;
 const media = (q: string): MediaQueryList | null => (typeof window.matchMedia === 'function' ? window.matchMedia(q) : null);
@@ -119,7 +121,7 @@ export function createBrainView(o: BrainOptions): BrainView {
   let near: number[] = [];
   let clear: number[] = [];
   let active = -1;
-  let listed: number[] = [];
+  let listed: string[] = []; // ids: indexes change when everything is read again
   let hover: { x: number; y: number } | null = null;
 
   const renderer = createRenderer(canvas, (fatal) => {
@@ -165,7 +167,7 @@ export function createBrainView(o: BrainOptions): BrainView {
   function tick(at: number): void {
     frame = 0;
     if (!alive || paused || !renderer) return;
-    const resumed = lastFrame === 0;
+    const resumed = lastFrame === 0 || at - lastFrame > AWAY_MS;
     const elapsed = resumed ? 0 : at - lastFrame;
     const dt = Math.min(0.1, elapsed / 1000);
     lastFrame = at;
@@ -258,8 +260,9 @@ export function createBrainView(o: BrainOptions): BrainView {
       renderer?.setLines(drawn);
       caption.textContent = c.total > drawn.length ? `Showing ${drawn.length} of ${c.total.toLocaleString()} connections` : c.total ? `${c.total} ${c.total === 1 ? 'connection' : 'connections'}` : 'No connections yet';
       const self = at(id);
-      front = new Set([...(self === undefined ? [] : [self]), ...drawn.flatMap((l) => [l.from, l.to])]);
-      marked = [...front].slice(0, MARKED);
+      const lit = new Set([...(self === undefined ? [] : [self]), ...drawn.flatMap((l) => [l.from, l.to])]);
+      front = lit.size ? lit : null; // a memory the brain does not show dims nothing
+      marked = [...lit].slice(0, MARKED);
       mask();
       request();
     }).catch(() => { if (mine === asked) caption.textContent = 'The connections could not be read.'; });
@@ -341,20 +344,19 @@ export function createBrainView(o: BrainOptions): BrainView {
   }
   function fillList(): void {
     const seen = inView(dots(), camera, size, LISTED);
-    listed = seen.items;
-    active = listed.length ? 0 : -1;
-    const ids = listed.map((i) => source.data.ids[i]);
+    const ids = listed = seen.items.map((i) => source.data.ids[i]);
+    const words = seen.items.map((i) => KIND_WORD[source.data.kinds[source.data.kind[i]]]);
+    active = ids.length ? 0 : -1;
     const paint = () => {
-      list.replaceChildren(...listed.map((i, n) => {
-        const li = el('li', { role: 'option', id: `brain-option-${n}`, dir: 'auto', 'aria-selected': 'false' }, `${source.data.title(source.data.ids[i]) ?? '…'} (${KIND_WORD[source.data.kinds[source.data.kind[i]]]})`);
-        li.addEventListener('click', () => choose(i));
+      list.replaceChildren(...ids.map((id, n) => {
+        const li = el('li', { role: 'option', id: `brain-option-${n}`, dir: 'auto', 'aria-selected': 'false' }, `${source.data.title(id) ?? '…'} (${words[n]})`);
+        li.addEventListener('click', () => o.onOpen(id));
         return li;
       }));
       mark();
     };
     paint();
-    const mine = listed;
-    if (ids.some((id) => source.data.title(id) === undefined)) void source.titles(ids).then(() => { if (alive && listed === mine) paint(); }, () => {});
+    if (ids.some((id) => source.data.title(id) === undefined)) void source.titles(ids).then(() => { if (alive && listed === ids) paint(); }, () => {});
   }
   function mark(): void {
     if (active < 0) { list.removeAttribute('aria-activedescendant'); return; }
@@ -366,7 +368,7 @@ export function createBrainView(o: BrainOptions): BrainView {
     const go = (n: number) => { active = Math.max(0, Math.min(listed.length - 1, n)); mark(); };
     const keys: Record<string, () => void> = {
       ArrowDown: () => go(active + 1), ArrowUp: () => go(active - 1), Home: () => go(0), End: () => go(listed.length - 1),
-      Enter: () => { if (active >= 0) choose(listed[active]); }, ' ': () => { if (active >= 0) choose(listed[active]); }, Escape: () => canvas.focus()
+      Enter: () => { if (active >= 0) o.onOpen(listed[active]); }, ' ': () => { if (active >= 0) o.onOpen(listed[active]); }, Escape: () => canvas.focus()
     };
     if (!keys[e.key] || !listed.length && e.key !== 'Escape') return;
     e.preventDefault();
@@ -391,13 +393,27 @@ export function createBrainView(o: BrainOptions): BrainView {
     if (f !== filters || mine !== source.data) return;
     matched = new Set(seqs.flatMap((s) => { const i = source.data.bySeq.get(s); return i === undefined ? [] : [i]; }));
   }
-  const again = () => { void rematch().then(() => { if (alive) { mask(); request(); } }, () => {}); };
+  let matching: Promise<void> = Promise.resolve();
+  const again = () => { matching = rematch().then(() => { if (alive) { mask(); request(); } }, () => {}); };
+  /** Indexes mean other memories from here on: forget them all, and find what was chosen again by its id. */
+  function renew(): void {
+    const id = selected;
+    near = [];
+    clear = [];
+    matched = null;
+    highlight([]);
+    if (id) select(id);
+  }
 
   const off = source.on((c) => {
-    if (c.type === 'page') { renderer?.setDots(source.data, nowS()); mask(); refreshStatus(); }
+    if (c.type === 'cleared') {
+      renderer?.setDots(source.data, nowS());
+      renew();
+    } else if (c.type === 'page') { renderer?.setDots(source.data, nowS()); mask(); refreshStatus(); }
     else if (c.type === 'loaded' || c.type === 'reloaded') {
       renderer?.setDots(source.data, nowS());
-      if (c.type === 'reloaded') { const id = selected; front = null; marked = []; near = []; if (id) select(id); }
+      if (c.type === 'reloaded') renew();
+      else if (selected) select(selected);
       growth.update(source.data.created, source.data.shown, source.data.count);
       mask();
       again();
@@ -409,6 +425,7 @@ export function createBrainView(o: BrainOptions): BrainView {
       if (c.type === 'recalled') renderer?.flash(at, performance.now());
       else {
         growth.update(source.data.created, source.data.shown, source.data.count);
+        if (selected && c.ids.includes(selected)) select(selected);
         mask();
         again();
         refreshStatus();
@@ -447,7 +464,7 @@ export function createBrainView(o: BrainOptions): BrainView {
       const before = JSON.stringify(filters?.status ?? ['active', 'proposed']);
       filters = f;
       const next = f?.status ?? ['active', 'proposed'];
-      if (JSON.stringify(next) !== before) { matched = null; await source.load(next.length ? next : undefined); return; }
+      if (JSON.stringify(next) !== before) { await source.load(next.length ? next : undefined); await matching; return; }
       await rematch();
       if (alive) { mask(); request(); }
     },

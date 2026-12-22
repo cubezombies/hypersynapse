@@ -22,7 +22,9 @@ export interface CatchUp {
   refresh(): Promise<void>;
   /** The panel came into sight. */
   shown(): void;
-  /** It went out of sight: after a proper look, what it showed counts as seen. */
+  /** Something else took its place: what comes in from here on is not seen. */
+  hidden(): void;
+  /** The window closes: after a proper look, what the panel showed counts as seen. */
   leave(): void;
   dispose(): void;
 }
@@ -53,6 +55,30 @@ export function sentence(item: Item, title: (id: string) => string | undefined, 
   }
 }
 
+interface Part { key: string; make(): HTMLElement; fill?(node: HTMLElement): void }
+const keys = new WeakMap<Element, string>();
+/** Make the children of `parent` these parts, in this order, keeping every node whose part is still there. */
+function patch(parent: HTMLElement, parts: Part[]): void {
+  const old = new Map<string, HTMLElement[]>();
+  for (const node of [...parent.children] as HTMLElement[]) {
+    const key = keys.get(node);
+    if (key === undefined) node.remove();
+    else old.set(key, [...(old.get(key) ?? []), node]);
+  }
+  const wanted = parts.map((p) => {
+    const node = old.get(p.key)?.shift() ?? p.make();
+    keys.set(node, p.key);
+    p.fill?.(node);
+    return node;
+  });
+  for (const gone of old.values()) for (const node of gone) node.remove();
+  let at = parent.firstElementChild;
+  for (const node of wanted) {
+    if (node === at) at = at.nextElementSibling;
+    else parent.insertBefore(node, at);
+  }
+}
+
 function moment(iso: string): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -63,30 +89,35 @@ function moment(iso: string): string {
 export function createCatchUp(o: CatchUpOptions): CatchUp {
   const body = el('div', { class: 'catch-body' });
   const range = el('select', { 'aria-label': 'Time to look back' }, ...RANGES.map(([value, label]) => el('option', { value }, label)));
-  const done = button('Done', () => { seen(); void refresh(); });
+  const done = button('Done', () => { if (current) seen(current.until); looked = null; lookedMs = 0; void refresh(); });
   done.title = 'Next time, start from here';
   const element = el('section', { class: 'catch', 'aria-label': 'Catch up' }, el('div', { class: 'catch-head' }, el('h2', {}, 'Catch up'), range, done), body);
   const titles = new Map<string, string>();
   let current: Result | null = null;
-  let painted = '';
+  /** The time of the last result that was on screen, and of the last one that was looked at properly. */
+  let onShow: string | null = null;
+  let looked: string | null = null;
+  let lookedMs = 0;
+  let lit: HTMLElement | null = null;
   let asked = 0;
   let since: string | undefined; // read-only vaults: kept for this session only
   let visibleFrom: number | null = null;
+  let ofLast = false; // `current` looks back to last time, not over a chosen range
   let alive = true;
   const fromLast = () => range.value === 'last';
 
   range.addEventListener('change', () => { done.remove(); if (fromLast()) range.after(done); void refresh(); });
 
-  function seen(): void {
-    if (!current || !fromLast()) return;
-    if (o.readOnly) since = current.until;
-    else void api.catchUpSeen({ until: current.until }).catch(() => { /* next time simply shows it again */ });
+  function seen(until: string): void {
+    if (o.readOnly) since = until;
+    else void api.catchUpSeen({ until }).catch(() => { /* next time simply shows it again */ });
   }
 
   async function refresh(): Promise<void> {
     const mine = ++asked;
+    const last = fromLast();
     try {
-      const from = fromLast() ? since : new Date(Date.now() - Number(range.value) * DAY_MS).toISOString();
+      const from = last ? since : new Date(Date.now() - Number(range.value) * DAY_MS).toISOString();
       const result = await api.catchUp(from ? { since: from } : {});
       const wanted = [...new Set(result.sections.flatMap((s) => s.items.flatMap((i) => i.memoryIds.slice(0, NAMED))))].filter((id) => !titles.has(id));
       for (let n = 0; n < wanted.length; n += 200) {
@@ -95,14 +126,23 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       }
       if (mine !== asked || !alive) return;
       current = result;
-      const key = JSON.stringify([result.since, result.sections, result.sections.flatMap((s) => s.items.map((i) => o.kindOf(i.memoryIds[0]) ?? null))]);
-      if (key !== painted) { painted = key; paint(result); }
+      paint(result);
+      ofLast = last;
+      if (visibleFrom !== null && last) onShow = result.until;
       o.onCount(result.sections.find((s) => s.id === 'needs_you')?.total ?? 0);
     } catch (error) {
       if (mine !== asked || !alive) return;
-      painted = '';
       body.replaceChildren(alertBox(error), button('Retry', () => void refresh()));
     }
+  }
+
+  function hidden(): void {
+    if (visibleFrom === null) return;
+    if (fromLast()) lookedMs += Date.now() - visibleFrom;
+    visibleFrom = null;
+    if (lookedMs < LOOKED_MS || !onShow) return;
+    looked = onShow;
+    lookedMs = 0;
   }
 
   function paint(result: Result): void {
@@ -112,19 +152,39 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       const known = s.items.filter((i) => sentence(i, title, o.kindOf));
       if (!heading || !known.length) return [];
       const more = s.id === 'used' ? 0 : s.total - s.items.length;
-      return [el('section', {}, el('h3', {}, `${heading} (${s.total.toLocaleString()})`), el('ul', { class: 'catch-list' }, ...known.map((i) => row(i, title))),
-        more > 0 ? el('p', { class: 'muted' }, `and ${more.toLocaleString()} more`) : null)];
+      const rows = known.map((i): Part => ({ key: JSON.stringify([i, sentence(i, title, o.kindOf), i.type === 'recalls' ? i.memoryIds.slice(0, NAMED).map(title) : 0]), make: () => row(i, title) }));
+      return [{
+        key: s.id,
+        make: () => el('section', { 'data-section': s.id }, el('h3', {}), el('ul', { class: 'catch-list' }), el('p', { class: 'muted' })),
+        fill(node: HTMLElement) {
+          const [h, list, rest] = [...node.children] as HTMLElement[];
+          h.textContent = `${heading} (${s.total.toLocaleString()})`;
+          rest.textContent = more > 0 ? `and ${more.toLocaleString()} more` : '';
+          rest.hidden = more <= 0;
+          patch(list, rows);
+        }
+      }];
     });
     const from = moment(result.since);
-    body.replaceChildren(...(sections.length ? [el('p', { class: 'muted' }, `Since ${from}`), ...sections] : [el('p', { class: 'muted' }, `Nothing new since ${from}.`)]));
+    // News comes in while someone reads: only what differs is replaced, so the focus and the pointer stay where they are.
+    const focused = body.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const place = focused?.closest('[data-section]')?.getAttribute('data-section');
+    const label = focused?.textContent;
+    const nth = focused && place ? [...focused.closest('[data-section]')!.querySelectorAll('button')].indexOf(focused as HTMLButtonElement) : 0;
+    patch(body, [{ key: 'since', make: () => el('p', { class: 'muted' }), fill: (p) => { p.textContent = sections.length ? `Since ${from}` : `Nothing new since ${from}.`; } }, ...sections]);
+    if (lit && !body.contains(lit)) { lit = null; o.onHighlight([]); }
+    if (focused && !body.contains(focused)) {
+      const near = [...body.querySelectorAll<HTMLButtonElement>(`[data-section="${place}"] button`)];
+      (near.find((b) => b.textContent === label) ?? near[Math.min(nth, near.length - 1)] ?? range).focus();
+    }
   }
 
   function row(item: Item, title: (id: string) => string | undefined): HTMLElement {
     const ids = item.memoryIds;
     const words = sentence(item, title, o.kindOf);
     const point = (node: HTMLElement, on: string[]) => {
-      for (const type of ['pointerenter', 'focus']) node.addEventListener(type, () => o.onHighlight(on));
-      for (const type of ['pointerleave', 'blur']) node.addEventListener(type, () => o.onHighlight([]));
+      for (const type of ['pointerenter', 'focus']) node.addEventListener(type, () => { lit = node; o.onHighlight(on); });
+      for (const type of ['pointerleave', 'blur']) node.addEventListener(type, () => { lit = null; o.onHighlight([]); });
       return node;
     };
     const open = (on: string[]) => () => { o.onFly(on); if (on.length === 1) o.onOpen(on[0]); };
@@ -157,10 +217,15 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
   return {
     element,
     refresh,
-    shown() { visibleFrom ??= Date.now(); },
+    shown() {
+      visibleFrom ??= Date.now();
+      if (current && ofLast) onShow = current.until;
+    },
+    hidden,
     leave() {
-      if (visibleFrom !== null && Date.now() - visibleFrom >= LOOKED_MS) seen();
-      visibleFrom = null;
+      hidden();
+      if (looked) seen(looked);
+      looked = null;
     },
     dispose() { alive = false; asked += 1; }
   };

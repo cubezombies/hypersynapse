@@ -11,12 +11,10 @@ const PAGE = 10_000;
 const BATCH = 200;
 const POLL_MS = 2000;
 const POLL_LIMIT = 1000;
-/** Event times and ids are taken a moment apart, so look back a little; ids already seen are skipped. */
-const OVERLAP_MS = 60_000;
 const RELOAD = new Set<string>(['swept', 'restored', 'imported']);
 const TOUCHES = new Set<string>(['written', 'revised', 'archived', 'rule_approved', 'rule_rejected', 'lesson_promoted', 'lesson_demoted']);
 
-/** The vault as columns, one slot per memory. A slot is never reused: an index stays valid until `reloaded`. */
+/** The vault as columns, one slot per memory. A slot is never reused: an index stays valid until `cleared` or `reloaded`. */
 export interface BrainData extends Dots {
   total: number;
   loaded: boolean;
@@ -36,7 +34,8 @@ export interface BrainData extends Dots {
   posB: Float32Array;
   title(id: string): string | undefined;
 }
-export type Change = { type: 'page' } | { type: 'loaded' } | { type: 'error' } | { type: 'reloaded' }
+/** `cleared`: other memories are about to be read, and every index is void. */
+export type Change = { type: 'cleared' } | { type: 'page' } | { type: 'loaded' } | { type: 'error' } | { type: 'reloaded' }
   | { type: 'changed'; ids: string[] } | { type: 'recalled'; ids: string[] };
 
 export interface BrainSource {
@@ -60,7 +59,8 @@ export function createBrainSource(): BrainSource {
   let data = empty(0);
   let statuses: Status[] | undefined;
   let after: number | undefined;
-  let last = { id: '', at: '' };
+  /** The service's mark for the newest event taken in. */
+  let last = '';
   /** Raised whenever answers under way stop being wanted. */
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,10 +137,7 @@ export function createBrainSource(): BrainSource {
     }
   }
 
-  async function newestEvent(): Promise<{ id: string; at: string }> {
-    const { items } = await api.listEvents({ limit: 1 });
-    return items[0] ? { id: items[0].id, at: items[0].at } : { id: '', at: '' };
-  }
+  const newestEvent = async () => (await api.listEvents({ limit: 1 })).head;
 
   async function run(mine: number): Promise<void> {
     data.error = null;
@@ -161,7 +158,9 @@ export function createBrainSource(): BrainSource {
     const mine = ++generation;
     statuses = next;
     after = undefined;
+    const had = data.count > 0;
     data = empty(0);
+    if (had) emit({ type: 'cleared' });
     try {
       // Taken first, so that whatever is written during the load is looked at again afterwards.
       const start = await newestEvent();
@@ -225,15 +224,12 @@ export function createBrainSource(): BrainSource {
     polling = true;
     const mine = generation;
     try {
-      const from = last.at ? new Date(Date.parse(last.at) - OVERLAP_MS).toISOString() : undefined;
-      const { items, nextCursor } = await api.listEvents({ from, limit: POLL_LIMIT });
+      const { items, nextCursor, head, reset } = await api.listEvents({ after: last, limit: POLL_LIMIT });
       if (mine !== generation) return;
-      const fresh = items.filter((e) => e.id > last.id);
-      if (!fresh.length) return;
-      if ((nextCursor !== null && fresh.length === items.length) || fresh.some((e) => RELOAD.has(e.type))) await reload();
-      else {
-        await apply(fresh.reverse());
-        if (mine === generation) last = { id: fresh[fresh.length - 1].id, at: fresh[fresh.length - 1].at };
+      if (reset || nextCursor !== null || items.some((e) => RELOAD.has(e.type))) await reload();
+      else if (items.length) {
+        await apply(items.reverse());
+        if (mine === generation) last = head;
       }
     } catch { /* the service is busy or restarting: the next look tries again from the same place */
     } finally {

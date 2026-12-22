@@ -412,9 +412,14 @@ export const METHODS = {
       types: z.array(EventTypeSchema).optional(),
       memoryId: Id.optional(),
       limit: z.number().int().min(1).max(1000),
-      cursor: Cursor
+      cursor: Cursor,
+      after: z.string().min(1).max(100).optional().describe('A `head` from an earlier answer: only what arrived since, newest arrival first, whatever the clock did meanwhile. Not together with `cursor`. When `nextCursor` is not null, more arrived than fits: read everything again')
     }),
-    result: z.object({ items: z.array(EventSchema), nextCursor: z.string().nullable() })
+    result: z.object({
+      items: z.array(EventSchema), nextCursor: z.string().nullable(),
+      head: z.string().describe('Marks the newest event now; give it back as `after`'),
+      reset: z.boolean().describe('True when `after` does not fit this log, for example after a restore: read everything again')
+    })
   },
 
   'graph.snapshot': {

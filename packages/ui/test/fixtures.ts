@@ -29,3 +29,13 @@ export function type(input: HTMLInputElement | HTMLTextAreaElement, value: strin
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+/** Answers `events.list` as the service does, from a list kept newest first: with `after`, what arrived since that mark. */
+export const eventLog = (events: () => any[]) => (p: any) => {
+  const all = events();
+  const [n, id] = String(p.after ?? '0:').split(/:(.*)/s);
+  const seq = Number(n);
+  const reset = p.after !== undefined && seq > 0 && all[all.length - seq]?.id !== id;
+  const items = p.after === undefined ? all : reset ? [] : all.slice(0, all.length - seq);
+  return { items: items.slice(0, p.limit), nextCursor: items.length > p.limit ? 'more' : null, head: `${all.length}:${all[0]?.id ?? ''}`, reset };
+};

@@ -66,6 +66,7 @@ export async function boot(): Promise<() => void> {
   const slide = (node: HTMLElement, open: boolean) => {
     if (open) for (const other of [side, detail]) if (other !== node) other.classList.remove('open');
     node.classList.toggle('open', open);
+    if (panel === 'catchup') { if (detail.classList.contains('open')) catchUp?.shown(); else catchUp?.hidden(); }
     filterButton.setAttribute('aria-expanded', String(side.classList.contains('open')));
     catchButton.setAttribute('aria-expanded', String(detail.classList.contains('open')));
     if (open) node.focus({ preventScroll: true });
@@ -79,6 +80,7 @@ export async function boot(): Promise<() => void> {
   /** A fresh box per use: an answer that comes late lands in a box that is no longer on the page. */
   function rightBox(open = true): HTMLElement {
     const box = el('div', { class: 'panel' });
+    catchUp?.hidden();
     detail.replaceChildren(box);
     detail.scrollTop = 0;
     if (open && narrow()) slide(detail, true);
@@ -89,7 +91,7 @@ export async function boot(): Promise<() => void> {
     const box = rightBox(open);
     box.append(catchUp.element);
     panel = 'catchup';
-    catchUp.shown();
+    if (!narrow() || detail.classList.contains('open')) catchUp.shown();
   }
   function back(): void {
     brain?.select(null);
@@ -157,7 +159,10 @@ export async function boot(): Promise<() => void> {
     if (view === 'timeline') return renderTimeline(box, { onOpenMemory: openMemory });
     if (view === 'compose') return renderCompose(box, { onSaved: openMemory });
     try {
-      const snap = await api.graphSnapshot({ mode: 'full', filters: filters.get(), limit: 500 });
+      const f = filters.get();
+      // The chosen kind narrows what the filters keep, as it does in the brain.
+      const none = only !== null && !!f.kinds?.length && !f.kinds.includes(only);
+      const snap = none ? { nodes: [], truncated: false, totalMatching: 0 } : await api.graphSnapshot({ mode: 'full', filters: only ? { ...f, kinds: [only] } : f, limit: 500 });
       const rows = snap.nodes.map((m) => {
         const row = el('button', { type: 'button', class: 'row' },
           el('span', { class: 'row-title', dir: 'auto' }, m.title),
@@ -201,6 +206,7 @@ export async function boot(): Promise<() => void> {
         only = only === k ? null : k;
         for (const other of kinds.querySelectorAll('[data-kind]')) other.setAttribute('aria-pressed', String(other.getAttribute('data-kind') === only));
         brain?.isolate(only);
+        if (current === 'memories') void show('memories');
       });
       return b;
     }));
@@ -275,8 +281,10 @@ export async function boot(): Promise<() => void> {
     kindOf: (id) => { const d = brain!.source.data; const i = d.index.get(id); return i === undefined ? undefined : d.kinds[d.kind[i]]; }
   });
   brain.source.on((c) => {
-    if (c.type === 'loaded') void catchUp?.refresh(); // now the kinds of its items are known
-    else if (c.type !== 'page' && c.type !== 'error') lookSoon();
+    if (c.type === 'loaded') {
+      void catchUp?.refresh(); // now the kinds of its items are known
+      if (panel === 'hits') void filtered(); // the hits so far came from part of the vault
+    } else if (c.type === 'reloaded' || c.type === 'changed' || c.type === 'recalled') lookSoon();
   });
   showCatchUp();
   void catchUp.refresh();
