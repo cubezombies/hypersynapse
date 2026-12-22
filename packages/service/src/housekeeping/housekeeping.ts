@@ -2,6 +2,7 @@ import { readMeta, writeMeta } from '../store/db.js';
 import { getSetting } from '../settings/settings.js';
 import { takeBackup, backupDue, rotateBackups } from '../backup/backups.js';
 import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
+import { startCheckpointer } from '../store/checkpointer.js';
 import { compactRecalls } from '../retention/compact.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
@@ -52,9 +53,14 @@ export async function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boole
     }
   }
   if (!ctx.readOnly) {
-    await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });
-    await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
-    await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
+    const checkpointer = ctx.vault ? startCheckpointer(ctx.db, ctx.vault.path) : null;
+    try {
+      await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });
+      await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
+      await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
+    } finally {
+      await checkpointer?.stop();
+    }
     writeMeta(ctx.db, 'housekeeping.lastRunAt', result.at);
     writeMeta(ctx.db, 'housekeeping.lastResult', JSON.stringify(result));
   }

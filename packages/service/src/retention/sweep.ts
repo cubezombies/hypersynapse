@@ -7,9 +7,25 @@ import { getSetting } from '../settings/settings.js';
 import { archiveCandidates, deletionCandidates } from './eligibility.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
-/** Memories per transaction; the event loop gets a turn between batches so other calls interleave. */
+/** Most memories per transaction; the event loop gets a turn between batches so other calls interleave. */
 export const BATCH = 100;
+/** A batch also ends once it has run this long, so a slow disk or a busy machine cannot stall recall. */
+export const BATCH_BUDGET_MS = 20;
 const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** Apply `fn` to ids in one transaction until the list or the time budget runs out; returns the ids done. */
+function timedBatch(ctx: Ctx, ids: string[], fn: (id: string) => void): string[] {
+  const start = performance.now();
+  const done: string[] = [];
+  tx(ctx.db, () => {
+    for (const id of ids) {
+      fn(id);
+      done.push(id);
+      if (performance.now() - start >= BATCH_BUDGET_MS) break;
+    }
+  });
+  return done;
+}
 
 function recordSweep(ctx: Ctx, kind: 'archive' | 'delete', ids: string[], now: Date): string {
   const sweepId = newId();
@@ -29,10 +45,7 @@ export async function runArchiveSweep(ctx: Ctx, now: Date): Promise<{ sweepId: s
   for (;;) {
     const batch = archiveCandidates(ctx.db, now, BATCH);
     if (!batch.length) break;
-    tx(ctx.db, () => {
-      for (const id of batch) setStatus(ctx, id, 'archived', { actor: 'policy', reason, event: null });
-    });
-    archived.push(...batch);
+    archived.push(...timedBatch(ctx, batch, (id) => setStatus(ctx, id, 'archived', { actor: 'policy', reason, event: null })));
     await yieldTurn();
   }
   return archived.length ? { sweepId: recordSweep(ctx, 'archive', archived, now), archived: archived.length } : { sweepId: null, archived: 0 };
@@ -61,10 +74,7 @@ export async function runDeletionSweep(ctx: Ctx, now: Date): Promise<{ sweepId: 
   for (;;) {
     const batch = deletionCandidates(ctx.db, now, BATCH);
     if (!batch.length) break;
-    tx(ctx.db, () => {
-      for (const id of batch) removeMemory(ctx, id, { reason: 'retention policy' });
-    });
-    deleted.push(...batch);
+    deleted.push(...timedBatch(ctx, batch, (id) => removeMemory(ctx, id, { reason: 'retention policy' })));
     await yieldTurn();
   }
   return deleted.length ? { sweepId: recordSweep(ctx, 'delete', deleted, now), deleted: deleted.length } : { sweepId: null, deleted: 0 };
