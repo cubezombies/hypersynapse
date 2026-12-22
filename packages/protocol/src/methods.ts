@@ -325,6 +325,9 @@ export const METHODS = {
       rules: z.array(RecallItemSchema),
       rulesTokenEstimate: z.number().int(),
       rulesExceedBudget: z.boolean(),
+      // Lessons that earned their place (or the user confirmed), to put above reference memories. Empty for a
+      // client older than 1.2, which finds them in memories.
+      lessons: z.array(RecallItemSchema).optional(),
       memories: z.array(RecallItemSchema),
       usedTokens: z.number().int(),
       searchMode: z.enum(['hybrid', 'text', 'hybrid-partial'])

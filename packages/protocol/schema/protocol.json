@@ -3552,6 +3552,111 @@
           "rulesExceedBudget": {
             "type": "boolean"
           },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "preference",
+                    "knowledge",
+                    "skill",
+                    "episode",
+                    "lesson",
+                    "goal",
+                    "entity",
+                    "source"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "trusted",
+                    "untrusted"
+                  ]
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "score": {
+                  "type": "number"
+                },
+                "why": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "similarity": {
+                          "type": "number"
+                        },
+                        "text": {
+                          "type": "number"
+                        },
+                        "confidence": {
+                          "type": "number"
+                        },
+                        "recency": {
+                          "type": "number"
+                        },
+                        "association": {
+                          "type": "number"
+                        },
+                        "via": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "similarity",
+                        "text",
+                        "confidence",
+                        "recency",
+                        "association",
+                        "via"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "body",
+                "trust",
+                "confidence"
+              ],
+              "additionalProperties": false
+            }
+          },
           "memories": {
             "type": "array",
             "items": {

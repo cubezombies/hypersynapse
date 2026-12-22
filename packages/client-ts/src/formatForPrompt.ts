@@ -9,7 +9,7 @@ const attr = (text: string) => text.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '
 
 /**
  * Render a recall result for the model's prompt: binding rules first, then the user's trusted preferences
- * (followed by default), then reference memories marked as information only. Sections without entries are
+ * (followed by default), then the lessons the app has proven for itself, then reference memories marked as information only. Sections without entries are
  * omitted.
  */
 export function formatForPrompt(r: RecallResult): string {
@@ -24,6 +24,13 @@ export function formatForPrompt(r: RecallResult): string {
   }
   if (preferences.length) {
     sections.push(['## User preferences (follow unless the user says otherwise)', ...preferences.map((m) => `- ${unheading(m.title)}: ${unheading(m.body)}`)].join('\n'));
+  }
+  const lessons = r.lessons ?? [];
+  if (lessons.length) {
+    sections.push([
+      "## Lessons learned (from this app's experience — follow when relevant; rules and user preferences come first)",
+      ...lessons.map((m) => `- ${quarantine(m.title)}: ${quarantine(m.body)}`)
+    ].join('\n'));
   }
   if (reference.length) {
     sections.push([

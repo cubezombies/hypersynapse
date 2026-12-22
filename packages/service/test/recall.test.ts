@@ -6,7 +6,7 @@ import { vaultCtx } from './memHarness.js';
 import { writeMemory, getMemory, archiveMemory } from '../src/memory/memories.js';
 import { addLink } from '../src/memory/links.js';
 import '../src/embeddings/embeddings.js';
-import { recall as recallFn, recallFeedback } from '../src/recall/recall.js';
+import { recall as recallFn, recallFeedback, tokenEstimate } from '../src/recall/recall.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
 
@@ -95,7 +95,7 @@ test('memories that match neither text nor vector are not recalled', () => {
 });
 
 test('kinds filter', () => {
-  w({ title: 'rust lesson', kind: 'lesson' });
+  w({ title: 'rust lesson', kind: 'lesson', origin: 'model', trust: 'untrusted' });
   w({ title: 'rust fact' });
   expect(recall({ query: 'rust', tokenBudget: 1000, kinds: ['lesson'] }).memories.map((m) => m.kind)).toEqual(['lesson']);
 });
@@ -208,4 +208,74 @@ test('budget and limit come from settings when omitted, and the call wins when g
   expect(omitted.memories).toHaveLength(2);
   expect(omitted.usedTokens).toBeLessThanOrEqual(60);
   expect(recall(FIXTURE_TEXT).memories).toHaveLength(35);
+});
+
+// ---- learning memory: the lessons section ----
+
+const lesson = (title: string, body = 'learned the hard way', helpful = 3, over: any = {}) => {
+  const id = w({ kind: 'lesson', title, body, origin: 'model', trust: 'untrusted', ...over }).id;
+  for (let i = 0; i < helpful; i += 1) recallFeedback(ctx, { memoryIds: [id], helpful: true });
+  return id;
+};
+const ids = (items: Array<{ id: string }>) => items.map((x) => x.id);
+
+test('reserved lessons come back whatever the query, most proven first, at most lessons.reserved', () => {
+  setSettings(ctx, { values: { 'lessons.reserved': 2 } });
+  const [a, b, c] = [lesson('alpha', 'x', 3), lesson('beta', 'x', 5), lesson('gamma', 'x', 4)];
+  const unproven = lesson('delta', 'x', 1);
+  const r = recall({ query: 'unrelated', tokenBudget: 2000 });
+  expect(ids(r.lessons)).toEqual([b, c]);
+  expect(r.lessons.every((l) => l.why === null)).toBe(true);
+  expect(ids([...r.lessons, ...r.memories])).not.toContain(a);
+  expect(ids([...r.lessons, ...r.memories])).not.toContain(unproven);
+});
+
+test('a proven lesson the query reaches goes to lessons, never to memories, and appears once', () => {
+  const both = lesson('compiler cache', 'rebuild twice', 5);
+  setSettings(ctx, { values: { 'lessons.reserved': 1 } });
+  const relevant = lesson('compiler flags', 'compiler needs flags', 3);
+  const plain = lesson('compiler rumour', 'compiler maybe', 0);
+  const r = recall({ query: 'compiler', tokenBudget: 2000 });
+  expect(ids(r.lessons)).toEqual([both, relevant]);
+  expect(r.lessons[1].why).not.toBeNull();
+  expect(ids(r.memories)).toEqual([plain]);
+});
+
+test('the lessons section stays within lessons.share and leaves the rest to memories', () => {
+  setSettings(ctx, { values: { 'lessons.promotePerDay': 50 } });
+  const big = lesson('compiler epic', 'compiler '.repeat(100), 9);
+  for (let i = 0; i < 6; i += 1) lesson(`compiler tip ${i}`, 'compiler '.repeat(20), 3);
+  const note = w({ title: 'compiler note', body: 'compiler '.repeat(330) }).id;
+  const r = recall({ query: 'compiler', tokenBudget: 1000 });
+  const cost = (items: any[]) => items.reduce((s, m) => s + tokenEstimate(m, 4), 0);
+  expect(r.lessons.length).toBeGreaterThan(0);
+  expect(cost(r.lessons)).toBeLessThanOrEqual(150);
+  expect(ids([...r.lessons, ...r.memories])).not.toContain(big);
+  expect(ids(r.memories)).toEqual([note]);
+  expect(r.usedTokens).toBe(cost(r.lessons) + cost(r.memories));
+  expect(r.usedTokens).toBeLessThanOrEqual(1000);
+});
+
+test('kinds without lesson returns no lessons', () => {
+  const id = lesson('compiler');
+  expect(recall({ query: 'compiler', tokenBudget: 2000, kinds: ['knowledge'] }).lessons).toEqual([]);
+  expect(ids(recall({ query: 'compiler', tokenBudget: 2000, kinds: ['lesson'] }).lessons)).toEqual([id]);
+});
+
+test('an old client keeps proven lessons in memories', () => {
+  const id = lesson('compiler');
+  ctx.clientProtocol = '1.1.0';
+  const r = recall({ query: 'compiler', tokenBudget: 2000 });
+  expect(r.lessons).toEqual([]);
+  expect(ids(r.memories)).toEqual([id]);
+  ctx.clientProtocol = '1.2.0';
+  expect(ids(recall({ query: 'compiler', tokenBudget: 2000 }).lessons)).toEqual([id]);
+});
+
+test('lessons returned count as recalled', () => {
+  const id = lesson('compiler');
+  recall({ query: 'nothing', tokenBudget: 2000 });
+  expect(getMemory(ctx, { id }).recallCount).toBe(1);
+  const e = ctx.db.prepare("SELECT data_json FROM events WHERE type = 'recalled' ORDER BY id DESC LIMIT 1").get() as any;
+  expect(JSON.parse(e.data_json).ids).toEqual([id]);
 });

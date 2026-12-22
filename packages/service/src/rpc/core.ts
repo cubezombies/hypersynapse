@@ -17,6 +17,7 @@ export function createCoreHandlers({ requestShutdown }: { requestShutdown: () =>
           protocolVersion: PROTOCOL_VERSION
         });
       }
+      ctx.clientProtocol ??= clientProtocol;
       return {
         serviceVersion: SERVICE_VERSION,
         protocolVersion: PROTOCOL_VERSION,

@@ -18,7 +18,7 @@ export function isProven(db: DatabaseSync, id: string): boolean {
 }
 
 /** Proven lessons: the user's own first, then the most helpful. */
-export function provenLessons(db: DatabaseSync, limit: number): string[] {
+export function provenLessons(db: DatabaseSync, limit = -1): string[] {
   return (db.prepare(`SELECT m.id FROM memories m LEFT JOIN lesson_state s ON s.memory_id = m.id WHERE ${PROVEN_SQL}
     ORDER BY m.trust = 'trusted' DESC, coalesce(s.net, 0) DESC, m.id LIMIT ?`).all(limit) as Array<{ id: string }>).map((r) => r.id);
 }

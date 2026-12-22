@@ -88,3 +88,11 @@ test('oversized line → REQUEST_TOO_LARGE, then serves next', async () => {
   expect(await next).toMatchObject({ id: null, error: { code: 1008 } });
   expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: '1.2.0' });
 });
+
+test('the first hello decides which client protocol recall answers for', async () => {
+  const h = harness();
+  await h.call('hello', { clientProtocol: '1.1.0' });
+  await h.call('hello', { clientProtocol: '1.2.0' });
+  expect(h.ctx.clientProtocol).toBe('1.1.0');
+  h.close();
+});

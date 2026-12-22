@@ -10,6 +10,8 @@ export interface Ctx {
   now(): Date;
   /** The open vault behind `db`, for housekeeping that needs its file (backups, restore). */
   vault?: OpenVault;
+  /** The protocol of the first client that said hello; recall answers an older client in the shape it knows. */
+  clientProtocol?: string;
 }
 
 export type Handler = (params: any, ctx: Ctx) => unknown;

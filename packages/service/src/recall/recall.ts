@@ -1,4 +1,4 @@
-import { type ParamsOf, type RecallItem, type Kind } from '@engram/protocol';
+import { PROTOCOL_VERSION, type ParamsOf, type RecallItem, type Kind } from '@engram/protocol';
 import { tx } from '../store/db.js';
 import { markUsed } from '../memory/memories.js';
 import { ftsQuery } from '../search/fts.js';
@@ -6,6 +6,7 @@ import { appendEvent } from '../events/events.js';
 import { vectorsFor, cosine } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 import { creditLesson } from '../learning/lessons.js';
+import { provenLessons } from '../learning/state.js';
 import { getSetting } from '../settings/settings.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
 
@@ -19,6 +20,9 @@ export function tokenEstimate(item: { title: string; body: string }, charsPerTok
   return Math.ceil((item.title.length + item.body.length + 16) / charsPerToken);
 }
 
+/** Clients before protocol 1.2 do not read `lessons`. No hello (in-process use) means the current protocol. */
+const knowsLessons = (protocol = PROTOCOL_VERSION) => Number(protocol.split('.')[1] ?? 0) >= 2;
+
 const toItem = (r: Row, scored?: { score: number; why: Why }): RecallItem => {
   const item: RecallItem = { id: r.id, kind: r.kind, title: r.title, body: r.body, trust: r.trust, confidence: r.confidence, why: scored?.why ?? null };
   if (scored) item.score = scored.score;
@@ -26,8 +30,8 @@ const toItem = (r: Row, scored?: { score: number; why: Why }): RecallItem => {
 };
 
 /**
- * What to put in front of the model: every active rule (always, even over budget), then the best-scoring
- * active memories that fit the remaining token budget.
+ * What to put in front of the model: every active rule (always, even over budget), then proven lessons within
+ * their share of the budget, then the best-scoring active memories that fit what is left.
  */
 export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   const charsPerToken = p.charsPerToken ?? 4;
@@ -93,10 +97,38 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
 
   const memories: RecallItem[] = [];
+  const lessons: RecallItem[] = [];
   let usedTokens = 0;
   const full = db.prepare('SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories WHERE id = ?');
+
+  // Lessons learned: a few of the most proven whatever the query, then the proven ones it reaches. One that
+  // does not fit the share stays out rather than fall back among the reference memories.
+  const wantLessons = knowsLessons(ctx.clientProtocol) && (!p.kinds?.length || p.kinds.includes('lesson'));
+  const proven = new Set(wantLessons ? provenLessons(db) : []);
+  if (proven.size) {
+    const room = Math.min(Math.floor(tokenBudget * getSetting(db, 'lessons.share')), tokenBudget - rulesTokenEstimate);
+    const byId = new Map(scored.filter((s) => proven.has(s.id)).map((s) => [s.id, s]));
+    const taken = new Set<string>();
+    const take = (id: string) => {
+      if (taken.has(id)) return;
+      const r = full.get(id) as unknown as Row;
+      const cost = tokenEstimate(r, charsPerToken);
+      if (usedTokens + cost > room) return;
+      taken.add(id);
+      lessons.push(toItem(r, byId.get(id)));
+      usedTokens += cost;
+    };
+    const reserved = getSetting(db, 'lessons.reserved');
+    for (const id of proven) {
+      if (lessons.length >= reserved) break;
+      take(id);
+    }
+    for (const id of byId.keys()) take(id);
+  }
+
   for (const s of scored) {
     if (memories.length >= limit) break;
+    if (proven.has(s.id)) continue;
     const r = full.get(s.id) as unknown as Row;
     const cost = tokenEstimate(r, charsPerToken);
     // Skip what doesn't fit rather than stop: one long memory must not hide shorter ones below it.
@@ -106,17 +138,18 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   }
 
   // Usage stats and one event. A read-only vault is read, not written.
-  if (!ctx.readOnly && memories.length) {
+  const returned = [...lessons, ...memories].map((m) => m.id);
+  if (!ctx.readOnly && returned.length) {
     const at = ctx.now();
     tx(db, () => {
       const bump = db.prepare('UPDATE memories SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
-      for (const m of memories) bump.run(at.toISOString(), m.id);
-      markUsed(db, memories.map((m) => m.id), at);
-      appendEvent(db, { type: 'recalled', data: { ids: memories.map((m) => m.id), searchMode }, at });
+      for (const id of returned) bump.run(at.toISOString(), id);
+      markUsed(db, returned, at);
+      appendEvent(db, { type: 'recalled', data: { ids: returned, searchMode }, at });
     });
   }
 
-  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > tokenBudget, memories, usedTokens, searchMode };
+  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > tokenBudget, lessons, memories, usedTokens, searchMode };
 }
 
 export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recall.feedback'>) {
