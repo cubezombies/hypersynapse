@@ -1,4 +1,5 @@
 import Engine from 'better-sqlite3-multiple-ciphers';
+import { nativeEngine } from './engine-file.js';
 
 export type SqlValue = string | number | bigint | null | Uint8Array;
 
@@ -25,7 +26,8 @@ export class Db {
   private readonly raw: Engine.Database;
 
   constructor(path: string, opts: { readOnly?: boolean } = {}) {
-    this.raw = new Engine(path, { readonly: opts.readOnly ?? false });
+    const native = nativeEngine();
+    this.raw = new Engine(path, { readonly: opts.readOnly ?? false, ...(native && { nativeBinding: native as never }) });
   }
 
   get isTransaction(): boolean {

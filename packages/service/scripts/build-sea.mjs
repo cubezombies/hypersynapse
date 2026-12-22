@@ -1,8 +1,11 @@
-// Build the standalone service: bundle src/main.ts to one CommonJS file, then wrap it in a Node single
+// Build the standalone service: dist/engram-service(.exe) and, beside it, dist/engram-sqlite.node (the database
+// engine's native code, which an app must ship together with the program). Bundle src/main.ts to one CommonJS file, then wrap it in a Node single
 // executable (Node 25.5+ `--build-sea`, no postject step).
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,24 +17,36 @@ const exe = join(dist, process.platform === 'win32' ? 'engram-service.exe' : 'en
 mkdirSync(dist, { recursive: true });
 rmSync(exe, { force: true });
 
-await build({
-  entryPoints: [join(pkg, 'src', 'main.ts')],
-  outfile: join(dist, 'service.cjs'),
+// The engine's prebuilt file for this platform. The program only loads the exact file it was built with.
+const engineRoot = resolve(dirname(createRequire(import.meta.url).resolve('better-sqlite3-multiple-ciphers')), '..');
+const engine = join(engineRoot, 'prebuilds', `${process.platform}-${process.arch}.node`);
+copyFileSync(engine, join(dist, 'engram-sqlite.node'));
+const engineHash = createHash('sha256').update(readFileSync(engine)).digest('hex');
+
+const common = {
   bundle: true,
   platform: 'node',
   format: 'cjs',
   target: 'node22',
   external: ['node:*'],
   logLevel: 'warning'
+};
+await build({
+  ...common,
+  entryPoints: [join(pkg, 'src', 'main.ts')],
+  outfile: join(dist, 'service.cjs'),
+  define: { __ENGINE_SHA256__: JSON.stringify(engineHash), 'import.meta.url': '"file:///packaged"' }
 });
+await build({ ...common, entryPoints: [join(pkg, 'src', 'store', 'checkpoint-worker.cjs')], outfile: join(dist, 'checkpoint-worker.cjs') });
 
 const config = join(pkg, 'sea-config.json');
 writeFileSync(config, JSON.stringify({
   main: join('dist', 'service.cjs'),
   output: join('dist', process.platform === 'win32' ? 'engram-service.exe' : 'engram-service'),
   disableExperimentalSEAWarning: true,
-  useCodeCache: false
+  useCodeCache: false,
+  assets: { 'checkpoint-worker': join('dist', 'checkpoint-worker.cjs') }
 }, null, 2) + '\n');
 
 execFileSync(process.execPath, ['--build-sea', config], { cwd: pkg, stdio: 'inherit' });
-console.log(`built ${exe}`);
+console.log(`built ${exe} and engram-sqlite.node`);

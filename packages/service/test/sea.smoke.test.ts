@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
-import { existsSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createVault } from '../../client-ts/src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
@@ -19,4 +19,32 @@ test.skipIf(!existsSync(EXE))('the standalone executable serves the protocol', a
   expect(() => process.kill(pid, 0)).toThrow();
   // stderr held only the service's own log lines (no runtime warnings).
   for (const line of logs) expect(line).toMatch(/^\[engram\] /);
+}, 60000);
+
+const ENGINE = join(dirname(EXE), 'engram-sqlite.node');
+const folder = (...files: string[]) => {
+  const dir = join(ROOT, 'tmp', `sea-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  mkdirSync(dir, { recursive: true });
+  for (const f of files) copyFileSync(f, join(dir, basename(f)));
+  return dir;
+};
+const start = (dir: string, logs: string[] = []) =>
+  createVault({ command: join(dir, basename(EXE)), vaultPath: join(dir, 'data', 'vault.db'), appId: 'smoke', onLog: (l) => logs.push(l) });
+
+test.skipIf(!existsSync(EXE))('the packaged program is this version, and needs only its engine file beside it', async () => {
+  const logs: string[] = [];
+  const v = await start(folder(EXE, ENGINE), logs);
+  expect(v.info.serviceVersion).toBe(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
+  await v.modelApi.write({ kind: 'knowledge', title: 'Alone', body: 'in a folder' });
+  expect((await v.modelApi.recall({ query: 'alone' })).memories).toHaveLength(1);
+  await v.userApi.runHousekeeping({});
+  await v.close();
+  expect(logs.filter((l) => /fail|error/i.test(l))).toEqual([]);
+}, 60000);
+
+test.skipIf(!existsSync(EXE))('a missing or foreign engine file is reported in one sentence', async () => {
+  await expect(start(folder(EXE))).rejects.toThrow(/^engram-sqlite\.node is missing[^\n]*$/);
+  const dir = folder(EXE);
+  writeFileSync(join(dir, 'engram-sqlite.node'), 'not it');
+  await expect(start(dir)).rejects.toThrow(/^engram-sqlite\.node does not belong to this version of Engram[^\n]*$/);
 }, 60000);

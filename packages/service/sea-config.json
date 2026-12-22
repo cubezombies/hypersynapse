@@ -2,5 +2,8 @@
   "main": "dist\\service.cjs",
   "output": "dist\\engram-service.exe",
   "disableExperimentalSEAWarning": true,
-  "useCodeCache": false
+  "useCodeCache": false,
+  "assets": {
+    "checkpoint-worker": "dist\\checkpoint-worker.cjs"
+  }
 }
