@@ -1,0 +1,332 @@
+// @vitest-environment jsdom
+import { test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { KINDS, STATUSES } from '@engram/protocol/constants';
+import { mockBridge } from './fixtures.js';
+import { HOME, project, type Camera } from '../src/brain/camera.js';
+import { position } from '../src/brain/layout.js';
+import { histogram } from '../src/brain/growth.js';
+
+const drawn = vi.hoisted(() => ({ scenes: [] as any[], dims: [] as number[][], lines: [] as any[], flashes: [] as number[][], disposed: 0, none: false, lost: null as any }));
+vi.mock('../src/brain/renderer.js', async (original) => ({
+  ...(await original()) as any,
+  createRenderer: (_c: unknown, onLost: unknown) => {
+    if (drawn.none) return null;
+    drawn.lost = onLost;
+    return {
+      setDots() {}, updateDots() {}, setDim: (d: Uint8Array) => drawn.dims.push([...d]), setLines: (l: any) => { drawn.lines = l; },
+      flash: (i: number[]) => drawn.flashes.push(i), draw: (s: any) => drawn.scenes.push(s), busy: () => false, dispose: () => { drawn.disposed += 1; }
+    };
+  }
+}));
+const { createBrainView } = await import('../src/views/brain.js');
+
+const S = { w: 1000, h: 700 };
+const NOW = Date.parse('2026-06-01T12:00:00Z');
+let memories: Array<{ id: string; kind: string; title: string; recalls: number; created: number; status: string }>;
+let events: any[];
+let media: Record<string, boolean>;
+let opts: any;
+let view: ReturnType<typeof createBrainView>;
+let spy: ReturnType<typeof mockBridge>;
+
+function page(p: any) {
+  const rows = memories.map((m, i) => ({ ...m, seq: i + 1 })).filter((m) => (p.ids ? p.ids.includes(m.id) : (p.statuses ?? ['active', 'proposed']).includes(m.status)));
+  return { kinds: [...KINDS], statuses: [...STATUSES], total: rows.length, next: null, columns: {
+    seq: rows.map((r) => r.seq), id: rows.map((r) => r.id), kind: rows.map((r) => KINDS.indexOf(r.kind as any)), status: rows.map((r) => STATUSES.indexOf(r.status as any)), flags: rows.map(() => 0),
+    createdAt: rows.map((r) => r.created), lastUsedAt: rows.map(() => null), recallCount: rows.map((r) => r.recalls) } };
+}
+const seed = (n: number, over: any = {}) => { memories = Array.from({ length: n }, (_, i) => ({ id: `m${i}`, kind: KINDS[i % 9], title: `Title ${i}`, recalls: i, created: NOW / 1000 - (n - i) * 86_400, status: 'active', ...over })); };
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const $ = <T extends HTMLElement = HTMLElement>(q: string) => view.element.querySelector<T>(q)!;
+const canvas = () => $<HTMLCanvasElement>('canvas');
+const camera = (): Camera => drawn.scenes.at(-1).camera;
+const at = (id: string, c = camera()) => { const m = memories.find((x) => x.id === id)!; const o = new Float32Array(3); project(c, S, ...position(id, m.kind as any, 'brain'), o); return o; };
+const pointer = (type: string, x: number, y: number, o: any = {}) => {
+  const e: any = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, ...o });
+  e.pointerId = 1;
+  canvas().dispatchEvent(e);
+};
+const press = async (x: number, y: number) => { pointer('pointerdown', x, y); pointer('pointerup', x, y); await advance(50); };
+const key = async (k: string, target: HTMLElement = canvas()) => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await advance(1500); };
+async function open(over: any = {}) {
+  spy = mockBridge({
+    'brain.page': page, 'events.list': () => ({ items: events, nextCursor: null }),
+    'brain.titles': (p: any) => ({ items: memories.filter((m) => p.ids.includes(m.id)).map((m) => ({ id: m.id, title: m.title })) }),
+    'brain.connections': { links: [], associations: [], total: 0 }, 'brain.match': { seqs: [], total: 0 }, ...over
+  });
+  view = createBrainView(opts);
+  document.body.replaceChildren(view.element);
+  await advance(1500);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  Object.assign(drawn, { scenes: [], dims: [], lines: [], flashes: [], disposed: 0, none: false });
+  events = [];
+  media = { '(prefers-reduced-motion: reduce)': true };
+  window.matchMedia = ((q: string) => ({ matches: media[q] ?? false, addEventListener() {}, removeEventListener() {} })) as any;
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(S.w);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(S.h);
+  HTMLElement.prototype.setPointerCapture = () => {};
+  opts = { onOpen: vi.fn(), onCrowd: vi.fn(), onClear: vi.fn(), onUnavailable: vi.fn(), onCompose: vi.fn(), onData: vi.fn() };
+});
+afterEach(() => { view?.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+test('a click on a dot opens it, a click on nothing clears', async () => {
+  seed(30);
+  await open();
+  const p = at('m29');
+  await press(p[0], p[1]);
+  expect(opts.onOpen).toHaveBeenCalledWith('m29');
+  await press(2, 2);
+  expect(opts.onClear).toHaveBeenCalledTimes(1);
+});
+
+test('a click on a crowd names everyone there and can zoom in', async () => {
+  seed(2);
+  await open();
+  const { pos } = view.source.data; // put both in the same place
+  pos.set(pos.slice(0, 3), 3);
+  const p = at('m0');
+  await press(p[0], p[1]);
+  const [ids, zoomIn] = opts.onCrowd.mock.calls[0];
+  expect(ids).toEqual(['m1', 'm0']); // most used first
+  zoomIn();
+  await advance(1500);
+  expect(camera().zoom).toBeGreaterThan(3);
+});
+
+test('dragging turns, right-drag and Shift-drag pan, the wheel zooms, and none of them is a click', async () => {
+  seed(30);
+  await open();
+  const start = camera();
+  pointer('pointerdown', 500, 350); pointer('pointermove', 560, 350); pointer('pointerup', 560, 350);
+  await advance(100);
+  expect(camera().yaw).not.toBe(start.yaw);
+  canvas().dispatchEvent(new WheelEvent('wheel', { deltaY: -800, clientX: 500, clientY: 350, cancelable: true }));
+  await advance(1500);
+  const zoomed = camera();
+  expect(zoomed.zoom).toBeGreaterThan(4);
+  for (const how of [{ button: 2 }, { shiftKey: true }]) {
+    const before = camera();
+    pointer('pointerdown', 500, 350, how); pointer('pointermove', 540, 350, how); pointer('pointerup', 540, 350, how);
+    await advance(100);
+    expect(camera().yaw).toBe(before.yaw);
+    expect(camera().x).toBeLessThan(before.x);
+  }
+  expect(opts.onOpen).not.toHaveBeenCalled();
+  expect(opts.onClear).not.toHaveBeenCalled();
+});
+
+test('the keyboard turns, zooms, resets, lists what is in view and backs out', async () => {
+  seed(30);
+  await open();
+  expect(canvas().getAttribute('role')).toBe('application');
+  expect(canvas().getAttribute('aria-label')).toContain('30 memories');
+  await key('ArrowLeft');
+  expect(camera().yaw).not.toBe(HOME.yaw);
+  await key('+');
+  expect(camera().zoom).toBeGreaterThan(1);
+  await key('-');
+  await key('Home');
+  expect(camera()).toMatchObject({ zoom: 1, x: 0, y: 0 });
+  canvas().focus();
+  await key('Enter');
+  const list = $('[role="listbox"]');
+  expect(document.activeElement).toBe(list);
+  const options = [...list.querySelectorAll('[role="option"]')];
+  expect(options).toHaveLength(30);
+  expect(options[0].textContent).toContain('Title 29'); // most used first
+  await key('ArrowDown', list);
+  expect(list.getAttribute('aria-activedescendant')).toBe(options[1].id);
+  await key('Enter', list);
+  expect(opts.onOpen).toHaveBeenCalledWith('m28');
+  await key('Escape');
+  expect(opts.onClear).toHaveBeenCalled();
+});
+
+test('selecting dims the rest and draws at most 200 lines, saying how many there are', async () => {
+  seed(300);
+  const links = Array.from({ length: 150 }, (_, i) => ({ id: `l${i}`, from: 'm0', to: `m${i + 1}`, type: i ? 'related' : 'contradicts' }));
+  const associations = Array.from({ length: 120 }, (_, i) => ({ a: 'm0', b: `m${i + 160}`, strength: 0.5 }));
+  await open({ 'brain.connections': { links, associations, total: 640 } });
+  view.select('m0');
+  await advance(100);
+  expect(drawn.lines).toHaveLength(200);
+  expect(drawn.lines[0]).toEqual({ from: 0, to: 1, dashed: false, strength: 1, danger: true });
+  expect(drawn.lines[199]).toMatchObject({ dashed: true, strength: 0.5 });
+  expect(view.element.textContent).toContain('Showing 200 of 640 connections');
+  const dim = drawn.dims.at(-1)!;
+  expect([dim[0], dim[1], dim[299]]).toEqual([0, 0, 1]);
+  view.select(null);
+  await advance(50);
+  expect(drawn.lines).toHaveLength(0);
+  expect(drawn.dims.at(-1)!.slice(0, 300).every((d) => d === 0)).toBe(true);
+});
+
+test('search and filters dim what does not match, and dimmed dots cannot be clicked', async () => {
+  seed(30);
+  await open({ 'brain.match': { seqs: [4], total: 1 } });
+  await view.setFilters({ search: 'zebra' });
+  await advance(50);
+  expect(drawn.dims.at(-1)!.slice(0, 5)).toEqual([1, 1, 1, 0, 1]);
+  const p = at('m29');
+  await press(p[0], p[1]);
+  expect(opts.onOpen).not.toHaveBeenCalled();
+  await view.setFilters(null);
+  view.isolate('skill');
+  await advance(50);
+  expect(drawn.dims.at(-1)!.slice(0, 9).filter((d) => d === 0)).toHaveLength(1);
+});
+
+test('asking for archived memories loads them', async () => {
+  seed(3);
+  memories[1].status = 'archived';
+  await open();
+  expect(view.source.data.count).toBe(2);
+  await view.setFilters({ status: ['archived'] });
+  await advance(1500);
+  expect(view.source.data.ids).toEqual(['m1']);
+});
+
+test('a recall flashes its dots', async () => {
+  seed(5);
+  await open();
+  events = [{ id: 'E1', at: new Date(NOW).toISOString(), type: 'recalled', memoryId: null, data: { ids: ['m3'] } }];
+  await advance(2500);
+  expect(drawn.flashes).toEqual([[3]]);
+});
+
+test('markup and odd text in a title stay text', async () => {
+  seed(3);
+  memories[2].title = '<img src=x onerror=alert(1)>';
+  memories[1].title = `${'long '.repeat(40)}`;
+  await open();
+  await key('Enter');
+  expect(view.element.querySelector('img')).toBeNull();
+  expect(view.element.textContent).toContain('<img src=x onerror=alert(1)>');
+  const label = $('.brain-label');
+  expect(label.getAttribute('dir')).toBe('auto');
+});
+
+test('an empty vault says how memories arrive; a small one shows the outline and larger dots; a large one does not', async () => {
+  memories = [];
+  await open();
+  expect(view.element.textContent).toContain('No memories yet. They appear here as your app saves them.');
+  [...view.element.querySelectorAll('button')].find((b) => b.textContent === 'New memory')!.click();
+  expect(opts.onCompose).toHaveBeenCalled();
+  view.dispose();
+  seed(40);
+  await open();
+  expect(drawn.scenes.at(-1)).toMatchObject({ outline: 1, dotScale: 1.8 });
+  view.dispose();
+  seed(301);
+  await open();
+  expect(drawn.scenes.at(-1)).toMatchObject({ outline: 0, dotScale: 1 });
+});
+
+test('drawing stops once nothing moves, and the camera is then readable', async () => {
+  seed(30);
+  await open();
+  const n = drawn.scenes.length;
+  await advance(5000);
+  expect(drawn.scenes.length).toBe(n);
+  expect(canvas().dataset.camera!.split(',')).toHaveLength(5);
+});
+
+test('it turns slowly until touched, for half a minute at most, and never with reduced motion', async () => {
+  seed(30);
+  await open();
+  expect(camera().yaw).toBe(HOME.yaw);
+  view.dispose();
+  media = {};
+  await open();
+  const a = camera().yaw;
+  await advance(1000);
+  expect(camera().yaw).toBeGreaterThan(a);
+  await advance(32_000);
+  const b = drawn.scenes.length;
+  await advance(3000);
+  expect(drawn.scenes.length).toBe(b);
+});
+
+test('growth plays from the first memory to now, with a readable count', async () => {
+  media = {};
+  seed(400);
+  await open();
+  const play = [...view.element.querySelectorAll('button')].find((b) => b.textContent === 'Watch it grow')!;
+  play.click();
+  await advance(3000);
+  const early = drawn.scenes.at(-1);
+  expect(early.now).toBeLessThan(NOW / 1000);
+  expect(early.span).toBeGreaterThan(0);
+  await advance(13_000);
+  expect(drawn.scenes.at(-1)).toMatchObject({ now: Infinity, span: 0 });
+  expect(view.element.textContent).toContain('400 memories');
+});
+
+test('a memory dated next year counts as now in the histogram', () => {
+  const now = NOW / 1000, year = 365 * 86_400;
+  const created = Float64Array.from([now - 100, now - 50, now, now + year, 5]);
+  const h = histogram(created, Uint8Array.from([1, 1, 1, 1, 0]), 5, now, 10);
+  expect([h.from, h.to]).toEqual([now - 100, now]);
+  expect(h.bins).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 2]);
+  expect(histogram(new Float64Array(0), new Uint8Array(0), 0, now, 3)).toEqual({ from: now, to: now, bins: [0, 0, 0] });
+});
+
+test('a failed load says so and can be tried again', async () => {
+  seed(5);
+  let fail = true;
+  await open({ 'brain.page': (p: any) => { if (fail) throw new Error('busy'); return page(p); } });
+  expect(view.element.querySelector('[role="alert"]')!.textContent).toContain('busy');
+  fail = false;
+  [...view.element.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!.click();
+  await advance(500);
+  expect(view.element.querySelector('[role="alert"]')).toBeNull();
+  expect(view.element.textContent).toContain('5 memories');
+});
+
+test('without WebGL2 the host is told, and the data still loads', async () => {
+  drawn.none = true;
+  seed(5);
+  await open();
+  expect(opts.onUnavailable).toHaveBeenCalledTimes(1);
+  expect(view.source.data.loaded).toBe(true);
+});
+
+test('a context lost for good reports itself', async () => {
+  seed(5);
+  await open();
+  drawn.lost(false);
+  await advance(50);
+  expect(opts.onUnavailable).not.toHaveBeenCalled();
+  drawn.lost(true);
+  expect(opts.onUnavailable).toHaveBeenCalledTimes(1);
+});
+
+test('a view disposed while loading paints nothing later and leaves no timer', async () => {
+  seed(5);
+  let answer!: () => void;
+  spy = mockBridge({ 'brain.page': (p: any) => new Promise((r) => { answer = () => r(page(p)); }), 'events.list': { items: [], nextCursor: null } });
+  view = createBrainView(opts);
+  await advance(100);
+  view.dispose();
+  const n = drawn.scenes.length;
+  answer();
+  await advance(5000);
+  expect(drawn.scenes.length).toBe(n);
+  expect(drawn.disposed).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('a late connections answer for another memory is dropped', async () => {
+  seed(5);
+  const answers: Record<string, () => void> = {};
+  await open({ 'brain.connections': (p: any) => new Promise((r) => { answers[p.ids[0]] = () => r({ links: [{ id: 'l', from: p.ids[0], to: 'm4', type: 'related' }], associations: [], total: 1 }); }) });
+  view.select('m0');
+  view.select('m1');
+  await advance(10);
+  answers.m1(); answers.m0();
+  await advance(50);
+  expect(drawn.lines).toEqual([expect.objectContaining({ from: 1, to: 4 })]);
+});

@@ -36,7 +36,8 @@ export interface BrainData extends Dots {
   posB: Float32Array;
   title(id: string): string | undefined;
 }
-export type Change = { type: 'page' | 'loaded' | 'error' | 'reloaded' } | { type: 'changed' | 'recalled'; ids: string[] };
+export type Change = { type: 'page' } | { type: 'loaded' } | { type: 'error' } | { type: 'reloaded' }
+  | { type: 'changed'; ids: string[] } | { type: 'recalled'; ids: string[] };
 
 export interface BrainSource {
   readonly data: BrainData;
