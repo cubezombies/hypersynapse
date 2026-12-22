@@ -259,11 +259,16 @@ export function confirmMemory(ctx: Ctx, { id }: { id: string }) {
   });
 }
 
+/** Hard delete: the memory, its revisions, links and vectors go; a content-free tombstone event stays. */
+export function removeMemory(ctx: Ctx, id: string, extra: Record<string, unknown> = {}): void {
+  const m = requireMemory(ctx.db, id);
+  ctx.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+  appendEvent(ctx.db, { type: 'deleted', memoryId: id, data: { kind: m.kind, ...extra }, at: ctx.now() });
+}
+
 export function deleteMemory(ctx: Ctx, { id }: { id: string }) {
   return tx(ctx.db, () => {
-    const m = requireMemory(ctx.db, id);
-    ctx.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
-    appendEvent(ctx.db, { type: 'deleted', memoryId: id, data: { kind: m.kind }, at: ctx.now() });
+    removeMemory(ctx, id);
     return { ok: true as const };
   });
 }
