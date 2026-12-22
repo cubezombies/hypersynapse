@@ -44,7 +44,7 @@ can zoom in until a single dot is easy to click. You can replay how it grew from
 app learned and used since you last looked. Each memory shows where it came from, what it's linked to and how it has
 changed.
 
-![The list view, with one proven lesson open](docs/images/vault-window.png)
+![The list view, with one proven lesson open](docs/images/memories-list.png)
 
 ## How it works
 
