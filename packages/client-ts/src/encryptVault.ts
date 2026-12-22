@@ -18,7 +18,8 @@ export interface EncryptVaultResult {
 
 /**
  * Encrypt an existing vault. It must be closed. The service encrypts and checks a copy, and replaces the vault
- * with it last, so a failure leaves the vault as it was and the call can simply be made again.
+ * with it last, so a failure it reports leaves the vault as it was. If it stops without an answer the vault may
+ * already be encrypted: keep the key and call again.
  */
 export function encryptVault(options: EncryptVaultOptions): Promise<EncryptVaultResult> {
   return new Promise((resolve, reject) => {
@@ -40,7 +41,7 @@ export function encryptVault(options: EncryptVaultOptions): Promise<EncryptVault
       }
       reject(code === 0
         ? new VaultError(ERROR_CODES.INTERNAL, 'this Engram service cannot encrypt a vault; update it', { reason: 'no encryption' })
-        : new VaultError(ERROR_CODES.INTERNAL, 'the service stopped before the vault was encrypted; the vault was left as it was', { reason: 'service exited', code }));
+        : new VaultError(ERROR_CODES.INTERNAL, 'the service stopped without an answer, so the vault may already be encrypted: keep the key and call encryptVault again', { reason: 'service exited', code }));
     });
     child.stdin.end(`${JSON.stringify({ key })}\n`);
   });

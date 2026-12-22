@@ -91,3 +91,11 @@ test('encryptVault refuses a service that cannot encrypt or cannot start', async
   expect((await failure(encryptVault({ ...common, command: process.execPath, args: [fake] }))).message).toContain('cannot encrypt');
   expect((await failure(encryptVault({ ...common, command: join(d, 'missing.exe') }))).message).toContain('could not be started');
 }, 30000);
+
+test('when the service dies without an answer, encryptVault says to keep the key', async () => {
+  const d = dir();
+  const fake = join(d, 'dies.mjs');
+  writeFileSync(fake, "process.stdin.resume(); process.stdin.on('end', () => process.exit(3));");
+  const e = await failure(encryptVault({ command: process.execPath, args: [fake], vaultPath: join(d, 'v.db'), appId: 'test', key: KEY }));
+  expect(e.message).toMatch(/may already be encrypted.*keep the key/);
+}, 30000);

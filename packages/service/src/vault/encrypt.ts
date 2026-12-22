@@ -70,22 +70,27 @@ function checkCopy(copy: string, key: Key, expected: Map<string, string>): void 
   }
 }
 
-/** The vault's own copies that are not encrypted. `ours` is false for one too damaged to say whose it is. */
+/**
+ * The vault's own copies that are not encrypted. `ours` is false for one that cannot be read to say whose it is.
+ * Never throws: it runs once the vault is already encrypted.
+ */
 function plainCopies(vaultPath: string, appId: string): Array<{ path: string; ours: boolean }> {
   const dir = dirname(vaultPath);
   const upgrade = `${basename(vaultPath)}.bak-`;
+  let beside: string[] = [];
+  try { beside = readdirSync(dir); } catch { /* nothing to list */ }
   const candidates = [
     ...backupFiles(vaultPath).map((b) => join(backupDir(vaultPath), b.file)),
-    ...readdirSync(dir).filter((f) => f.startsWith(upgrade) && /^\d+-\d{14}$/.test(f.slice(upgrade.length))).map((f) => join(dir, f))
+    ...beside.filter((f) => f.startsWith(upgrade) && /^\d+-\d{14}$/.test(f.slice(upgrade.length))).map((f) => join(dir, f))
   ];
   const out: Array<{ path: string; ours: boolean }> = [];
   for (const path of candidates.sort()) {
-    if (!statSync(path).isFile() || !isPlainDatabase(path)) continue;
     let owner: string | null | undefined;
     try {
+      if (!statSync(path, { throwIfNoEntry: false })?.isFile() || !isPlainDatabase(path)) continue;
       const db = new Db(path, { readOnly: true });
       try { owner = ownerOf(db); } finally { db.close(); }
-    } catch { /* damaged: listed, never removed */ }
+    } catch { /* damaged or unreadable: listed, never removed */ }
     if (typeof owner !== 'string' || owner === appId) out.push({ path, ours: owner === appId });
   }
   return out;
@@ -132,7 +137,8 @@ export function encryptVault(path: string, appId: string, key: Key, opts: { remo
     opts.onStep?.('checked');
 
     renameSync(copy, full);
-    for (const s of ['-wal', '-shm']) rmSync(full + s, { force: true });
+    // The vault is encrypted from here on, so nothing below may report a failure: the app might discard the key.
+    for (const s of ['-wal', '-shm']) try { rmSync(full + s, { force: true }); } catch { /* emptied by the checkpoint above */ }
   } catch (error) {
     try { dropCopy(); } catch { /* the next attempt replaces it */ }
     throw error;

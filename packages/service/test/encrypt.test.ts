@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { openVault } from '../src/store/db.js';
 import { Db } from '../src/store/sqlite.js';
@@ -180,4 +181,23 @@ test('plain backups are listed, and removed only when asked', () => {
   expect(r.removed).toEqual(mine);
   expect(mine.some((f) => existsSync(f))).toBe(false);
   expect(readdirSync(dir).length + readdirSync(backupDir(path)).length).toBe(count - 3);
+});
+
+test('an old backup that cannot be read does not turn a finished encryption into a failure', () => {
+  const path = plainVault();
+  const { vault, ctx } = open(path);
+  const locked = join(backupDir(path), takeBackup(ctx, new Date(Date.UTC(2026, 0, 1))).file);
+  vault.close();
+  // Gone by the time it is looked at: a link to nothing.
+  symlinkSync(join(dirname(path), 'nowhere'), join(backupDir(path), 'vault-20260102000000.db'), 'junction');
+  const icacls = (...args: string[]) => execFileSync('icacls', [locked, ...args], { stdio: 'ignore', windowsHide: true });
+  if (process.platform === 'win32') icacls('/deny', '*S-1-1-0:(RD)'); else chmodSync(locked, 0);
+  try {
+    expect(() => readFileSync(locked)).toThrow();
+    expect(encryptVault(path, 'vy', KEY, { removePlainBackups: true })).toEqual({ encrypted: true, plainBackups: [locked], removed: [] });
+  } finally {
+    if (process.platform === 'win32') icacls('/remove:d', '*S-1-1-0'); else chmodSync(locked, 0o600);
+  }
+  expect(existsSync(locked)).toBe(true);
+  open(path, KEY).vault.close();
 });

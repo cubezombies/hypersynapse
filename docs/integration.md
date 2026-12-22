@@ -385,7 +385,9 @@ const { plainBackups } = await encryptVault({ command, vaultPath, appId, key });
 
 The vault must be closed, and the folder needs free space for a second copy. Save the locked key **before** this
 call: once it succeeds, only the key opens the vault. The service encrypts a copy, compares every row with the
-original, and only then replaces the vault. If anything fails the vault is as it was, and you can call it again.
+original, and only then replaces the vault. If it reports a failure the vault is as it was, and you can call it
+again. If the service is killed before it answers, the vault may already be encrypted: **keep the key** and call it
+again. `already encrypted with this key` (`-32602`) then means that the first call had finished.
 
 `plainBackups` lists this vault's older backups, as full paths, which anyone can still read. Ask the user, then
 delete those files, or pass `removePlainBackups: true` if they have already agreed; `removed` then says which are

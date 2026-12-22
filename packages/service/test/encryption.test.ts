@@ -136,3 +136,14 @@ test('50,000 memories with a key answer within 100 ms', () => {
   expect(worst).toBeLessThan(100);
   vault.close();
 }, 60_000);
+
+test('every commit reaches the disk before it is confirmed, in a new and a reopened vault', () => {
+  for (const key of [undefined, KEY]) {
+    const path = file();
+    for (let i = 0; i < 2; i += 1) {
+      const { vault } = open(path, key);
+      expect(vault.db.prepare('PRAGMA synchronous').get()).toEqual({ synchronous: 2 });
+      vault.close();
+    }
+  }
+});

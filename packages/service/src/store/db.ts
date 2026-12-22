@@ -99,6 +99,8 @@ export function writeMeta(db: Db, key: string, value: string): void {
 
 function applyPragmas(db: Db, readOnly: boolean): void {
   if (!readOnly) db.exec('PRAGMA journal_mode=WAL');
+  // Flush at every commit: the engine's own default for WAL can lose confirmed writes in a power cut.
+  db.exec('PRAGMA synchronous=FULL');
   db.exec('PRAGMA foreign_keys=ON');
   db.exec('PRAGMA busy_timeout=5000');
   // After a burst (a big sweep) SQLite trims the write log back to this size when it next restarts it.
