@@ -1,3 +1,4 @@
+import { runCheck } from '../health/health.js';
 import { readMeta, writeMeta } from '../store/db.js';
 import { tidyReflections } from '../reflection/tidy.js';
 import { getSetting } from '../settings/settings.js';
@@ -35,7 +36,7 @@ function lastRun(ctx: Ctx): HousekeepingResult | null {
 }
 
 /**
- * Backup (when due) → archive sweep → deletion sweep → recall compaction. Skipped if a run happened in the
+ * Check → backup (when due) → archive sweep → deletion sweep → recall compaction. Skipped if a run happened in the
  * last 24 h, unless forced. Each step's failure is a warning, never fatal. A read-only vault is only backed up.
  */
 export function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
@@ -55,7 +56,12 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
     try { await fn(); } catch (error) { result.warnings.push(`${name}: ${(error as Error).message}`); }
   };
 
-  if (ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
+  // Checked before the backup: a damaged vault must not push out good ones.
+  let sound = true;
+  if (ctx.vault) await step('check', async () => { sound = !(await runCheck(ctx, now)).problems.length; });
+  if (!sound) result.warnings.push('check: the vault file is damaged');
+
+  if (sound && ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
     try {
       result.backup = { file: (await takeCheckedBackup(ctx, now)).file };
       rotate(ctx, now);
@@ -64,7 +70,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
       result.warnings.push(`backup: ${(error as Error).message}`);
     }
   }
-  if (!ctx.readOnly) {
+  if (sound && !ctx.readOnly) {
     const checkpointer = ctx.vault ? startCheckpointer(ctx.db, ctx.vault.path, { key: ctx.vault.key }) : null;
     try {
       await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });

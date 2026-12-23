@@ -72,6 +72,9 @@ export interface UserApi {
   housekeepingStatus: Fn<'housekeeping.status'>;
   undoSweep: Fn<'housekeeping.undo'>;
   previewDeletion: Fn<'housekeeping.previewDeletion'>;
+  healthStatus: Fn<'health.status'>;
+  checkHealth: Fn<'health.check'>;
+  dismissRepair: Fn<'health.dismiss'>;
   backupNow: Fn<'backup.now'>;
   listBackups: Fn<'backup.list'>;
   restoreBackup: Fn<'backup.restore'>;
@@ -168,6 +171,9 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     housekeepingStatus: bind('housekeeping.status'),
     undoSweep: bind('housekeeping.undo'),
     previewDeletion: bind('housekeeping.previewDeletion'),
+    healthStatus: bind('health.status'),
+    checkHealth: bind('health.check'),
+    dismissRepair: bind('health.dismiss'),
     backupNow: bind('backup.now'),
     listBackups: bind('backup.list'),
     restoreBackup: bind('backup.restore'),

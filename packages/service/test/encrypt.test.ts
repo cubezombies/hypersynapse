@@ -69,7 +69,7 @@ test('an existing vault is encrypted with everything in it', () => {
   expect(encryptVault(path, 'vy', KEY)).toEqual({ encrypted: true, plainBackups: [], removed: [] });
   expect(contents(path, KEY)).toEqual(before);
   expect(readFileSync(path).includes('zebra')).toBe(false);
-  expect(readdirSync(dirname(path))).toEqual([basename(path)]);
+  expect(readdirSync(dirname(path))).toEqual([basename(path), `${basename(path)}.head`]);
   const { vault, ctx } = open(path, KEY);
   expect(recall(ctx, { query: 'zebracrossing' }).memories[0].title).toBe('zebracrossing');
   vault.close();
@@ -94,7 +94,7 @@ test('a failure at any step leaves the original', () => {
   for (const step of ['copied', 'encrypted', 'checked'] as EncryptStep[]) {
     const e = catchErr(() => encryptVault(path, 'vy', KEY, { onStep: (s) => { if (s === step) throw new Error('disk full'); } }));
     expect(e.message).toBe('disk full');
-    expect(readdirSync(dirname(path)), step).toEqual([basename(path)]);
+    expect(readdirSync(dirname(path)), step).toEqual([basename(path), `${basename(path)}.head`]);
     expect(contents(path), step).toEqual(before);
     open(path).vault.close();
   }

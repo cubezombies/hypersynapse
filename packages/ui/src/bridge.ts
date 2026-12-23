@@ -57,6 +57,9 @@ export const api = {
   housekeepingStatus: fn('housekeeping.status'),
   undoSweep: fn('housekeeping.undo'),
   previewDeletion: fn('housekeeping.previewDeletion'),
+  healthStatus: fn('health.status'),
+  checkHealth: fn('health.check'),
+  dismissRepair: fn('health.dismiss'),
   backupNow: fn('backup.now'),
   listBackups: fn('backup.list'),
   restoreBackup: fn('backup.restore')

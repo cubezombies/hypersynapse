@@ -44,7 +44,7 @@ test('a keyed vault leaves nothing readable', async () => {
   const p = open(plain);
   write(p.ctx);
   p.vault.close();
-  expect(readable(dirname(plain))).toEqual([plain]);
+  expect(readable(dirname(plain))).toEqual([plain, `${plain}.head`]);
 });
 
 test('no key, wrong key and unneeded key are refused and change nothing', () => {

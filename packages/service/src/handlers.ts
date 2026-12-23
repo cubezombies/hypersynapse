@@ -12,6 +12,7 @@ import { transferHandlers } from './vault/transfer.js';
 import { setSettings, settingsHandlers } from './settings/settings.js';
 import { sweepHandlers } from './retention/sweep.js';
 import { backupHandlers } from './backup/backups.js';
+import { healthHandlers } from './health/health.js';
 import { housekeepingHandlers } from './housekeeping/housekeeping.js';
 import { experienceHandlers } from './learning/experiences.js';
 import { lessonHandlers } from './learning/lessons.js';
@@ -39,6 +40,7 @@ export function registerHandlers(): Handlers {
     },
     ...sweepHandlers(),
     ...backupHandlers(),
+    ...healthHandlers(),
     ...housekeepingHandlers(),
     ...consolidateHandlers(),
     ...lessonHandlers(),

@@ -176,7 +176,7 @@ export function listBackups(vaultPath: string) {
   return out;
 }
 
-function checkBackup(path: string, appId: string, key: Key | undefined): void {
+export function checkBackup(path: string, appId: string, key: Key | undefined): void {
   const refuse = (why: string) => new VaultError(ERROR_CODES.NOT_A_VAULT, `this backup cannot be restored: ${why}`, { reason: why });
   let db: Db | null = null;
   try {

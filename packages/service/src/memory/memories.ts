@@ -18,6 +18,11 @@ interface MemoryRow {
   reflected?: number; damaged?: number;
 }
 
+/** Build the search index again from the memories. Needed once text was damaged: the index cannot unlearn what it never held. */
+export function rebuildSearch(db: Db): void {
+  db.exec("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')");
+}
+
 /** Tags whose stored text was damaged cannot be read; the memory still can. */
 function readTags(text: string): string[] {
   try { return JSON.parse(text); } catch { return []; }
@@ -77,6 +82,7 @@ export function textIsDamaged(db: Db, id: string): boolean {
  * vouch for it. The user changing the text settles it: they have seen what it says.
  */
 function renewHash(db: Db, id: string, wasDamaged: boolean, byUser: boolean): void {
+  if (wasDamaged) rebuildSearch(db);
   if (wasDamaged && !byUser) db.prepare('UPDATE memories SET damaged = 1 WHERE id = ?').run(id);
   else db.prepare('UPDATE memories SET content_hash = ?, damaged = 0 WHERE id = ?').run(memoryHash(hashedRow(db, id)), id);
 }

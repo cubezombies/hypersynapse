@@ -204,6 +204,32 @@ export const HousekeepingResultSchema = z.object({
 });
 
 const Ok = z.object({ ok: z.literal(true) });
+
+export const HealthCheckSchema = z.object({
+  at: Iso,
+  ok: z.boolean(),
+  /** What is wrong with the file itself, in the database engine's words. */
+  problems: z.array(z.string())
+});
+
+/** What one repair kept and lost. Lists of ids hold at most 500. */
+export const RepairSummarySchema = z.object({
+  id: Id,
+  at: Iso,
+  kept: z.number().int(),
+  lost: z.number().int(),
+  /** Some of the file could not be read, so more may be gone than `lost` says. */
+  lostAtLeast: z.boolean(),
+  /** Memories taken from the backup: later changes to them may be missing. */
+  fromBackup: z.array(Id),
+  /** Memories the user may have deleted before the damage. */
+  maybeDeleted: z.array(Id),
+  /** The backup used, by file name. */
+  backup: z.string().nullable(),
+  /** The damaged file, in `damaged/` beside the vault. */
+  damagedFile: z.string(),
+  dismissed: z.boolean()
+});
 const MemoryResult = z.object({ memory: MemorySchema });
 const NewLinks = z.array(z.object({ to: Id, type: LinkTypeSchema })).max(64);
 const ById = z.object({ id: Id });
@@ -263,6 +289,21 @@ export const METHODS = {
 
   'housekeeping.undo': { scope: 'user', params: z.object({ sweepId: Id }), result: z.object({ restored: z.number().int() }) },
   'housekeeping.previewDeletion': { scope: 'user', params: z.object({}), result: z.object({ count: z.number().int() }) },
+
+  // Since 1.6.0.
+  'health.status': {
+    scope: 'user',
+    params: z.object({}),
+    result: z.object({
+      lastCheck: HealthCheckSchema.nullable(),
+      // Memories whose text is damaged and could not be put back.
+      damaged: z.array(Id),
+      repairs: z.array(RepairSummarySchema),
+      blocked: z.enum(['repeated_damage']).nullable()
+    })
+  },
+  'health.check': { scope: 'user', params: z.object({}), result: HealthCheckSchema },
+  'health.dismiss': { scope: 'user', params: z.object({ id: Id }), result: Ok },
 
   'housekeeping.run': { scope: 'user', params: z.object({}), result: HousekeepingResultSchema },
   'housekeeping.status': {
@@ -627,6 +668,8 @@ export type Scope = 'model' | 'user';
 export type ParamsOf<M extends MethodName> = z.input<(typeof METHODS)[M]['params']>;
 export type ResultOf<M extends MethodName> = z.output<(typeof METHODS)[M]['result']>;
 
+export type HealthCheck = z.infer<typeof HealthCheckSchema>;
+export type RepairSummary = z.infer<typeof RepairSummarySchema>;
 export type Memory = z.infer<typeof MemorySchema>;
 export type Link = z.infer<typeof LinkSchema>;
 export type Revision = z.infer<typeof RevisionSchema>;
@@ -645,7 +688,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
+  'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'health.status', 'health.check', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export',
   'brain.page', 'brain.titles', 'brain.connections', 'brain.match', 'catchup.get', 'reflection.status'
 ];

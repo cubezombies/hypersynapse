@@ -5,6 +5,8 @@ import type { OpenVault } from '../store/db.js';
 export interface Ctx {
   db: Db;
   readOnly: boolean;
+  /** Why, when it is. */
+  readOnlyReason?: 'newer_format' | 'repeated_damage';
   appId: string;
   formatVersion: number;
   now(): Date;

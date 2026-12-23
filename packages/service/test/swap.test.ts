@@ -28,7 +28,7 @@ test('the new file takes the place, the old one and its write log are kept', () 
   expect(readFileSync(p.path)).toEqual(p.bytes);
   expect(readFileSync(join(p.dir, 'damaged', damagedFile))).toEqual(p.old);
   expect(readFileSync(join(p.dir, 'damaged', `${damagedFile}-wal`), 'utf8')).toBe('log');
-  expect(readdirSync(p.dir).sort()).toEqual(['damaged', 'vault.db']);
+  expect(readdirSync(p.dir).sort()).toEqual(['damaged', 'vault.db', 'vault.db.head']);
   expect(damagedFiles(p.path)).toEqual([{ file: damagedFile, at: NOW, bytes: p.old.length + 3 }]);
 });
 

@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { acquireLock } from './lock.js';
 import { MIGRATIONS, CURRENT_FORMAT } from './migrations.js';
+import { keepHead, PAGE_BYTES } from '../repair/head.js';
 import { finishSwap } from '../repair/swap.js';
 
 if (CURRENT_FORMAT !== FORMAT_VERSION) {
@@ -38,9 +39,6 @@ function checkKey(path: string, key: Key | undefined): void {
   if (!plain && !key) throw new VaultError(ERROR_CODES.KEY_REQUIRED, 'this vault is encrypted and needs its key (or the file is not a vault)');
 }
 
-/** An encrypted vault is at least one page long. */
-const PAGE_BYTES = 4096;
-
 /** Open a connection and make sure the key fits. */
 export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): Db {
   const wrong = () => new VaultError(ERROR_CODES.KEY_WRONG, 'the key does not open this vault: it is the wrong key, or the file is damaged');
@@ -64,11 +62,17 @@ export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): 
 
 const withKey = <T extends object>(vault: T, key: Key | undefined): T => Object.defineProperty(vault, 'key', { value: key, enumerable: false });
 
+/** After a clean close: if the file opens from its first page, keep a copy of that page. */
+function renewHead(path: string, key?: Key): void {
+  try { connect(path, { key }).close(); } catch { return; }
+  keepHead(path);
+}
+
 /** Close once: a second close (a restore rolling back, say) does nothing. */
-function closer(handle: Db, release: () => void): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
+function closer(handle: Db, release: () => void, renewHead: () => void = () => {}): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
   let closed = false;
   let lockHeld = true;
-  const closeDb = () => { if (!closed) { closed = true; handle.close(); } };
+  const closeDb = () => { if (!closed) { closed = true; handle.close(); renewHead(); } };
   return {
     close: () => { try { closeDb(); } finally { if (lockHeld) { lockHeld = false; release(); } } },
     closeKeepingLock: () => { closeDb(); lockHeld = false; return release; }
@@ -183,7 +187,7 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
     }
 
     const handle = db;
-    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release) }, opts.key);
+    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release, () => renewHead(full, opts.key)) }, opts.key);
   } catch (error) {
     try { db?.close(); } catch { /* already closed */ }
     releaseOnFailure();

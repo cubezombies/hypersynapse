@@ -1,4 +1,5 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dropHead, keepHead } from './head.js';
 import { basename, dirname, join } from 'node:path';
 
 /** The file that waits to take the vault's place. One found without a note is a leftover. */
@@ -108,6 +109,7 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
   let undo: (() => void) | null = null;
   try {
     undo = setAside(vaultPath, damagedFile, rename);
+    dropHead(vaultPath);
   } catch (error) {
     rmSync(note, { force: true });
     throw error;
@@ -123,6 +125,7 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
   flushDir(dirname(vaultPath));
   flushDir(damagedDir(vaultPath));
   o.onStep?.('placed');
+  keepHead(vaultPath);
   rmSync(note, { force: true });
   return { damagedFile };
 }
@@ -141,9 +144,11 @@ export function finishSwap(vaultPath: string): boolean {
   if (existsSync(fresh)) {
     const rename = patient(renameSync, 5000);
     setAside(vaultPath, damagedFile, rename);
+    dropHead(vaultPath);
     rename(fresh, vaultPath);
     flushDir(dirname(vaultPath));
   }
+  keepHead(vaultPath);
   rmSync(note, { force: true });
   return true;
 }

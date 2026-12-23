@@ -1,3 +1,4 @@
+import { dropHead, keepHead } from '../repair/head.js';
 import { damagedDir, damagedFiles } from '../repair/swap.js';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -139,6 +140,8 @@ export function encryptVault(path: string, appId: string, key: Key, opts: { remo
     opts.onStep?.('checked');
 
     renameSync(copy, full);
+    dropHead(full);
+    keepHead(full);
     // The vault is encrypted from here on, so nothing below may report a failure: the app might discard the key.
     for (const s of ['-wal', '-shm']) try { rmSync(full + s, { force: true }); } catch { /* emptied by the checkpoint above */ }
   } catch (error) {
