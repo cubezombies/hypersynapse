@@ -1,6 +1,7 @@
 # Self-repair: a vault that doesn't lose memories
 
 Status: approved 2026-12-23. Sections 2, 5 and 6 corrected the same day after a second round of measurements (start of the file).
+Section 13 says what changed while it was built.
 
 ## 1. Intent
 
@@ -156,3 +157,21 @@ memories are left out of recall; no extra copy of every write.
 
 File and table names, the kind of fingerprint, how the damaged file is walked, how the worker reports, exact wording in the
 window within its present style.
+
+## 13. What changed while it was built
+
+- **Reading pages directly.** Where the engine gives up on a table, the repair also reads its pages itself, in the copy. It
+  never follows a chain that leads back to itself. Without this, one damaged page near the top of a table cost everything
+  below it.
+- **The kept first page** is only used when the vault's own is unreadable and the kept one makes it readable. A plain page
+  beside an encrypted vault, left from before it was encrypted, is ignored.
+- **Check before repair.** Damage met by a call starts a repair only if a full check finds it too. Otherwise the call fails
+  and the vault stays as it is, so one bad query cannot use up a repair.
+- **Keys.** A key counts as right if it opens any part of the vault, or one of its backups. Otherwise the error is the usual
+  one for a wrong key, and nothing is touched.
+- **Text that does not match its fingerprint** is kept and marked damaged if no backup has a good copy: losing it would be worse.
+  The same goes for a memory whose kind, status, origin or trust cannot be read. It gets the most careful value.
+- **The search index** is rebuilt and never read from the damaged file, so damage there costs nothing.
+- **A restore by hand followed by a backup:** a deletion counts from the later of the two, so a memory that was restored on
+  purpose is not taken for deleted.
+- **Closing a damaged vault** never works its write log into it. The torture test found one place that still did.

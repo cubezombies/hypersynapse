@@ -3,6 +3,19 @@
 HyperSynapse follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
 any version since 0.1.0 open in every later one.
 
+## 0.9.0 (2026-12-23)
+
+- A damaged vault repairs itself. The service notices damage when the vault opens, when a call meets it, and in a full check once
+  a day. It builds a new vault from what can still be read and from the newest good backup, and keeps the damaged file. The
+  user sees what was kept and what was lost in Catch up. [The guide](docs/integration.md#damage-and-repair) has the details.
+- `userApi.healthStatus`, `checkHealth` and `dismissRepair`, and `onRepair` (`on_repair` in Python).
+- Each new backup is checked, and the list of backups says so.
+- [A torture test](docs/stability.md) and its results.
+- An app that was killed in the instant it opened a vault no longer finds the vault "open in another process" for the next five
+  seconds.
+- Vault format 5. A vault opened by this version opens read-only in 0.8.0. A copy from before the change is kept beside it.
+- Protocol 1.6.0.
+
 ## 0.8.0 (2026-12-22)
 
 - The project is now called HyperSynapse. It was Engram until 0.7.0. The names an app uses changed with it: the program is

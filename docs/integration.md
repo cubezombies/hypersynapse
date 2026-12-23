@@ -10,7 +10,7 @@ refused with `VAULT_IN_USE`. An app can have several, though: see §12. Put the 
 `<userData>/memory/vault.db`. Never put it inside the installation directory or an app archive.
 
 The service keeps three files beside it: `vault.db-wal` and `vault.db-shm` (SQLite), and `vault.db.lock`,
-which holds the owning process id. A lock left by a process that has died is replaced on the next open.
+which holds the owning process id. `vault.db.head` is a copy of the vault's first page, which a repair may need. A lock left by a process that has died is replaced on the next open.
 Before a format migration the service writes a backup, `vault.db.bak-<oldVersion>-<yyyymmddHHMMss>`. A vault
 written by a newer format opens read-only.
 
@@ -215,6 +215,52 @@ Taking a backup can hold other calls for about a second on a large vault, once a
 saves the live vault as `<vault name>-before-restore-<stamp>.db`, and waits for a housekeeping run in progress. It refuses a backup from another app, a
 newer format, or a file that is not a vault, and in each case leaves the vault unchanged. Calls that arrive
 during the swap wait for it. `userApi.backupNow()` takes a backup at once.
+
+### Damage and repair
+
+A disk error, a crash of the computer or another program can damage a file. The service looks for that: when the vault opens,
+whenever a call meets it, and in a full check of the whole file once a day during housekeeping. The check runs beside your
+calls and does not hold them up. A backup is checked right after it is made.
+
+A damaged vault is repaired at once, without asking. The service builds a new vault from everything that can still be read,
+adds what is missing from the newest good backup, and only then puts it in the place of the damaged one. That takes a few
+seconds for thousands of memories, and calls wait for it. Two callbacks let you say so:
+
+```ts
+const vault = await createVault({
+  command, vaultPath, appId: 'my-app',
+  onRepair: (state) => showBusy(state === 'started' ? 'Repairing your memories…' : null) // 'started', then 'finished'
+});
+const { repairs } = await vault.userApi.healthStatus();
+```
+
+`finished` comes whether or not the repair worked. Afterwards tell the user what happened. The vault window does it by itself:
+a card in Catch up, and a Vault health section in the settings. An app without that window can use these:
+
+| Call | What it does |
+|---|---|
+| `userApi.healthStatus()` | the last check, and each repair with what was `kept`, `lost` and taken `fromBackup` |
+| `userApi.checkHealth()` | runs the full check now |
+| `userApi.dismissRepair({ id, deleteFile })` | the user has read the report; with `deleteFile: true` the damaged file goes too |
+
+- `vault.info.repaired` holds the counts of a repair the user has not dismissed, so one look at the start is enough.
+- `lostAtLeast: true` means that more may be gone than `lost` says.
+- `maybeDeleted` lists memories that may have been deleted before: the record of it was damaged too. Let the user look at them.
+- **The damaged file is kept** in `<vault dir>/damaged/`, unchanged, for 90 days, and at most three per vault. It holds the
+  user's memories like the vault does, encrypted if the vault was. Think of it when the user asks you to delete everything.
+- After two repairs within seven days there is no third one: the disk is probably failing. If the vault can still be read, it
+  opens read-only, and `healthStatus().blocked` is `'repeated_damage'`. Ask the user to copy the vault folder to another disk.
+
+If a repair is not possible, the vault stays as it was, and the error's `data.reason` says why:
+
+| `reason` | Meaning |
+|---|---|
+| `damaged` | nothing could be read, and there is no good backup |
+| `no space` | the repair needs `data.need` bytes of free space; it is tried again at the next start |
+| `repeated_damage` | see above, and the vault cannot even be read |
+
+A wrong key looks like damage to an encrypted file. The service only repairs it if the key opens a part of the vault or one of
+its backups, and says `KEY_WRONG` otherwise. [How this is tested](stability.md) has its own page.
 
 ### Consolidation (optional)
 

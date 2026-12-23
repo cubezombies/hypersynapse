@@ -4,7 +4,7 @@
 
 **A private, local memory for apps built on language models.**
 
-![Version](https://img.shields.io/badge/version-0.8.0-3b82f6)
+![Version](https://img.shields.io/badge/version-0.9.0-3b82f6)
 ![Protocol](https://img.shields.io/badge/protocol-1.6.0-6366f1)
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
@@ -14,7 +14,7 @@
 ![Network](https://img.shields.io/badge/network-none-16a34a)
 ![Licence](https://img.shields.io/badge/licence-Apache%202.0-3b82f6)
 
-[Quick start](#quick-start) · [Integration guide](docs/integration.md) · [Protocol reference](docs/protocol.md)
+[Quick start](#quick-start) · [Integration guide](docs/integration.md) · [Protocol reference](docs/protocol.md) · [Stability tests](docs/stability.md)
 
 </div>
 
@@ -40,6 +40,10 @@ shouldn't read them as instructions.
 The service talks to your app over stdin and stdout. It opens no port and sends nothing over the network. You can also
 give a vault a key, and then the vault, its write log and its backups can't be read without it. If a memory contains a
 kind of credential HyperSynapse recognises, it isn't stored at all.
+
+HyperSynapse checks the whole vault every day. If the file was damaged, it repairs itself from what can still be read and from
+the newest backup, keeps the damaged file, and tells the user what was kept and what was lost. [The stability
+tests](docs/stability.md) show how well that works.
 
 HyperSynapse makes a backup every day and can restore from any of them. Memories nobody uses get archived, and you can choose
 to have them deleted later.
