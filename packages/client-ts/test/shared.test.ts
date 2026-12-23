@@ -19,6 +19,12 @@ describe('the shared examples every client is tested against', () => {
   test('the prompt text matches', () => {
     for (const c of cases.recall) expect(formatForPrompt(c.recall), c.name).toBe(c.expected);
   });
+  test('a memory of nothing but line breaks costs no time', () => {
+    const body = '\n'.repeat(65_536);
+    const from = performance.now();
+    for (const kind of ['knowledge', 'preference']) formatForPrompt({ ...cases.recall[0].recall, memories: [{ id: 'm', kind, title: 't', body, trust: 'trusted' }] });
+    expect(performance.now() - from).toBeLessThan(200);
+  });
   test('the reflection prompt matches', () => {
     for (const c of cases.reflection) expect(reflectionPrompt(c.task), c.name).toBe(c.expected);
   });
