@@ -7,13 +7,25 @@ import { scanSecrets } from '../safety/secrets.js';
 import { tx } from '../store/db.js';
 import type { Db } from '../store/sqlite.js';
 import { labelLink, labelMemory } from './labels.js';
-import { contentHash, expireOld, takeFromDay, type TaskRow } from './ledger.js';
+import { contentHash, expireOld, takeFromDay, todayCount, type TaskRow } from './ledger.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
 type Result = ResultOf<'reflection.answer'>;
 type Embedding = { modelId: string; vector: number[] };
 const CONFIDENCE = 0.3;
 const RULES_PER_DAY = 1;
+/** Two notes of trouble are no pattern yet. */
+const RULE_NEEDS = 3;
+
+/** Everything the model reads counts, not only what it names: outside text may ask for a rule. */
+function allOwn(ctx: Ctx, ids: readonly string[]): boolean {
+  return ids.map((id) => findMemory(ctx.db, id)).every((m) => m && m.kind !== 'source' && m.origin !== 'import' && m.appId === ctx.appId);
+}
+
+/** Whether to offer the model a rule as an answer: a good finding is lost when it picks one that is refused. */
+export function mayOfferRule(ctx: Ctx, ids: readonly string[]): boolean {
+  return ids.length >= RULE_NEEDS && todayCount(ctx, 'reflection.rules') < RULES_PER_DAY && allOwn(ctx, ids);
+}
 /** The model's mistake, not the caller's: it ends the task and is reported, never thrown at the app. */
 class Refusal extends Error {}
 
@@ -89,9 +101,8 @@ function store(ctx: Ctx, task: TaskRow, answer: ReflectionAnswer, members: Memor
       return { stored: 'merged', type: 'merged', memoryId: answer.keep, ids };
     }
     case 'rule': {
-      // Everything the model read counts, not only what it names: outside text may have asked for this rule.
-      const read = (db.prepare('SELECT memory_id AS id FROM reflection_members WHERE reflection_id = ?').all(task.id) as Array<{ id: string }>).map((r) => findMemory(db, r.id));
-      if (read.some((m) => !m || m.kind === 'source' || m.origin === 'import' || m.appId !== ctx.appId)) throw new Refusal('a rule may not come from outside text');
+      const read = db.prepare('SELECT memory_id AS id FROM reflection_members WHERE reflection_id = ?').all(task.id) as Array<{ id: string }>;
+      if (!allOwn(ctx, read.map((r) => r.id))) throw new Refusal('a rule may not come from outside text');
       if (!takeFromDay(ctx, 'reflection.rules', RULES_PER_DAY)) throw new Refusal('a rule was already proposed today');
       break;
     }

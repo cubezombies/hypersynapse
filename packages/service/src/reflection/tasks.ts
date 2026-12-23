@@ -2,7 +2,7 @@ import { FINDERS, REFLECTION_ACCEPTS, type ParamsOf, type ResultOf } from '@engr
 import { getSetting } from '../settings/settings.js';
 import { newId } from '../ids.js';
 import { readMeta, tx, writeMeta } from '../store/db.js';
-import { answerTask } from './answers.js';
+import { answerTask, mayOfferRule } from './answers.js';
 import { find, fitToBudget, QUESTIONS } from './finders.js';
 import { expireOld, latestTask, recordTask, takeFromDay, TASK_MS, todayCount } from './ledger.js';
 import { resolveReflection, undoReflection } from './settle.js';
@@ -44,10 +44,11 @@ export function nextTask(ctx: Ctx, p: ParamsOf<'reflection.next'>): Next {
       const members = fitToBudget(group);
       const sessionId = known ?? newId();
       const id = recordTask(ctx, { finder, sessionId, members });
+      const accepts = REFLECTION_ACCEPTS[finder].filter((t) => t !== 'rule' || mayOfferRule(ctx, members.map((m) => m.id)));
       return {
         sessionId,
         task: {
-          id, sessionId, finder, question: QUESTIONS[finder], accepts: [...REFLECTION_ACCEPTS[finder]],
+          id, sessionId, finder, question: QUESTIONS[finder], accepts,
           expiresAt: new Date(ctx.now().getTime() + TASK_MS).toISOString(),
           memories: members.map((m) => ({ id: m.id, kind: m.kind, title: m.title, body: m.body, ...(m.outcome && { outcome: m.outcome }) }))
         }

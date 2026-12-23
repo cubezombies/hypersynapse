@@ -19,7 +19,10 @@ const MAX_CHARS = 8000; // about 2,000 tokens
 const ALIKE = 0.45;
 const NEARLY_SAME = 0.6;
 const TIED = 0.4;
+/** What more than this many share says nothing about two of them. */
 const RARE = 5;
+/** A neighbour, a tag, or two words. One word in common is chance. */
+const ENOUGH = 2;
 const PAIRS_READ = 1000;
 
 /** At most 8 members and 8,000 characters. Long bodies are cut to an equal share; short ones stay whole. */
@@ -117,22 +120,23 @@ function unlikelyPair(ctx: Ctx): Candidate[] | null {
     for (const w of c.words) if (w.length > 3) hold(`w:${w}`, 1, c);
   }
   const order = new Map(all.map((c, i) => [c, i]));
-  const pairs = new Map<string, { a: Candidate; b: Candidate; score: number }>();
-  for (const [key, { weight, who }] of holders) {
-    if (who.size < 2 || (key.startsWith('w:') && who.size > RARE)) continue;
+  const pairs = new Map<string, { a: Candidate; b: Candidate; score: number; shared: number }>();
+  for (const { weight, who } of holders.values()) {
+    if (who.size < 2 || who.size > RARE) continue;
     const list = [...who];
     for (let i = 0; i < list.length; i += 1) {
       for (let j = i + 1; j < list.length; j += 1) {
         if (list[i].kind === list[j].kind) continue;
         const [a, b] = order.get(list[i])! < order.get(list[j])! ? [list[i], list[j]] : [list[j], list[i]];
-        const pair = pairs.get(`${a.id} ${b.id}`) ?? { a, b, score: 0 };
+        const pair = pairs.get(`${a.id} ${b.id}`) ?? { a, b, score: 0, shared: 0 };
+        pair.shared += weight;
         pair.score += weight / (who.size - 1);
         pairs.set(`${a.id} ${b.id}`, pair);
       }
     }
   }
   const joined = ctx.db.prepare(`SELECT ${JOINED_SQL('p.a', 'p.b')} AS joined FROM (SELECT ? AS a, ? AS b) p`);
-  return firstPair(ctx, 'unlikely_pair', [...pairs.values()], (a, b) => (joined.get(a, b) as { joined: number }).joined === 1);
+  return firstPair(ctx, 'unlikely_pair', [...pairs.values()].filter((p) => p.shared >= ENOUGH), (a, b) => (joined.get(a, b) as { joined: number }).joined === 1);
 }
 
 function closeCall(ctx: Ctx): Candidate[] | null {

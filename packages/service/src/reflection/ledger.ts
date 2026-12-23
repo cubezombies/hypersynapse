@@ -74,8 +74,8 @@ export function takeFromDay(ctx: Ctx, key: 'reflection.tasks' | 'reflection.rule
   return free;
 }
 
-export function todayCount(ctx: Ctx): number {
-  return onDay(ctx, 'reflection.tasks').count;
+export function todayCount(ctx: Ctx, key: 'reflection.tasks' | 'reflection.rules' = 'reflection.tasks'): number {
+  return onDay(ctx, key).count;
 }
 
 /** End the task that is out when its time is up, or when the clock says it has not begun yet. */

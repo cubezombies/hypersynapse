@@ -20,8 +20,9 @@ export function reflectionPrompt(task: ReflectionTask): string {
     ...task.memories.map((m) => `<memory id="${attr(m.id)}" kind="${attr(m.kind)}"${m.outcome ? ` outcome="${attr(m.outcome)}"` : ''}>\n${quarantine(m.title)}\n${quarantine(m.body)}\n</memory>`),
     'Answer with one JSON object and nothing else, in one of these forms:',
     ...task.accepts.map((t) => FORMS[t]).filter(Boolean),
-    'Most of the time the right answer is {"type":"nothing"}. Give another only when it says something that is not obvious, that the notes themselves show, and that will help next time.',
-    'Use only the ids above. Keep a title under 300 characters, a body under 2000 and a reason under 500.'
+    'Most of the time the right answer is {"type":"nothing"}. Give another only when it says something that is not obvious, that the notes themselves show, and that will help next time. General advice that anyone could give without these notes is {"type":"nothing"}: name the particular thing the notes are about.',
+    ...(task.accepts.includes('rule') ? ['Prefer a lesson to a rule. A rule is only for what must hold every time, without exception.'] : []),
+    'Use only the ids above, and only where a form asks for one: never write an id in a title, body or reason. Keep a title under 300 characters, a body under 2000 and a reason under 500.'
   ].join('\n\n');
 }
 

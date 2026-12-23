@@ -74,16 +74,27 @@ test('unlikely pair: well-used memories of different kinds that share something'
   expect(look('unlikely_pair')).toBeNull();
 });
 
-test('unlikely pair: a shared neighbour or a rare word will do, the same kind will not', () => {
+test('unlikely pair: a shared neighbour or two rare words will do, the same kind will not', () => {
   const [a, b, hub] = [v.mem('Alpha'), v.mem('Beta', { kind: 'skill' }), v.mem('Garden', { kind: 'entity' })];
   for (const id of [a, b]) { v.recalled(id, 3); v.link(id, hub, 'about'); }
   expect(look('unlikely_pair')).toEqual(new Set([a, b]));
-  const [c, d, e] = [v.mem('wheelbarrow one'), v.mem('wheelbarrow two'), v.mem('wheelbarrow three', { kind: 'goal' })];
+  const [c, d, e] = [v.mem('wheelbarrow tyre one'), v.mem('wheelbarrow tyre two'), v.mem('wheelbarrow tyre three', { kind: 'goal' })];
   v.db.prepare('DELETE FROM links').run();
   for (const id of [c, d]) v.recalled(id, 4);
   expect(look('unlikely_pair')).toBeNull();
   v.recalled(e, 4);
   expect(look('unlikely_pair')!.has(e)).toBe(true);
+});
+
+test('unlikely pair: one word in common says nothing', () => {
+  for (const id of [v.mem('The train has no network for forty minutes'), v.mem('Birthday cake', { kind: 'skill', body: 'Bake it forty times' })]) v.recalled(id, 4);
+  expect(look('unlikely_pair')).toBeNull();
+});
+
+test('unlikely pair: neither does a tag or a neighbour that many share', () => {
+  const hub = v.mem('The household', { kind: 'entity' });
+  for (let i = 0; i < 6; i += 1) { const id = v.mem(`n${i}`, { kind: i % 2 ? 'skill' : 'goal', tags: ['home'] }); v.recalled(id, 3); v.link(id, hub, 'about'); }
+  expect(look('unlikely_pair')).toBeNull();
 });
 
 test('close call: two of a kind that nearly say the same', () => {

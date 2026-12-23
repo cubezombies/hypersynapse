@@ -1,10 +1,10 @@
-import { test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { reflectVault, DAY, type ReflectVault } from './reflectHarness.js';
 import { harness } from './rpcHarness.js';
 import { nextTask, releaseTask, stopSession, reflectionStatus, reflectionHandlers } from '../src/reflection/tasks.js';
 import { answerTask } from '../src/reflection/answers.js';
 import { setSettings } from '../src/settings/settings.js';
-import { recordTask } from '../src/reflection/ledger.js';
+import { recordTask, takeFromDay } from '../src/reflection/ledger.js';
 import { loadCandidates } from '../src/reflection/pool.js';
 import { registerHandlers } from '../src/handlers.js';
 import { openVault } from '../src/store/db.js';
@@ -163,4 +163,32 @@ test('switching reflection off ends what is running', async () => {
   expect(v.count('links')).toBe(0);
   registerHandlers()['settings.set']!({ values: { 'reflection.enabled': true } } as never, v.ctx);
   expect(nextTask(v.ctx, {}).reason).not.toBe('busy');
+});
+
+describe('a rule is offered only when it could be taken', () => {
+  const trouble = (n: number) => Array.from({ length: n }, () => v.exp('The nightly build failed on a stale cache'));
+  const accepts = () => next().task!.accepts;
+
+  test('for three notes of trouble, all the app\'s own', () => {
+    trouble(3);
+    expect(accepts()).toEqual(['nothing', 'lesson', 'connection', 'rule']);
+  });
+  test('not for two: that is no pattern yet', () => {
+    trouble(2);
+    expect(accepts()).toEqual(['nothing', 'lesson', 'connection']);
+  });
+  test('not when one came from outside', () => {
+    const [first] = trouble(3);
+    v.db.prepare("UPDATE memories SET origin = 'import' WHERE id = ?").run(first);
+    expect(accepts()).toEqual(['nothing', 'lesson', 'connection']);
+  });
+  test('not when one was proposed today, and again tomorrow', () => {
+    trouble(3);
+    takeFromDay(v.ctx, 'reflection.rules', 1);
+    const r = next();
+    expect(r.task!.accepts).toEqual(['nothing', 'lesson', 'connection']);
+    release(r);
+    v.at('2026-12-23T10:00:00.000Z');
+    expect(accepts()).toContain('rule');
+  });
 });
