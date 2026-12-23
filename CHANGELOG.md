@@ -3,7 +3,10 @@
 HyperSynapse follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
 any version since 0.1.0 open in every later one.
 
-## 0.10.0 (unreleased)
+## 0.10.0 (2026-12-23)
+
+This release also brings everything listed under 0.9.0, which was not released on its own: above all, a damaged vault now
+repairs itself.
 
 - Whether a lesson helps. Each lesson shows how often its kind of task ran into trouble before it and since, and the new
   Learning view shows it for all of them. The app's own model says which tasks a lesson is about, without being told how they
@@ -19,10 +22,10 @@ any version since 0.1.0 open in every later one.
   number as before. In a container that could happen after every crash.
 - `scripts/judge-trial.mjs` measures how well a model matches tasks to lessons.
 - Exports take along which tasks belong to a lesson, what the user decided about them, and what was called wrong.
-- Vault format 6. A vault opened by this version opens read-only in 0.9.0. A copy from before the change is kept beside it.
+- Vault format 6. A vault opened by this version opens read-only in 0.8.0. A copy from before the change is kept beside it.
 - Protocol 1.7.0.
 
-## 0.9.0 (2026-12-23)
+## 0.9.0 (not released on its own, part of 0.10.0)
 
 - A damaged vault repairs itself. The service notices damage when the vault opens, when a call meets it, and in a full check once
   a day. It builds a new vault from what can still be read and from the newest good backup, and keeps the damaged file. The
