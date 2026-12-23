@@ -1,6 +1,6 @@
 # Proof of learning, and "why did you say that?"
 
-Status: draft 2026-12-23, waiting for the owner's approval.
+Status: approved 2026-12-23.
 
 ## 1. Intent
 
