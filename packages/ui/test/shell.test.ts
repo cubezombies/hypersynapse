@@ -46,7 +46,7 @@ beforeEach(() => {
   gpu.none = false; gpu.dims = []; brains.made = [];
   window.matchMedia = ((q: string) => ({ matches: q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} })) as any;
 });
-afterEach(() => { stop?.(); });
+afterEach(() => { stop?.(); history.replaceState(null, '', '/'); });
 
 test('opens on the brain with catch up beside it', async () => {
   await start();
@@ -280,4 +280,48 @@ test('the plain list says what came from reflection', async () => {
   await start({ 'graph.snapshot': { nodes: [{ id: 'm0', type: 'memory', kind: 'lesson', title: '<b>x</b>', confidence: 0.3, status: 'active', trust: 'untrusted', fromReflection: true }], edges: [], truncated: false, totalMatching: 1 } });
   await until(() => text().includes('<b>x</b>'));
   expect(document.querySelector('.row')!.textContent).toContain('from reflection');
+});
+
+const explained = { 'recall.explain': (p: any) => ({ at: new Date(0).toISOString(), items: p.recallId === 'R1' ? [{ id: 'm1', role: 'memory', how: 'words', title: 'Title m1', kind: 'goal', status: 'active', changedSince: false }] : [] }) };
+const heading = () => document.querySelector('aside.detail h2')?.textContent;
+const lit = () => (gpu.dims.at(-1) ?? []).slice(0, ids.length);
+
+test('opened for an answer, only its memories stand out, and closing it gives the brain back', async () => {
+  location.hash = '#answer=R1';
+  await start(explained);
+  await until(() => heading() === 'What the app had in mind' && text().includes('3 memories'));
+  await until(() => new Set(lit()).size > 1);
+  const alone = lit();
+  expect(alone.filter((d) => d === alone[1])).toHaveLength(1);
+  byText(document.querySelector('aside.detail')!, 'button', 'Close')!.click();
+  await until(() => heading() === 'Catch up' && new Set(lit()).size === 1);
+  expect(location.hash).toBe('');
+});
+
+test('a memory opened from an answer leads back to it, and a new address shows the other answer', async () => {
+  location.hash = '#answer=R1';
+  await start(explained);
+  await until(() => document.querySelector('.answer .catch-item'));
+  document.querySelector<HTMLElement>('.answer .catch-item')!.click();
+  await until(() => document.querySelector('aside.detail')!.textContent!.includes('Each value has one owner.'));
+  byText(document.querySelector('aside.detail')!, 'button', 'Back')!.click();
+  await until(() => heading() === 'What the app had in mind');
+  location.hash = '#answer=R2';
+  await until(() => text().includes('The app had no memory in mind for this answer.'));
+  location.hash = '';
+  await until(() => heading() === 'Catch up');
+});
+
+test('an answer that is forgotten leaves the brain as it is', async () => {
+  location.hash = '#answer=old';
+  await start({ 'recall.explain': () => { throw new Error('nothing is known about this answer any more'); }, 'settings.get': { items: [] } });
+  await until(() => text().includes('It keeps that for 90 days.') && text().includes('3 memories'));
+  expect(new Set(lit()).size).toBe(1);
+});
+
+test('a service that keeps no answers is not asked about one', async () => {
+  location.hash = '#answer=R1';
+  await start(explained, '1.6.0');
+  await until(() => heading() === 'Catch up' && text().includes('3 memories'));
+  expect(calls('recall.explain')).toEqual([]);
 });

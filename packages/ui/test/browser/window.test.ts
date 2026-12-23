@@ -123,6 +123,27 @@ describe.skipIf(!browser)('in a real browser', () => {
     expect(await page.eval(`document.querySelector('aside.detail').innerText`)).toContain('Body number 7');
   }, 30_000);
 
+  test('an answer lights its memories', async () => {
+    const words = ['Demo memory 7', 'Demo memory 12'];
+    const { recallId } = recall(ctx, { query: '7 12', limit: 2 });
+    const pictures = process.env.HYPERSYNAPSE_PICTURES;
+    for (const [theme, width] of [['dark', 1280], ['light', 400]] as const) {
+      await open({ path: `index.html#answer=${recallId}`, theme, width });
+      await page.until(`${HEADING} === 'What the app had in mind'`);
+      const listed = await page.until<string[]>(`(() => { const l = [...document.querySelectorAll('.answer .catch-item > span:first-child')].map((s) => s.textContent); return l.length ? l : null; })()`);
+      expect(listed).toEqual(expect.arrayContaining(words));
+      // With something in front, only its dots are named.
+      const named = `[...document.querySelectorAll('.brain-label')].filter((l) => getComputedStyle(l).visibility !== 'hidden' && l.textContent).map((l) => l.textContent)`;
+      if (width > 900) {
+        await page.until(`${named}.length > 0`);
+        for (const n of await page.eval<string[]>(named)) expect(listed).toContain(n);
+      }
+      expect(await page.eval('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+      if (pictures) await page.screenshot(join(pictures, `answer-${theme}.png`));
+      if (theme === 'dark') await page.close();
+    }
+  }, 30_000);
+
   test('the keyboard alone opens a memory', async () => {
     await open();
     for (let i = 0; i < 60 && !(await page.eval(`document.activeElement.classList.contains('brain-canvas')`)); i += 1) await page.key('Tab');

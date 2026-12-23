@@ -231,6 +231,10 @@ button.catch-item:hover { background: var(--muted-bg); }
 .catch-now > p:empty { margin: 0; }
 .why { margin: var(--s1) 0; overflow-wrap: anywhere; }
 
+/* What was behind an answer */
+.answer-how { display: block; margin-top: 2px; font-size: 13px; color: var(--fg-muted); overflow-wrap: anywhere; }
+.answer .badge { margin: var(--s1) var(--s1) 0 0; }
+
 /* The state of the vault file: repairs, damaged text */
 .health-notes:empty { display: none; }
 .health-note { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--warn); border-radius: 8px; background: var(--bg); }

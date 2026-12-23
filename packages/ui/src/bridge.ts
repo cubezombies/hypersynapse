@@ -32,6 +32,7 @@ export const api = {
   listLinks: fn('links.list'),
   recall: fn('recall'),
   feedback: fn('recall.feedback'),
+  explainRecall: fn('recall.explain'),
   listRules: fn('rules.list'),
   approveRule: fn('rules.approve'),
   rejectRule: fn('rules.reject'),

@@ -4,6 +4,7 @@ import { KINDS, PROTOCOL_VERSION, type Kind } from '@hypersynapse/protocol/const
 import { api, hasBridge } from './bridge.js';
 import { KIND_META } from './brain/kinds.js';
 import { el, button, alertBox, fmtDate } from './text.js';
+import { renderAnswer } from './views/answer.js';
 import { createBrainView, type BrainView } from './views/brain.js';
 import { createCatchUp, type CatchUp } from './views/catchup.js';
 import { renderCompose } from './views/compose.js';
@@ -48,7 +49,9 @@ export async function boot(): Promise<() => void> {
   let catchUp: CatchUp | null = null;
   let notice = '';
   let only: Kind | null = null;
-  let panel: 'catchup' | 'hits' | 'crowd' | 'memory' | 'none' = 'none';
+  let panel: 'catchup' | 'hits' | 'crowd' | 'memory' | 'answer' | 'none' = 'none';
+  /** The answer the window was opened for: its recall id, and the memories it was given. */
+  let answer: { id: string; ids: string[] } | null = null;
   let settle: ReturnType<typeof setTimeout> | undefined;
 
   // ---- drawers, on a narrow window ----
@@ -88,8 +91,35 @@ export async function boot(): Promise<() => void> {
     if (open && narrow()) slide(detail, true);
     return box;
   }
+  /** The address names an answer, `#answer=<recall id>`: show what was behind it. */
+  function readAddress(): void {
+    const id = new URLSearchParams(location.hash.slice(1)).get('answer');
+    if (id === (answer?.id ?? null)) return;
+    if (!id) { answer = null; if (panel === 'answer') back(); return; }
+    answer = { id, ids: [] };
+    panel = 'answer';
+    if (filters.search.value) { search.value = ''; filters.search.value = ''; void filtered(); }
+    void showAnswer(id);
+  }
+  async function showAnswer(id: string): Promise<void> {
+    panel = 'answer';
+    const box = rightBox();
+    brain?.highlight(answer?.ids ?? []);
+    const found = await renderAnswer(box, id, { open: (m) => { brain?.flyTo([m]); openMemory(m); }, close: () => { showCatchUp(false); if (narrow()) slide(detail, false); } });
+    if (answer?.id !== id) return;
+    answer.ids = found?.ids ?? [];
+    if (panel === 'answer') brain?.highlight(answer.ids);
+  }
+  function endAnswer(): void {
+    if (!answer) return;
+    answer = null;
+    // Not every host's address can be rewritten in place.
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { location.hash = ''; }
+    brain?.highlight([]);
+  }
   function showCatchUp(open = true): void {
     if (!catchUp) return;
+    endAnswer();
     const box = rightBox(open);
     box.append(catchUp.element);
     panel = 'catchup';
@@ -97,7 +127,9 @@ export async function boot(): Promise<() => void> {
   }
   function back(): void {
     brain?.select(null);
-    if (!showHits()) showCatchUp();
+    if (showHits()) return;
+    if (answer) void showAnswer(answer.id);
+    else showCatchUp();
   }
   function openMemory(id: string): void {
     panel = 'memory';
@@ -230,6 +262,7 @@ export async function boot(): Promise<() => void> {
 
   const end = () => {
     window.removeEventListener('pagehide', leave);
+    window.removeEventListener('hashchange', readAddress);
     clearTimeout(settle);
     brain?.dispose();
     catchUp?.dispose();
@@ -239,6 +272,7 @@ export async function boot(): Promise<() => void> {
   let known = false;
   let reflecting = false;
   let repairs = false;
+  let explains = false;
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
     title.textContent = `HyperSynapse · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
@@ -246,6 +280,7 @@ export async function boot(): Promise<() => void> {
     known = speaks(info.protocolVersion, 4);
     reflecting = speaks(info.protocolVersion, 5);
     repairs = speaks(info.protocolVersion, 6);
+    explains = speaks(info.protocolVersion, 7);
     if (!known) notice = TOO_OLD;
   } catch (error) {
     notice = String((error as Error)?.message ?? error);
@@ -294,11 +329,13 @@ export async function boot(): Promise<() => void> {
     if (c.type === 'loaded') {
       void catchUp?.refresh(); // now the kinds of its items are known
       if (panel === 'hits') void filtered(); // the hits so far came from part of the vault
+      if (panel === 'answer' && answer) brain?.highlight(answer.ids); // now all its memories have a dot
     } else if (c.type === 'reloaded' || c.type === 'changed' || c.type === 'recalled') lookSoon();
   });
   showCatchUp();
   void catchUp.refresh();
   await show('brain');
+  if (explains) { window.addEventListener('hashchange', readAddress); readAddress(); }
   return end;
 }
 
