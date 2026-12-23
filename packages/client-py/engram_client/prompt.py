@@ -94,7 +94,7 @@ def reflection_prompt(task: Mapping[str, Any]) -> str:
 
 
 _LOOKED_AT = 65_536  # An answer is a few thousand characters at most, and it comes last.
-_BUDGET = 3_000_000  # Characters read in all, so that a reply full of open braces costs no time.
+_BUDGET = 1_000_000  # Characters read in all, so that a reply full of open braces costs no time.
 _STRUCTURE = re.compile(r'[{}]|"(?:[^"\\]|\\.)*(?:"|\\?\Z)', re.DOTALL)
 
 
