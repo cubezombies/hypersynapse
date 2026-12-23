@@ -8504,5 +8504,12 @@
     "KEY_REQUIRED": 1011,
     "KEY_WRONG": 1012,
     "NOT_ENCRYPTED": 1013
+  },
+  "limits": {
+    "titleMax": 300,
+    "bodyMax": 65536,
+    "tagsMax": 32,
+    "tagMax": 64,
+    "lineMaxBytes": 1048576
   }
 }
