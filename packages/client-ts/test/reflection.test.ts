@@ -310,3 +310,18 @@ test('two failures become a labelled lesson; one reflection at a time; close() s
   expect(() => vault.startReflection({ ask: async () => '' })).toThrow(/already/);
   await vault.close();
 }, 30_000);
+
+test('waking the computer during a pause does not start the model', async () => {
+  const f = only(1, 'nothing', fake());
+  let may = false;
+  const r = start(f, { mayRun: () => may });
+  await pass(12 * MIN);
+  expect(f.calls).toEqual([]);
+  may = true;
+  vi.setSystemTime(Date.now() + 8 * 60 * MIN); // the lid was closed all night
+  await pass(9 * MIN);
+  expect(f.calls).toEqual([]); // whoever opened it is here
+  await pass(3 * MIN);
+  expect(f.calls[0]).toBe('next -');
+  await r.stop();
+});

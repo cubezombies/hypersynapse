@@ -4,7 +4,7 @@ import { setStatus } from '../memory/memories.js';
 import { recordSweep } from '../retention/sweep.js';
 import { tx } from '../store/db.js';
 import { revisedByUser } from './answers.js';
-import { ON_TRIAL_SQL, UNPROVEN_REFLECTION_SQL } from './labels.js';
+import { ON_TRIAL_SQL, TAUGHT_SQL, UNPROVEN_REFLECTION_SQL } from './labels.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
 const DAY_MS = 86_400_000;
@@ -32,7 +32,7 @@ export async function tidyReflections(ctx: Ctx, now: Date): Promise<{ archived: 
   const before = new Date(now.getTime() - days * DAY_MS).toISOString();
   const reason = `archived: an idea from reflection that went unused for ${days} days`;
 
-  const old = (db.prepare(`SELECT m.id FROM memories m WHERE m.status = 'active' AND m.last_used_at < ? AND ${UNPROVEN_REFLECTION_SQL}
+  const old = (db.prepare(`SELECT m.id FROM memories m WHERE m.status = 'active' AND m.last_used_at < ? AND ${UNPROVEN_REFLECTION_SQL} AND NOT ${TAUGHT_SQL}
     AND m.id IN (SELECT memory_id FROM reflected_memories)`).all(before) as Array<{ id: string }>).map((r) => r.id).filter((id) => !revisedByUser(db, id));
   const links = (db.prepare(`SELECT l.id FROM links l JOIN reflected_links r ON r.link_id = l.id
     WHERE r.made_at < ? AND ${ON_TRIAL_SQL} AND l.type NOT IN ('contradicts', 'supersedes')

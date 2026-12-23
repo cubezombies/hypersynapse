@@ -319,7 +319,7 @@ test('pointing at what was reflected lights up its sources too, and a click flie
   expect(opts.onOpen).toHaveBeenLastCalledWith('b');
 });
 
-test.each([['edited', 'Kept: you edited it since.'], ['confirmed', 'Kept: you confirmed it since.'], ['proven', 'Kept: it has proved itself since.']])('undo leaves what is %s alone and says so', async (why, words) => {
+test.each([['edited', 'Kept: you edited it since.'], ['confirmed', 'Kept: you confirmed it since.'], ['proven', 'Kept: it has proved itself since.'], ['taught', 'Kept: the app has learned it again since.']])('undo leaves what is %s alone and says so', async (why, words) => {
   await open([section('reflected', [found('reflected_lesson', 'R1')])], {}, { 'reflection.undo': { undone: 0, kept: [{ reflectionId: 'R1', why }] } });
   result.sections = [section('reflected', [found('reflected_lesson', 'R1', { reflection: { canUndo: false } })])];
   await press('Undo');
@@ -345,14 +345,14 @@ test('a contradiction offers both, and neither', async () => {
 
 test('a suggested merge keeps the one it names, or both', async () => {
   await open([section('needs_you', [found('merge_suggested', 'R1', { memoryIds: ['a', 'b'], reflection: { keep: 'b' } })])], {}, { 'reflection.resolve': { ok: true } });
-  await press('Merge');
+  await press('Merge, keep “Title b”');
   await press('Keep both');
   expect(calls('reflection.resolve')).toEqual([{ reflectionId: 'R1', keep: 'b' }, { reflectionId: 'R1', keep: 'both' }]);
 });
 
 test('a read-only vault settles and undoes nothing', async () => {
   await open([section('needs_you', [found('contradiction', 'R1', { memoryIds: ['a', 'b'] }), found('merge_suggested', 'R2', { memoryIds: ['a', 'b'], reflection: { keep: 'a' } })]), section('reflected', [found('reflected_lesson', 'R3')])], { readOnly: true });
-  for (const label of ['Keep “Title a”', 'Both are right', 'Merge', 'Keep both', 'Undo', 'Undo all']) expect((byText(panel.element, 'button', label) as HTMLButtonElement).disabled).toBe(true);
+  for (const label of ['Keep “Title a”', 'Both are right', 'Merge, keep “Title a”', 'Keep both', 'Undo', 'Undo all']) expect((byText(panel.element, 'button', label) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('the focus stays on an undo while news comes in', async () => {

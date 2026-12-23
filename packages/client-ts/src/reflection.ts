@@ -45,6 +45,8 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
   let running = false;
   /** A session ended by itself: the next one needs the user to have been back. */
   let rested = false;
+  /** The computer slept during a session: it waits a whole idle time again. */
+  let woke = false;
   let over = false;
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +59,15 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
     timer.unref?.();
   };
   const pause = (ms: number) => new Promise<void>((resolve) => { wake = resolve; after(ms, resolve); });
+  /** Whether the time since `then` has a hole in it: the computer slept, or its clock was set. */
+  const slept = (then: number) => { const gap = Date.now() - then; return gap > 3 * tickMs + 2000 || gap < 0; };
+  /** Wait a while during a session. False when someone woke the computer meanwhile: they are here. */
+  async function rest(): Promise<boolean> {
+    const from = Date.now();
+    await pause(tickMs);
+    woke = slept(from);
+    return !woke;
+  }
   const giveBack = (taskId: string, why: Release) => service.release({ taskId, why }).then(() => {}, () => {});
 
   /** The result of `work`, unless it is aborted or takes longer than `ms`; its late result is dropped. */
@@ -129,7 +140,7 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
     while (live()) {
       const may = await mayRun();
       if (!live()) return;
-      if (!may) { await pause(tickMs); continue; }
+      if (!may) { if (await rest()) continue; return; }
       const next = await service.next(sessionId ? { sessionId } : {});
       if (!live()) {
         if (next.task) void giveBack(next.task.id, over ? 'closing' : 'user_active');
@@ -137,8 +148,8 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
       }
       if (!next.task) {
         if (next.reason !== 'busy' && next.reason !== 'off') return;
-        await pause(tickMs);
-        continue;
+        if (await rest()) continue;
+        return;
       }
       const { task } = next;
       sessionId = task.sessionId;
@@ -169,7 +180,7 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
     const mine = epoch;
     const now = Date.now();
     // The computer slept, or its clock was set: whoever woke it is here.
-    if (now - lastTick > 3 * tickMs + 2000 || now < lastTick) lastActive = now;
+    if (slept(lastTick)) lastActive = now;
     lastTick = now;
     try {
       if (!rested && now - lastActive >= Math.min(MINUTE, tickMs)) {
@@ -178,9 +189,11 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
         if (mine !== epoch) return;
         if (setting('reflection.enabled') === true && now - lastActive >= Number(setting('reflection.idleMinutes')) * MINUTE) {
           running = true;
+          woke = false;
           await session(mine);
           if (mine !== epoch) return;
-          rested = true;
+          rested = !woke;
+          if (woke) lastActive = Date.now();
         }
       }
     } catch (error) {

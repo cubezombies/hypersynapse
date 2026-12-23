@@ -592,7 +592,7 @@ export const METHODS = {
     result: z.object({
       undone: z.number().int(),
       // Left alone, because the user or use has made it their own.
-      kept: z.array(z.object({ reflectionId: Id, why: z.enum(['edited', 'confirmed', 'proven']) }))
+      kept: z.array(z.object({ reflectionId: Id, why: z.enum(['edited', 'confirmed', 'proven', 'taught']) }))
     })
   },
   'reflection.resolve': {

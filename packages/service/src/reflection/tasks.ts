@@ -76,6 +76,11 @@ export function stopSession(ctx: Ctx) {
   });
 }
 
+/** What a change of settings means here: switched off, whatever runs ends as if the user had pressed Stop. */
+export function followSettings(ctx: Ctx): void {
+  if (!getSetting(ctx.db, 'reflection.enabled')) stopSession(ctx);
+}
+
 export function reflectionStatus(ctx: Ctx): ResultOf<'reflection.status'> {
   const now = ctx.now().toISOString();
   const out = ctx.db.prepare("SELECT session_id FROM reflections WHERE state = 'out' AND at <= ? AND expires_at >= ?").get(now, now) as { session_id: string } | undefined;

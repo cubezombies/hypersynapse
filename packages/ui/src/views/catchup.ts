@@ -38,7 +38,7 @@ const LOOKED_MS = 5000;
 const NAMED = 5;
 /** Known sections in words. Any other id is skipped, so a newer service can send more. */
 const HEADINGS: Record<string, string> = { needs_you: 'Needs you', reflected: 'Reflected', learned: 'Learned', used: 'Used', tidied: 'Tidied' };
-const KEPT = { edited: 'Kept: you edited it since.', confirmed: 'Kept: you confirmed it since.', proven: 'Kept: it has proved itself since.' };
+const KEPT = { edited: 'Kept: you edited it since.', confirmed: 'Kept: you confirmed it since.', proven: 'Kept: it has proved itself since.', taught: 'Kept: the app has learned it again since.' };
 const RANGES: Array<[string, string]> = [['last', 'Since last time'], ['1', '24 hours'], ['7', '7 days'], ['30', '30 days']];
 
 const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
@@ -307,7 +307,8 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
         for (const id of ids) act(`Keep “${title(id) ?? '…'}”`, keep(id), 'catch-keep');
         act('Both are right', keep('both'));
       } else if (item.type === 'merge_suggested') {
-        act('Merge', keep(about.keep ?? ids[0]));
+        const stay = about.keep ?? ids[0];
+        act(`Merge, keep “${title(stay) ?? '…'}”`, keep(stay), 'catch-keep');
         act('Keep both', keep('both'));
       } else if (about.canUndo) act('Undo', () => undo({ reflectionId: about.id }));
     }

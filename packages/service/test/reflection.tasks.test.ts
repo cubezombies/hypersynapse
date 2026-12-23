@@ -4,6 +4,9 @@ import { harness } from './rpcHarness.js';
 import { nextTask, releaseTask, stopSession, reflectionStatus, reflectionHandlers } from '../src/reflection/tasks.js';
 import { answerTask } from '../src/reflection/answers.js';
 import { setSettings } from '../src/settings/settings.js';
+import { recordTask } from '../src/reflection/ledger.js';
+import { loadCandidates } from '../src/reflection/pool.js';
+import { registerHandlers } from '../src/handlers.js';
 import { openVault } from '../src/store/db.js';
 import { TEST_KEY } from './helpers.js';
 
@@ -148,4 +151,16 @@ test('a restart keeps the task that is out', () => {
   const [a, b] = r.task!.memories.map((m) => m.id);
   expect(answerTask(ctx, { taskId: r.task!.id, answer: { type: 'connection', from: a, to: b, link: 'related', reason: 'both' } }).stored).toBe('connection');
   again.close();
+});
+
+test('switching reflection off ends what is running', async () => {
+  const [a, b] = [v.mem('a'), v.mem('b')];
+  const id = recordTask(v.ctx, { finder: 'used_together', sessionId: 's9', members: loadCandidates(v.ctx, [a, b]) });
+  expect(reflectionStatus(v.ctx).running).toBe(true);
+  registerHandlers()['settings.set']!({ values: { 'reflection.enabled': false } } as never, v.ctx);
+  expect(reflectionStatus(v.ctx).running).toBe(false);
+  expect(answerTask(v.ctx, { taskId: id, answer: { type: 'connection', from: a, to: b, link: 'related', reason: 'r' } }).stored).toBe('refused');
+  expect(v.count('links')).toBe(0);
+  registerHandlers()['settings.set']!({ values: { 'reflection.enabled': true } } as never, v.ctx);
+  expect(nextTask(v.ctx, {}).reason).not.toBe('busy');
 });

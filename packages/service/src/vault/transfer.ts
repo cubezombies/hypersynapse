@@ -137,7 +137,8 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
     for (const l of file.links) {
       if (!exists.get(l.from) || !exists.get(l.to)) continue;
       const made = Number(insLink.run(l.id, l.from, l.to, l.type, l.createdAt).changes);
-      if (made && l.reflection) labelLink(db, l.id, { reflectionId: null, reason: l.reflection.reason, at: new Date(l.reflection.at).toISOString(), trial: l.reflection.trial });
+      // One still on trial starts its time again, as an imported memory does.
+      if (made && l.reflection) labelLink(db, l.id, { reflectionId: null, reason: l.reflection.reason, at: (l.reflection.trial ? ctx.now() : new Date(l.reflection.at)).toISOString(), trial: l.reflection.trial });
       links += made;
     }
 

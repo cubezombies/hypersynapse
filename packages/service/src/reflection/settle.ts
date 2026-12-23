@@ -2,6 +2,7 @@ import { ERROR_CODES, VaultError, type Finder, type ParamsOf, type ResultOf } fr
 import { isProven } from '../learning/state.js';
 import { addLink, removeLink } from '../memory/links.js';
 import { findMemory, removeMemory, setStatus } from '../memory/memories.js';
+import { TAUGHT_SQL } from './labels.js';
 import { tx } from '../store/db.js';
 import { revisedByUser } from './answers.js';
 import type { Ctx } from '../rpc/dispatch.js';
@@ -21,7 +22,20 @@ function ownedBecause(ctx: Ctx, memoryId: string): Why | null {
   if (!m) return null;
   if (revisedByUser(ctx.db, memoryId)) return 'edited';
   if (m.trust === 'trusted') return 'confirmed';
-  return isProven(ctx.db, memoryId) ? 'proven' : null;
+  if (isProven(ctx.db, memoryId)) return 'proven';
+  return ctx.db.prepare(`SELECT 1 FROM memories m WHERE m.id = ? AND ${TAUGHT_SQL}`).get(memoryId) ? 'taught' : null;
+}
+
+/** Links it made that are still only tried out. A merge or an open contradiction never bears out by use. */
+const triedLinks = (ctx: Ctx, row: Row) => ctx.db.prepare(`SELECT l.id FROM links l JOIN reflected_links r ON r.link_id = l.id
+  WHERE r.reflection_id = ? AND (r.trial = 1 OR ? NOT IN ('connection', 'known'))`).all(row.id, row.type) as Array<{ id: string }>;
+
+/** Why this result stays when the user asks to undo it, or null when it can go. */
+function stays(ctx: Ctx, row: Row): Why | null {
+  const memoryId = createdBy(ctx, row.id);
+  if (memoryId) return ownedBecause(ctx, memoryId);
+  const has = ctx.db.prepare('SELECT 1 FROM reflected_links WHERE reflection_id = ?').get(row.id) !== undefined;
+  return has && !triedLinks(ctx, row).length ? 'proven' : null;
 }
 
 const createdBy = (ctx: Ctx, reflectionId: string) =>
@@ -29,16 +43,16 @@ const createdBy = (ctx: Ctx, reflectionId: string) =>
 
 function undoOne(ctx: Ctx, row: Row): Why | null {
   const { db } = ctx;
+  const why = stays(ctx, row);
+  if (why) return why;
   const memoryId = createdBy(ctx, row.id);
-  if (memoryId) {
-    const why = ownedBecause(ctx, memoryId);
-    if (why) return why;
-    removeMemory(ctx, memoryId, { reason: 'reflection undone' });
-  }
-  for (const link of db.prepare(`SELECT l.id, l.to_id, l.type FROM links l JOIN reflected_links r ON r.link_id = l.id WHERE r.reflection_id = ?`).all(row.id) as Array<{ id: string; to_id: string; type: string }>) {
-    removeLink(ctx, { id: link.id });
-    if (link.type !== 'supersedes' || findMemory(db, link.to_id)?.status !== 'superseded') continue;
-    if (!db.prepare("SELECT 1 FROM links WHERE to_id = ? AND type = 'supersedes'").get(link.to_id)) setStatus(ctx, link.to_id, 'active', { actor: 'user', reason: 'undo reflection', event: 'revised' });
+  if (memoryId) removeMemory(ctx, memoryId, { reason: 'reflection undone' });
+  for (const link of triedLinks(ctx, row)) removeLink(ctx, { id: link.id });
+  if (row.type === 'merged') {
+    // Asked of the answer and not of the link: that is gone when the kept one was deleted.
+    const gone = idsOf(row)[1];
+    const replaced = db.prepare("SELECT 1 FROM links WHERE to_id = ? AND type = 'supersedes'").get(gone);
+    if (!replaced && findMemory(db, gone)?.status === 'superseded') setStatus(ctx, gone, 'active', { actor: 'user', reason: 'undo reflection', event: 'revised' });
   }
   db.prepare("UPDATE reflections SET state = 'undone' WHERE id = ?").run(row.id);
   return null;
@@ -92,7 +106,7 @@ function toItem(ctx: Ctx, row: Row): Item {
     reflection: {
       id: row.id, sessionId: row.session_id, finder: row.finder, reason: row.reason, sourceIds: single ? ids.slice(1) : ids,
       ...(row.type === 'same' && { keep: ids[0] }),
-      canUndo: !createdId || ownedBecause(ctx, createdId) === null
+      canUndo: stays(ctx, row) === null
     }
   };
 }

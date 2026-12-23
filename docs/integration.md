@@ -363,7 +363,7 @@ defaults: { 'reflection.enabled': false, 'reflection.perDay': 5 }
 | Answer | What Engram stores |
 |---|---|
 | a lesson or skill | a new memory with confidence 0.3, linked to what it came from. If the vault already has it, that one gets the new links instead |
-| a rule | a proposal, which the user approves or rejects |
+| a rule | a proposal, which the user approves or rejects. At most one a day, and never when any of the memories in the task came from outside |
 | a connection | a link that counts half until both ends have helped in one answer |
 | two that say the same | they are merged. If the user wrote, edited or confirmed the one to go, or it is proven, the user is asked |
 | two that disagree | a question for the user. Nothing changes until it is answered |
@@ -375,7 +375,7 @@ helped is removed.
 
 **Undo.** Catch up in the vault window lists every result with its reason, and the user can undo one or a whole
 session. Undoing removes the memory or link, and brings back a memory that was merged away. What the user has edited
-or confirmed since, and what has proved itself, stays. A question the user has already settled cannot be undone there;
+or confirmed since stays, and so does what has proved itself or what a later experience has taught again. A question the user has already settled cannot be undone there;
 the memory that gave way can be restored from its own page.
 
 | Key | Default | Range | Meaning |

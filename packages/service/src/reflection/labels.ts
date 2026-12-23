@@ -5,6 +5,10 @@ import { isProven } from '../learning/state.js';
 export const UNPROVEN_REFLECTION_SQL = `(m.trust != 'trusted' AND EXISTS (SELECT 1 FROM reflected_memories rm WHERE rm.memory_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM lesson_state ls WHERE ls.memory_id = m.id AND ls.proven = 1))`;
 
+/** SQL: a real experience taught lesson `m` again, so it is the app's own by now, whoever wrote it first. */
+export const TAUGHT_SQL = `(EXISTS (SELECT 1 FROM links tl WHERE tl.from_id = m.id AND tl.type = 'learned_from')
+  OR EXISTS (SELECT 1 FROM lesson_state ts WHERE ts.memory_id = m.id AND ts.reinforced_count > 0))`;
+
 /** SQL: link `l` was made by reflection and its two ends have not helped together since. */
 export const ON_TRIAL_SQL = 'EXISTS (SELECT 1 FROM reflected_links rl WHERE rl.link_id = l.id AND rl.trial = 1)';
 

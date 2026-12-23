@@ -16,6 +16,9 @@ import { approveRule } from '../src/rules/rules.js';
 import { exportVault, importVault } from '../src/vault/transfer.js';
 import { takeBackup, restoreBackup } from '../src/backup/backups.js';
 import { onTrial } from '../src/reflection/labels.js';
+import { tidyReflections } from '../src/reflection/tidy.js';
+import { writeExperience } from '../src/learning/experiences.js';
+import { recallFeedback } from '../src/recall/recall.js';
 
 let v: ReflectVault;
 beforeEach(() => { v = reflectVault(); });
@@ -201,4 +204,47 @@ test('a backup keeps labels, history and what waits', () => {
   expect(catchUp({ ...v.ctx }, {}).sections.filter((s) => s.id !== 'learned')).toEqual(before.sections.filter((s) => s.id !== 'learned'));
   expect(getMemory(v.ctx, { id: lesson.memoryId! }).fromReflection).toBe(true);
   v = { ...v, close: () => v.ctx.vault!.close() } as ReflectVault;
+});
+
+test('a lesson that real work taught again is no longer reflection\'s to take back or put away', async () => {
+  const r = finding('lesson');
+  const { title, body } = getMemory(v.ctx, { id: r.memoryId! });
+  const { lesson } = writeExperience(v.ctx, { situation: 'it happened for real', approach: 'a', outcome: 'success', takeaway: { title, body } });
+  expect(lesson).toMatchObject({ reinforced: true, memory: { id: r.memoryId } });
+  expect(section('reflected')!.items[0].reflection!.canUndo).toBe(false);
+  expect(undoReflection(v.ctx, { sessionId: 's1' })).toEqual({ undone: 0, kept: [{ reflectionId: r.id, why: 'taught' }] });
+  v.pass(31 * DAY);
+  expect((await tidyReflections(v.ctx, v.ctx.now())).archived).toBe(0);
+  expect(getMemory(v.ctx, { id: r.memoryId! }).status).toBe('active');
+});
+
+test('a connection that has borne out stays, and says so', () => {
+  const r = made.connection();
+  const { from_id: a, to_id: b } = v.db.prepare('SELECT from_id, to_id FROM links').get() as { from_id: string; to_id: string };
+  recallFeedback(v.ctx, { memoryIds: [a, b], helpful: true });
+  expect(section('reflected')!.items[0].reflection!.canUndo).toBe(false);
+  expect(undo(r.id)).toEqual({ undone: 0, kept: [{ reflectionId: r.id, why: 'proven' }] });
+  expect(v.count('links')).toBe(1);
+});
+
+test('undoing a merge brings the other back even after the kept one was deleted', () => {
+  const [keep, drop] = pair({ kind: 'lesson' });
+  reflect('close_call', [keep, drop], { type: 'same', keep, drop });
+  deleteMemory(v.ctx, { id: keep });
+  expect(getMemory(v.ctx, { id: drop }).status).toBe('superseded');
+  expect(undoReflection(v.ctx, { sessionId: 's1' })).toEqual({ undone: 1, kept: [] });
+  expect(getMemory(v.ctx, { id: drop }).status).toBe('active');
+});
+
+test('an imported connection on trial gets its full time here', async () => {
+  made.connection();
+  const path = join(freshDir('reflect-export'), 'out.json');
+  exportVault(v.ctx, { path });
+  const other = reflectVault('other');
+  other.pass(60 * DAY);
+  importVault(other.ctx, { path });
+  expect((await tidyReflections(other.ctx, other.ctx.now())).unlinked).toBe(0);
+  other.pass(31 * DAY);
+  expect((await tidyReflections(other.ctx, other.ctx.now())).unlinked).toBe(1);
+  other.close();
 });

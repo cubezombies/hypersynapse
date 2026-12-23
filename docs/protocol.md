@@ -8874,7 +8874,8 @@ Result:
             "enum": [
               "edited",
               "confirmed",
-              "proven"
+              "proven",
+              "taught"
             ]
           }
         },

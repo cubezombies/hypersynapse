@@ -7,7 +7,7 @@ import { scanSecrets } from '../safety/secrets.js';
 import { tx } from '../store/db.js';
 import type { Db } from '../store/sqlite.js';
 import { labelLink, labelMemory } from './labels.js';
-import { expireOld, takeFromDay, type TaskRow } from './ledger.js';
+import { contentHash, expireOld, takeFromDay, type TaskRow } from './ledger.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
 type Result = ResultOf<'reflection.answer'>;
@@ -47,6 +47,11 @@ function check(ctx: Ctx, task: TaskRow, raw: unknown): { answer: ReflectionAnswe
   if (!ids.every((id) => belongs.get(task.id, id))) throw new Refusal('it names a memory that is not part of the task');
   const members = ids.map((id) => findMemory(ctx.db, id));
   if (!members.every((m) => m?.status === 'active')) throw new Refusal('a memory it names is no longer active');
+  if (answer.type === 'same' || answer.type === 'contradiction') {
+    // What the model compared must still be what they say.
+    const shown = ctx.db.prepare('SELECT content_hash AS hash FROM reflection_members WHERE reflection_id = ? AND memory_id = ?');
+    if (!members.every((m) => (shown.get(task.id, m!.id) as { hash: string }).hash === contentHash(m!))) throw new Refusal('a memory it compares was changed meanwhile');
+  }
   const text = [('title' in answer && answer.title), ('body' in answer && answer.body), ('reason' in answer && answer.reason)].filter(Boolean).join('\n');
   const secret = scanSecrets(text);
   if (secret) throw new Refusal(`it contains a credential (${secret.type})`);
@@ -79,12 +84,17 @@ function store(ctx: Ctx, task: TaskRow, answer: ReflectionAnswer, members: Memor
       // Only what the model wrote and nobody has made their own; anything else is the user's to decide.
       if (drop.origin !== 'model' || drop.trust === 'trusted' || isProven(db, drop.id) || revisedByUser(db, drop.id)) return { stored: 'waiting', type: 'same', ids };
       link(answer.keep, answer.drop, 'supersedes');
+      // It stands for both now: without the later use of the two it could be archived right after.
+      db.prepare('UPDATE memories SET last_used_at = max(coalesce(last_used_at, ?), ?) WHERE id = ?').run(lastUsed(db, drop.id), lastUsed(db, drop.id), answer.keep);
       return { stored: 'merged', type: 'merged', memoryId: answer.keep, ids };
     }
-    case 'rule':
-      if (members.some((m) => m.kind === 'source' || m.origin === 'import' || m.appId !== ctx.appId)) throw new Refusal('a rule may not come from outside text');
+    case 'rule': {
+      // Everything the model read counts, not only what it names: outside text may have asked for this rule.
+      const read = (db.prepare('SELECT memory_id AS id FROM reflection_members WHERE reflection_id = ?').all(task.id) as Array<{ id: string }>).map((r) => findMemory(db, r.id));
+      if (read.some((m) => !m || m.kind === 'source' || m.origin === 'import' || m.appId !== ctx.appId)) throw new Refusal('a rule may not come from outside text');
       if (!takeFromDay(ctx, 'reflection.rules', RULES_PER_DAY)) throw new Refusal('a rule was already proposed today');
       break;
+    }
     default: {
       const known = findNearMatches(db, { title: answer.title, body: answer.body, embedding }, 50).find((m) => m.kind === answer.type && findMemory(db, m.id)?.status === 'active');
       if (known) {
@@ -101,6 +111,8 @@ function store(ctx: Ctx, task: TaskRow, answer: ReflectionAnswer, members: Memor
   for (const id of ids) link(memory.id, id, 'derived_from');
   return { stored: answer.type, type: answer.type, memoryId: memory.id, ids: [memory.id, ...ids] };
 }
+
+const lastUsed = (db: Db, id: string) => (db.prepare('SELECT coalesce(last_used_at, updated_at) AS t FROM memories WHERE id = ?').get(id) as { t: string }).t;
 
 /** A vector the vault could not store is left out: words decide then. */
 function fitting(db: Db, embedding?: Embedding): Embedding | undefined {
@@ -131,6 +143,8 @@ export function answerTask(ctx: Ctx, p: ParamsOf<'reflection.answer'>): Result {
     });
   } catch (error) {
     const refused = refuse(error);
+    // What the refusal rolled back includes the day's date: write it down, or a clock that ran ahead blocks rules for years.
+    takeFromDay(ctx, 'reflection.rules', 0);
     // Not its words: they may hold what was refused.
     db.prepare("UPDATE reflections SET state = 'refused', answered_at = ? WHERE id = ?").run(ctx.now().toISOString(), task.id);
     return refused;
