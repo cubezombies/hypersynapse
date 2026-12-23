@@ -5,12 +5,18 @@ any version since 0.1.0 open in every later one.
 
 ## 0.10.0 (unreleased)
 
+- Whether a lesson helps. Each lesson shows how often its kind of task ran into trouble before it and since, and the new
+  Learning view shows it for all of them. The app's own model says which tasks a lesson is about, without being told how they
+  ended. A lesson that doesn't seem to help loses its place in the prompt. [The guide](docs/integration.md#does-a-lesson-help)
+  says what the counts mean and what they don't. New settings: `proof.enabled` and `proof.perDay`.
 - "Why did you say that?" Each recall returns a `recallId`. Open the vault window with it, and the window shows the memories
   that answer was given and how each was found. [The guide](docs/integration.md#why-did-you-say-that) has the details. No
   question and no answer is stored, and the user sets how long the records are kept.
 - "This is wrong." The user can correct or archive a memory, and everything that was learned from it is held back until they
   have looked at it.
 - Experiences take `recallIds`, so that the vault knows which lessons a task was given.
+- `scripts/judge-trial.mjs` measures how well a model matches tasks to lessons.
+- Exports take along which tasks belong to a lesson, what the user decided about them, and what was called wrong.
 - Vault format 6. A vault opened by this version opens read-only in 0.9.0. A copy from before the change is kept beside it.
 - Protocol 1.7.0.
 

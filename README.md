@@ -4,7 +4,7 @@
 
 **A private, local memory for apps built on language models.**
 
-![Version](https://img.shields.io/badge/version-0.9.0-3b82f6)
+![Version](https://img.shields.io/badge/version-0.10.0-3b82f6)
 ![Protocol](https://img.shields.io/badge/protocol-1.7.0-6366f1)
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
@@ -32,6 +32,15 @@ place of their own in the prompt. Memories that turn out to be useful together a
 While the user is away, your app can let its model go over what is already in the vault. It might find the lesson behind
 three similar failures, or notice that two memories disagree. It does this a few times a day at most, and when the user
 comes back it stops. Catch up shows each result with the reason for it and a button to undo it.
+
+You can also see whether a lesson helps. HyperSynapse counts how often that kind of task went wrong before the lesson and how often since,
+and says "too early to say" until there is enough to compare. A lesson that doesn't seem to help loses its place in the prompt.
+
+![A lesson with its count: trouble in 3 of 4 tasks before it, and in 1 of 11 since](docs/images/hypersynapse-lesson.png)
+
+When the user asks "why did you say that?", your app can open the vault window at that answer. It shows which memories the
+model was given, and each has a button to say it's wrong. What was learned from a wrong memory is held back until
+the user has looked at it.
 
 The user has the last word. If the model writes a rule, it waits until the user approves it, and text the model picked
 up somewhere can never become a rule. Recalled memories go into the prompt marked as information, so the model

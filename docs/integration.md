@@ -178,8 +178,8 @@ The window opens on the brain, where every memory is a dot. It needs:
 
 - **A service with protocol 1.4 or later.** Ship the window and the service from the same HyperSynapse version.
 - **Every method passed through.** If your bridge has a list of allowed methods, add `brain.page`, `brain.titles`,
-  `brain.connections`, `brain.match`, `catchup.get`, `catchup.seen`, `recall.explain`, `wrong.mark`, `wrong.undo` and
-  `wrong.resolve`. The bridge above passes them already.
+  `brain.connections`, `brain.match`, `catchup.get`, `catchup.seen`, `recall.explain`, `wrong.mark`, `wrong.undo`,
+  `wrong.resolve`, `lessons.proof`, `lessons.overview`, `lessons.setMatch` and `lessons.keep`. The bridge above passes them already.
 - **WebGL2 in the webview.** Without it the window says so and shows the memory list instead; everything else works.
 
 The page still needs no script, style or network permission beyond the CSP it ships with. A host can load it as before.
@@ -422,6 +422,33 @@ whatever the query.
 - **A companion app:** record one when a conversation's request is settled, such as planning a trip. The
   takeaway is what to do differently ("Ask about the budget before suggesting hotels"). What the user likes
   belongs in a `preference`, not a lesson.
+
+### Does a lesson help?
+
+A lesson in the vault window shows how often its kind of task ran into trouble before the lesson and since. The **Learning**
+view shows it for all of them. A task had trouble when it did not end in `success`, or when something in `failed` was tried in vain.
+Nothing in your app has to change for it. It gets better if your app:
+
+- records an experience for **every** finished task, also the easy ones. If only failures are recorded, only failures are counted.
+- passes `recallIds`. Then only tasks that were given the lesson count as "since", and the others are shown beside them.
+
+| Says | When |
+|---|---|
+| Too early to say | fewer than 3 tasks before or 5 since |
+| Less trouble since | so big a difference would come up by chance at most 1 time in 10 |
+| No clear change | anything else |
+| Doesn't seem to help | at least 10 tasks since, with no less trouble than before |
+
+A lesson the app proved and that then doesn't seem to help loses its place in the prompt. One the user wrote or confirmed keeps it, and
+Catch up asks the user. The task that taught the lesson never counts: it always had trouble.
+
+**It is a count, not proof of a cause.** The model may have been replaced since, or the tasks got easier. Say "less trouble since",
+never "because of". Which tasks are of the same kind is judged by your model, which makes mistakes; the user can take a task
+out with **Not the same kind**, and that stays. In a trial with 48 made-up tasks a local 35B model was right in 93% of its matches and
+found 93% of them. Try your own with `node scripts/judge-trial.mjs --url <base URL> --model <name> --set final`.
+
+The same numbers are in `userApi.lessonProof({ id })` and `userApi.learningOverview({})`. `userApi.setTaskMatch({ lessonId, taskId,
+belongs })` corrects a match.
 
 ### Reflection while the user is away
 

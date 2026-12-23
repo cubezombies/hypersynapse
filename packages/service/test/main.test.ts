@@ -67,7 +67,7 @@ test('the service runs housekeeping after hello', async () => {
     VALUES('01OLDEPISODE', 'episode', 'old', 'old episode', '[]', 'active', 'model', 'untrusted', 0.4, NULL, ?, ?, 'vy', ?)`).run(old, old, old);
   v.close();
   const lines = [JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'hello', params: { clientProtocol: '1.1.0' } })];
-  for (let i = 0; i < 20; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
+  for (let i = 0; i < 300; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'memory.get', params: { id: '01OLDEPISODE' } }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'shutdown', params: {} }));
   const r = await runAfterFirstReply(['--vault', vault, '--app', 'vy'], lines, 100);
@@ -88,7 +88,7 @@ test('host defaults sent right after hello apply before the first sweep', async 
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'hello', params: { clientProtocol: '1.1.0' } }),
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'settings.defaults', params: { values: { 'retention.enabled': false } } })
   ];
-  for (let i = 0; i < 40; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
+  for (let i = 0; i < 300; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'memory.get', params: { id: '01OLDEPISODE' } }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'shutdown', params: {} }));
   const r = await runAfterFirstReply(['--vault', vault, '--app', 'vy'], lines, 100);
@@ -97,7 +97,7 @@ test('host defaults sent right after hello apply before the first sweep', async 
   expect(responses.find((x) => x.id === 3).result.status).toBe('active');
 }, 60000);
 
-/** Like a real client: send the first line, wait for its answer, then send the rest paced. */
+/** Like a real client: send the first line, wait for its answer, then send the rest paced. It stops asking about housekeeping once that has run. */
 function runAfterFirstReply(args: string[], lines: string[], gapMs: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((done) => {
     const child = spawn(process.execPath, ['--import', 'tsx', MAIN, ...args], { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -109,7 +109,15 @@ function runAfterFirstReply(args: string[], lines: string[], gapMs: number): Pro
       if (!sent && stdout.includes('\n')) {
         sent = true;
         child.stdin.write(lines[1] + '\n');
-        lines.slice(2).forEach((line, i) => setTimeout(() => child.stdin.write(line + '\n'), (i + 1) * gapMs));
+        const rest = lines.slice(2);
+        const step = () => {
+          while (rest[0]?.includes('housekeeping.status') && /"lastRun":\{/.test(stdout)) rest.shift();
+          const line = rest.shift();
+          if (line === undefined) return;
+          child.stdin.write(line + '\n');
+          setTimeout(step, gapMs);
+        };
+        setTimeout(step, gapMs);
       }
     });
     child.stderr.on('data', (d) => { stderr += d; });
