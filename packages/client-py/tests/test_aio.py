@@ -23,8 +23,11 @@ class Aio(unittest.IsolatedAsyncioTestCase):
             items = await asyncio.gather(*(vault.model_api.write(kind="knowledge", title=f"note {i}", body="x", trust="trusted") for i in range(50)))
             self.assertEqual([i["memory"]["title"] for i in items], [f"note {i}" for i in range(50)])
             self.assertEqual({i["memory"]["trust"] for i in items}, {"untrusted"})
-            with self.assertRaises(asyncio.TimeoutError):
-                await asyncio.wait_for(vault.user_api.export_vault(path=str(fresh_dir("export") / "vault.json")), 0.0001)
+            given_up = asyncio.create_task(vault.user_api.export_vault(path=str(fresh_dir("export") / "vault.json")))
+            await asyncio.sleep(0)  # it is on its way
+            given_up.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await given_up
             self.assertEqual(len((await vault.user_api.call("memory.list", {"limit": 5}))["items"]), 5)
             pid = vault.pid()
         self.assertFalse(alive(pid))

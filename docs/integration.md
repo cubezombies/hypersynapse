@@ -1,6 +1,6 @@
 # Integrating Engram into a host app
 
-This guide is for developers connecting an app (VYRAXIS first) to Engram. The protocol reference is
+This guide is for developers connecting an app to Engram. The examples are in TypeScript; §11 says what differs in Python. The protocol reference is
 [protocol.md](protocol.md), generated from `packages/protocol`.
 
 ## 1. Where the vault file lives
@@ -22,7 +22,7 @@ import { createVault, formatForPrompt } from '@engram/client';
 const vault = await createVault({
   command: '<install dir>/engram-service.exe', // built by `npm run build:service`
   vaultPath: join(userData, 'memory', 'vault.db'),
-  appId: 'vyraxis',
+  appId: 'my-app',
   onLog: (line) => logger.debug(line)               // the service's stderr, one line at a time
 });
 ```
@@ -164,7 +164,7 @@ after every `hello` and replace your earlier defaults, but never a value the use
 
 ```ts
 const vault = await createVault({
-  command, vaultPath, appId: 'vyraxis',
+  command, vaultPath, appId: 'my-app',
   defaults: { 'retention.archiveAfterDays': 60, 'backup.keepDaily': 3 }
 });
 ```
@@ -313,9 +313,9 @@ whatever the query.
 
 ### Two examples
 
-- **A coding agent (VYRAXIS):** record an experience when a bug is fixed or a build finally passes, with the dead
+- **A coding agent:** record an experience when a bug is fixed or a build finally passes, with the dead
   ends in `failed`. The next similar error recalls the episode, and the episode brings its lesson along.
-- **A companion app (Kindred):** record one when a conversation's request is settled, such as planning a trip. The
+- **A companion app:** record one when a conversation's request is settled, such as planning a trip. The
   takeaway is what to do differently ("Ask about the budget before suggesting hotels"). What the user likes
   belongs in a `preference`, not a lesson.
 
@@ -453,7 +453,7 @@ or environment variable, and keeps it in memory so it can restart the service. D
 
 ### Where the key comes from
 
-Make a random key once, with `crypto.randomBytes(32)`, and store it locked, never as plain text:
+Make a random key once, with `crypto.randomBytes(32)` (Python: `secrets.token_bytes(32)`), and store it locked, never as plain text:
 
 - **With the user's password:** derive a key from the password with a slow function (`scrypt` or Argon2id, with a
   random salt) and use that to encrypt the random key with AES-256-GCM. Changing the password then only
@@ -495,3 +495,65 @@ such remains, so for sensitive data offer encryption before the first memory is 
 - `userApi.exportVault` returns readable text, because that is its purpose. Say so before the user saves an export.
 - While the vault is open, its contents are in the memory of the service and of your app.
 - The file names, sizes and dates of the vault and its backups stay visible.
+
+## 11. Using Engram from Python
+
+Install the client from this repository. It needs Python 3.10 or later and has no dependencies of its own:
+
+```sh
+pip install ./packages/client-py
+```
+
+```python
+from engram_client import create_vault, format_for_prompt
+
+vault = create_vault(
+    command=install_dir / "engram-service.exe",
+    vault_path=user_data / "memory" / "vault.db",
+    app_id="my-app",
+    on_log=logger.debug,                              # the service's stderr, one line at a time
+)
+
+recalled = vault.model_api.recall(query=user_message, tokenBudget=2000)
+memory_block = format_for_prompt(recalled)
+
+vault.close()                                         # or open it in a `with` block
+```
+
+Everything in this guide holds for Python too, with these differences:
+
+- **Names.** Methods are in snake_case (`recordExperience` is `record_experience`). Parameters and results keep the
+  protocol's names (`tokenBudget`, `memoryIds`), and a result is a plain dict.
+- **Parameters** can be keywords, one dict, or both. `from` is a reserved word in Python, so it needs the dict:
+  `vault.model_api.add_link({"from": a, "to": b, "type": "about"})`.
+- **Errors** are `VaultError`, with `code`, `message` and `data`. Compare `code` with `ERROR_CODES["KEY_WRONG"]`.
+- **Threads.** One vault can be used from any number of threads. `on_log` is called on a thread of its own.
+- **The model's side.** `model_api` has no user method, and nothing can be added to it. This guards against what a
+  model asks for by name. Python code running inside your app can always find its way to the rest, so never run code
+  that a model wrote in your app's own process.
+- **Encrypting an existing vault** is `encrypt_vault(command=..., vault_path=..., app_id=..., key=...)`.
+
+With asyncio, use `AsyncVault`. Every method is awaited, and the event loop is never blocked, not even while the service
+restarts:
+
+```python
+from engram_client import AsyncVault
+
+async with AsyncVault.open(command=service, vault_path=path, app_id="my-app") as vault:
+    recalled = await vault.model_api.recall(query=user_message)
+```
+
+Reflection (§8) works the same way:
+
+```python
+def ask(prompt, cancelled):                           # `cancelled` is a threading.Event: the user is back
+    return my_model.complete(prompt, stop_when=cancelled.is_set)
+
+reflection = vault.start_reflection(ask=ask, may_run=lambda: not gpu_is_busy())
+reflection.active()                                   # call it for every sign of the user
+```
+
+With `AsyncVault`, `ask(prompt)` may be an async function. It runs on your event loop and is cancelled when the user is
+back.
+
+[python-notes](../examples/python-notes) is a complete small app with an encrypted vault and its key behind a password.

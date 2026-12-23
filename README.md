@@ -9,6 +9,7 @@
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/client-TypeScript-3178c6?logo=typescript&logoColor=white)
+![Python](https://img.shields.io/badge/client-Python%20%E2%89%A5%203.10-3776ab?logo=python&logoColor=white)
 ![Encryption](https://img.shields.io/badge/encryption-optional-16a34a)
 ![Network](https://img.shields.io/badge/network-none-16a34a)
 ![Licence](https://img.shields.io/badge/licence-Apache%202.0-3b82f6)
@@ -75,7 +76,8 @@ npm run build:client    # packages/client-ts/dist/engram-client.cjs
 npm run build:ui        # packages/ui/dist
 ```
 
-Keep `engram-service` and `engram-sqlite.node` in the same folder when you ship them. Then, in your app:
+Keep `engram-service` and `engram-sqlite.node` in the same folder when you ship them. Then, in your app (this is TypeScript;
+the same in Python is [below](#in-python)):
 
 ```ts
 import { createVault, formatForPrompt } from '@engram/client';
@@ -102,6 +104,22 @@ await vault.modelApi.recordExperience({
 await vault.close();
 ```
 
+### In Python
+
+```sh
+pip install ./packages/client-py
+```
+
+```python
+from engram_client import create_vault, format_for_prompt
+
+with create_vault(command="path/to/engram-service.exe", vault_path="path/to/your/app-data/vault.db", app_id="my-app") as vault:
+    recalled = vault.model_api.recall(query=user_message, tokenBudget=2000)
+    memory_block = format_for_prompt(recalled)
+```
+
+There is an `AsyncVault` for asyncio too. [python-notes](examples/python-notes) is a small app you can run.
+
 The [integration guide](docs/integration.md) covers feedback, reflection, embeddings, hosting the vault window, backups, encryption
 and how to teach your app's model to use its memory.
 
@@ -111,8 +129,10 @@ and how to teach your app's model to use its memory.
 |---|---|
 | [`packages/service`](packages/service) | The vault service (SQLite), built into one program with its database engine beside it |
 | [`packages/client-ts`](packages/client-ts) | `@engram/client`: starts the service, restarts it if it fails, and formats memories for the prompt |
+| [`packages/client-py`](packages/client-py) | `engram-client`: the same for Python, without dependencies |
 | [`packages/ui`](packages/ui) | The vault window: a static page your app hosts |
 | [`packages/protocol`](packages/protocol) | The protocol's methods, limits and error codes, shared by all of the above |
+| [`examples/python-notes`](examples/python-notes) | A notes app with an encrypted vault, in one Python file |
 
 ## Status
 
@@ -123,13 +143,15 @@ Engram is still young, so expect the API to change before 1.0.
 | Windows x64 | Tested, including the packaged program |
 | macOS and Linux | Not tested yet. If you try it there, please open an issue and say how it went |
 | TypeScript, Node, Electron | Supported |
-| Python | Planned next |
+| Python 3.10 and later | Supported |
 | Tauri | Planned: a guide for hosting the vault window |
 
 ## Development
 
 ```sh
-npm test               # all packages
+npm test               # the TypeScript packages
+npm run test:py        # the Python client
+npm run test:all       # both
 npm run typecheck
 npm run schema         # regenerate packages/protocol/schema/protocol.json
 npm run docs           # regenerate docs/protocol.md
