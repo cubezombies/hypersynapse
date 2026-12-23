@@ -64,15 +64,18 @@ type Counts = Omit<Proof, 'tasks'> & { title: string; proven: boolean; trusted: 
 
 function countsOf(db: Db, which: string, ...args: string[]): Counts[] {
   const rows = db.prepare(`${WITH(which)},
+    -- Each task is read once, however many lessons it belongs to.
+    told AS MATERIALIZED (SELECT id, at, known, trouble FROM done WHERE id IN (SELECT k.task_id FROM lessons s JOIN task_matches k ON k.lesson_id = s.id AND k.belongs = 1)),
     sorted AS (SELECT k.lesson_id, d.trouble, d.at < s.created_at AS before, d.known AND p.task_id IS NULL AS without, d.known
-      FROM lessons s JOIN task_matches k ON k.lesson_id = s.id AND k.belongs = 1 JOIN done d ON d.id = k.task_id
+      FROM lessons s JOIN task_matches k ON k.lesson_id = s.id AND k.belongs = 1 JOIN told d ON d.id = k.task_id
       LEFT JOIN task_lessons p ON p.task_id = k.task_id AND p.lesson_id = k.lesson_id
       WHERE NOT EXISTS (SELECT 1 FROM taught g WHERE g.lesson_id = k.lesson_id AND g.task_id = k.task_id)),
     counted AS (SELECT lesson_id, sum(before) AS b, sum(before AND trouble) AS bt, sum(NOT before AND NOT without) AS s, sum(NOT before AND NOT without AND trouble) AS st,
       sum(NOT before AND without) AS n, sum(NOT before AND without AND trouble) AS nt, max(NOT before AND known) AS known FROM sorted GROUP BY lesson_id),
     settled AS (SELECT lesson_id, count(*) AS n FROM (
-      SELECT k.lesson_id, k.task_id FROM lessons s JOIN task_matches k ON k.lesson_id = s.id WHERE k.task_id IN (SELECT id FROM recent)
-      UNION SELECT lesson_id, task_id FROM taught WHERE task_id IN (SELECT id FROM recent)) GROUP BY lesson_id)
+      SELECT k.lesson_id FROM recent r CROSS JOIN task_matches k ON k.task_id = r.id
+      UNION ALL SELECT g.lesson_id FROM taught g WHERE g.task_id IN (SELECT id FROM recent)
+        AND NOT EXISTS (SELECT 1 FROM task_matches k WHERE k.lesson_id = g.lesson_id AND k.task_id = g.task_id)) GROUP BY lesson_id)
     SELECT m.id, m.title, m.trust, m.helpful_count AS helpful, m.unhelpful_count AS unhelpful,
       coalesce(z.proven, 0) AS proven, c.*, (SELECT count(*) FROM recent) - coalesce(e.n, 0) AS waiting
     FROM lessons m LEFT JOIN lesson_state z ON z.memory_id = m.id LEFT JOIN counted c ON c.lesson_id = m.id LEFT JOIN settled e ON e.lesson_id = m.id
