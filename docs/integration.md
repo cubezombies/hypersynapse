@@ -85,7 +85,35 @@ const memoryBlock = formatForPrompt(recalled);
   Keep that framing: it is what stops an untrusted memory from acting as an instruction.
 - Lessons that have proven themselves come back in `lessons` and get their own section (see §8).
 - After the answer, report which memories helped with `modelApi.feedback({ memoryIds, helpful })`.
+- Keep `recalled.recallId` with the answer. It lets the user see later what the answer was given (below).
 - If the vault is down, skip recall and carry on without memory, rather than failing the request.
+
+### "Why did you say that?"
+
+Every recall leaves a small record: which memories it returned, how each was found, and when. It holds no question and
+no answer. Store the `recallId` beside the answer in your own data, and offer the user a way from the answer to the
+vault window (§6), opened with the id in its address:
+
+```ts
+vaultWindow.loadFile('vault-ui/index.html', { hash: `answer=${recallId}` });
+```
+
+The window lights up those memories in the brain and lists them, each with how it was found, whether it has changed
+since, and a **This is wrong** button. To show the list in your own UI instead, call `userApi.explainRecall({ recallId })`.
+
+- Say "this answer was given these memories", not "this answer used them". Nobody can see which ones a model used.
+- If you put something else in the prompt than `recall` returned, tell the vault with
+  `modelApi.setGiven({ recallId, memoryIds })`. The list replaces the recorded one.
+- `recallId` is `null` when no record is kept: the vault is read-only, or the user set the days to 0. Offer nothing then.
+- Records are deleted after 90 days (`answers.keepDays`). After that, `explainRecall` fails with `NOT_FOUND`, and the
+  window says that nothing is known about the answer any more. Exports leave the records out; backups have them.
+
+### When a memory is wrong
+
+`userApi.markWrong({ id, body })` corrects a memory, and `markWrong({ id, archive: true })` puts it away. Either way,
+what was learned from it, through any number of steps, is held back: recall leaves it out until the user has looked at it in
+Catch up and chosen to keep or archive it. Anything the user wrote or confirmed stays in use and is only listed there.
+`undoWrong({ id })` takes it all back. Only `userApi` can do this, never the model.
 
 ## 5. Embeddings
 
@@ -150,7 +178,8 @@ The window opens on the brain, where every memory is a dot. It needs:
 
 - **A service with protocol 1.4 or later.** Ship the window and the service from the same HyperSynapse version.
 - **Every method passed through.** If your bridge has a list of allowed methods, add `brain.page`, `brain.titles`,
-  `brain.connections`, `brain.match`, `catchup.get` and `catchup.seen`. The bridge above passes them already.
+  `brain.connections`, `brain.match`, `catchup.get`, `catchup.seen`, `recall.explain`, `wrong.mark`, `wrong.undo` and
+  `wrong.resolve`. The bridge above passes them already.
 - **WebGL2 in the webview.** Without it the window says so and shows the memory list instead; everything else works.
 
 The page still needs no script, style or network permission beyond the CSP it ships with. A host can load it as before.
@@ -199,6 +228,7 @@ const vault = await createVault({
 | `deletion.afterDays` | `180` | days archived and unused before deletion (at least 7) |
 | `deletion.kinds` | `["episode","source"]` | kinds that may be deleted |
 | `events.compactRecallsAfterDays` | `30` | `0` keeps every recall event |
+| `answers.keepDays` | `90` | how long to remember which memories an answer was given; `0` keeps nothing |
 | `backup.enabled` | `true` | daily backup |
 | `backup.keepDaily` / `backup.keepWeekly` | `7` / `4` | how many to keep (0–100) |
 
@@ -301,7 +331,8 @@ const { memory, lesson } = await vault.modelApi.recordExperience({
   outcome: 'success',                       // or 'partial' or 'failure'
   takeaway: { title: 'Rebuild native modules after an Electron upgrade', body: 'A reinstall reuses the old binary. Run the rebuild step instead.' },
   tags: ['electron'],
-  links: [{ to: goalId, type: 'part_of' }]  // optional
+  links: [{ to: goalId, type: 'part_of' }], // optional
+  recallIds                                 // the `recallId` of every recall made for this task
 });
 ```
 
@@ -311,6 +342,9 @@ const { memory, lesson } = await vault.modelApi.recordExperience({
 | `approach`, `worked` | 4,000 characters each |
 | `failed` | 10 entries; `tried` and `why` 1,000 characters each |
 | `takeaway` | title 300, body 2,000 characters |
+
+With `recallIds` the vault knows which lessons the task was given, and which it had to do without. Without them, or with
+an empty list, or once one of those records has expired, it knows neither.
 
 Anything longer is refused with `INVALID_PARAMS`, and a credential in any field refuses the whole call with
 `SECRET_DETECTED`. Nothing is stored in either case. Pass `embedding` (of the situation) and

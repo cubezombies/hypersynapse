@@ -191,6 +191,20 @@ test('settings say whether the vault is encrypted', async () => {
   expect(await shown({})).toEqual([]);
 });
 
+test('how long answers are remembered, and never asked of an older service', async () => {
+  const spy = mockBridge(table({ 'settings.get': settings({ 'answers.keepDays': { value: 90, source: 'builtin' } }) }));
+  await renderSettings(root);
+  expect(root.textContent).toContain('It never keeps the question or the answer.');
+  expect([field('answers.keepDays').min, field('answers.keepDays').max, field('answers.keepDays').value]).toEqual(['0', '3650', '90']);
+  type(field('answers.keepDays'), '0');
+  byText(root, 'button', 'Save settings')!.click();
+  await flush(); await flush();
+  expect(spy).toHaveBeenCalledWith('settings.set', { values: { 'answers.keepDays': 0 } });
+  mockBridge(table({ 'settings.get': settings({}) }));
+  await renderSettings(root);
+  expect(field('answers.keepDays')).toBeFalsy();
+});
+
 const REFLECTION = { 'reflection.enabled': { value: true, source: 'builtin' }, 'reflection.perDay': { value: 10, source: 'builtin' }, 'reflection.idleMinutes': { value: 10, source: 'host' }, 'reflection.keepDays': { value: 30, source: 'builtin' } };
 
 test('reflection: a switch, three numbers with their ranges, and today', async () => {

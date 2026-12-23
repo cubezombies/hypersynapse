@@ -3,6 +3,17 @@
 HyperSynapse follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
 any version since 0.1.0 open in every later one.
 
+## 0.10.0 (unreleased)
+
+- "Why did you say that?" Each recall returns a `recallId`. Open the vault window with it, and the window shows the memories
+  that answer was given and how each was found. [The guide](docs/integration.md#why-did-you-say-that) has the details. No
+  question and no answer is stored, and the user sets how long the records are kept.
+- "This is wrong." The user can correct or archive a memory, and everything that was learned from it is held back until they
+  have looked at it.
+- Experiences take `recallIds`, so that the vault knows which lessons a task was given.
+- Vault format 6. A vault opened by this version opens read-only in 0.9.0. A copy from before the change is kept beside it.
+- Protocol 1.7.0.
+
 ## 0.9.0 (2026-12-23)
 
 - A damaged vault repairs itself. The service notices damage when the vault opens, when a call meets it, and in a full check once

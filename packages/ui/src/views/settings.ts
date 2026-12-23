@@ -218,6 +218,11 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     number('reflection.idleMinutes', 'Minutes you must be away before it starts', 1, 240),
     number('reflection.keepDays', 'Days to keep a result nobody uses', 7, 365)) : null;
 
+  const answers = current.has('answers.keepDays') ? el('section', { 'aria-labelledby': 'answers-title' },
+    el('h2', { id: 'answers-title' }, 'Answers'),
+    el('p', { class: 'muted' }, 'The vault remembers which memories an answer was given, so that you can look them up. It never keeps the question or the answer.'),
+    number('answers.keepDays', 'Days to remember it (0 = not at all)', 0, 3650)) : null;
+
   clear(container);
   append(container,
     el('h2', {}, 'Settings'),
@@ -234,6 +239,7 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
       number('retention.archiveAfterDays', 'Archive after this many days unused', 1, 36500),
       kinds('retention.kinds', 'Kinds to archive'),
       number('events.compactRecallsAfterDays', 'Summarise recall events older than this many days (0 = never)', 0, 36500)),
+    answers,
     learning,
     reflecting,
     el('section', { 'aria-labelledby': 'del-title' },

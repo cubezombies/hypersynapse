@@ -283,11 +283,14 @@ const rounds = {
             if (wrong) s.wrong.add(id);
             unsure.delete(id);
           } else if (kind < 9) {
-            const keep = ({ memory: m }) => { s.live.set(m.id, { title: m.title, body: m.body }); return m.id; };
+            // Unsure until the decision is confirmed, so that no other writer deletes one of the two first.
+            const keep = ({ memory: m }) => { const now = { title: m.title, body: m.body }; unsure.set(m.id, now); s.live.set(m.id, now); return m.id; };
             const lesson = keep(await call('memory.write', { kind: 'lesson', title: `lesson ${n}.${i}`, body: 'learned', origin: 'user', trust: 'trusted' }));
             const task = keep(await call('memory.writeExperience', { situation: `task ${n}.${i}`, approach: 'tried', outcome: 'failure' }));
             await call('lessons.setMatch', { lessonId: lesson, taskId: task, belongs: false });
             s.takenOut.push([lesson, task]);
+            unsure.delete(lesson);
+            unsure.delete(task);
           } else {
             unsure.set(id, null);
             await call('memory.delete', { id, confirmTitle: s.live.get(id).title });
