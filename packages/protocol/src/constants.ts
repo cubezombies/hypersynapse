@@ -1,5 +1,5 @@
-export const PROTOCOL_VERSION = '1.6.0';
-export const FORMAT_VERSION = 5;
+export const PROTOCOL_VERSION = '1.7.0';
+export const FORMAT_VERSION = 6;
 
 export const KINDS = ['rule', 'preference', 'knowledge', 'skill', 'episode', 'lesson', 'goal', 'entity', 'source'] as const;
 export const STATUSES = ['active', 'proposed', 'superseded', 'archived'] as const;
@@ -70,7 +70,8 @@ export const SETTING_DEFAULTS = Object.freeze({
   'reflection.enabled': true,
   'reflection.perDay': 10,
   'reflection.idleMinutes': 10,
-  'reflection.keepDays': 30
+  'reflection.keepDays': 30,
+  'answers.keepDays': 90
 } as const);
 export type RecallWeights = { similarity: number; text: number; confidence: number; recency: number };
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

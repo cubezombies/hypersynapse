@@ -1,8 +1,9 @@
-import { PROTOCOL_VERSION, type ParamsOf, type RecallItem, type Kind } from '@hypersynapse/protocol';
+import { PROTOCOL_VERSION, type ParamsOf, type RecallItem, type RecallRecordItem, type Kind } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { markUsed } from '../memory/memories.js';
 import { ftsQuery } from '../search/fts.js';
 import { appendEvent } from '../events/events.js';
+import { recordAnswer, roleOf } from '../answers/answers.js';
 import { vectorsFor, cosine } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 import { creditLesson } from '../learning/lessons.js';
@@ -157,9 +158,19 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
 
   // Usage stats and one event. A read-only vault is read, not written.
   const returned = [...lessons, ...memories].map((m) => m.id);
-  if (!ctx.readOnly && returned.length) {
+  const how = (m: RecallItem): RecallRecordItem['how'] => {
+    if (!m.why) return 'always';
+    if (m.why.via) return 'with';
+    const [byMeaning, byWords] = [(vec.get(m.id) ?? 0) > 0, text.has(m.id)]; // the weakest of several word matches scores 0
+    return byMeaning && byWords ? 'both' : byMeaning ? 'meaning' : 'words';
+  };
+  const given = (m: RecallItem): RecallRecordItem => ({ id: m.id, role: roleOf(m.kind), how: how(m), ...(m.why?.via && { via: m.why.via }) });
+  let recallId: string | null = null;
+  if (!ctx.readOnly) {
     const at = ctx.now();
     tx(db, () => {
+      recallId = recordAnswer(ctx, [...rules, ...lessons, ...memories].map(given));
+      if (!returned.length) return;
       const bump = db.prepare('UPDATE memories SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
       for (const id of returned) bump.run(at.toISOString(), id);
       markUsed(db, returned, at);
@@ -167,7 +178,7 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
     });
   }
 
-  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > tokenBudget, lessons, memories, usedTokens, searchMode };
+  return { rules, rulesTokenEstimate, rulesExceedBudget: rulesTokenEstimate > tokenBudget, lessons, memories, usedTokens, searchMode, recallId };
 }
 
 export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recall.feedback'>) {

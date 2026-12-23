@@ -195,6 +195,48 @@ export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
       );
     `);
     fillHashes(db);
+  },
+  // Format 6: proof of learning. What each answer was given (ids only), the lessons a task had, which tasks a lesson is
+  // about, and what is held back because of a memory the user marked wrong.
+  (db) => {
+    db.exec(`
+      CREATE TABLE answers (
+        id TEXT PRIMARY KEY,
+        at TEXT NOT NULL,
+        items_json TEXT NOT NULL
+      );
+      CREATE INDEX answers_at ON answers(at);
+      CREATE TABLE task_lessons (
+        task_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        lesson_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        PRIMARY KEY (task_id, lesson_id)
+      );
+      CREATE INDEX task_lessons_lesson ON task_lessons(lesson_id);
+      ALTER TABLE experiences ADD COLUMN recalls_known INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE task_matches (
+        lesson_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        belongs INTEGER NOT NULL,
+        by TEXT NOT NULL,
+        at TEXT NOT NULL,
+        PRIMARY KEY (lesson_id, task_id)
+      );
+      CREATE INDEX task_matches_task ON task_matches(task_id);
+      CREATE TABLE wrong_marks (
+        memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        at TEXT NOT NULL,
+        undo_json TEXT NOT NULL
+      );
+      CREATE TABLE held (
+        memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        cause_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        at TEXT NOT NULL,
+        state TEXT NOT NULL,
+        PRIMARY KEY (memory_id, cause_id)
+      );
+      CREATE INDEX held_cause ON held(cause_id);
+      ALTER TABLE lesson_state ADD COLUMN doubt_kept_at TEXT;
+    `);
   }
 ];
 

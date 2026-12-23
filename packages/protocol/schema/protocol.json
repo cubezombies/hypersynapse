@@ -1,6 +1,6 @@
 {
-  "protocolVersion": "1.6.0",
-  "formatVersion": 5,
+  "protocolVersion": "1.7.0",
+  "formatVersion": 6,
   "methods": {
     "hello": {
       "scope": "model",
@@ -155,7 +155,8 @@
                     "reflection.enabled",
                     "reflection.perDay",
                     "reflection.idleMinutes",
-                    "reflection.keepDays"
+                    "reflection.keepDays",
+                    "answers.keepDays"
                   ]
                 },
                 "value": {},
@@ -384,6 +385,11 @@
                 "type": "integer",
                 "minimum": 7,
                 "maximum": 365
+              },
+              "answers.keepDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3650
               }
             },
             "additionalProperties": false
@@ -422,7 +428,8 @@
                 "reflection.enabled",
                 "reflection.perDay",
                 "reflection.idleMinutes",
-                "reflection.keepDays"
+                "reflection.keepDays",
+                "answers.keepDays"
               ]
             }
           }
@@ -472,7 +479,8 @@
                     "reflection.enabled",
                     "reflection.perDay",
                     "reflection.idleMinutes",
-                    "reflection.keepDays"
+                    "reflection.keepDays",
+                    "answers.keepDays"
                   ]
                 },
                 "value": {},
@@ -701,6 +709,11 @@
                 "type": "integer",
                 "minimum": 7,
                 "maximum": 365
+              },
+              "answers.keepDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3650
               }
             },
             "additionalProperties": false
@@ -751,7 +764,8 @@
                     "reflection.enabled",
                     "reflection.perDay",
                     "reflection.idleMinutes",
-                    "reflection.keepDays"
+                    "reflection.keepDays",
+                    "answers.keepDays"
                   ]
                 },
                 "value": {},
@@ -2472,6 +2486,15 @@
               "user",
               "model"
             ]
+          },
+          "recallIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
           }
         },
         "required": [
@@ -5686,6 +5709,18 @@
               "text",
               "hybrid-partial"
             ]
+          },
+          "recallId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5695,6 +5730,173 @@
           "memories",
           "usedTokens",
           "searchMode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "recall.given": {
+      "scope": "model",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "recallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "memoryIds": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        },
+        "required": [
+          "recallId",
+          "memoryIds"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "recall.explain": {
+      "scope": "user",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "recallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "recallId"
+        ]
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "lesson",
+                    "memory"
+                  ]
+                },
+                "how": {
+                  "type": "string",
+                  "enum": [
+                    "always",
+                    "meaning",
+                    "words",
+                    "both",
+                    "with",
+                    "app"
+                  ]
+                },
+                "via": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "rule",
+                        "preference",
+                        "knowledge",
+                        "skill",
+                        "episode",
+                        "lesson",
+                        "goal",
+                        "entity",
+                        "source"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "proposed",
+                        "superseded",
+                        "archived"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "changedSince": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "role",
+                "how",
+                "title",
+                "kind",
+                "status",
+                "changedSince"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "at",
+          "items"
         ],
         "additionalProperties": false
       }

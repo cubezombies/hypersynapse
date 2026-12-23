@@ -97,6 +97,15 @@ export const RecallItemSchema = z.object({
   fromReflection: z.literal(true).optional()
 });
 
+/** One memory an answer was given. `with`: brought along by the memory `via`. `app`: the app added it itself. */
+export const RecallRecordItemSchema = z.object({
+  id: Id,
+  role: z.enum(['rule', 'lesson', 'memory']),
+  how: z.enum(['always', 'meaning', 'words', 'both', 'with', 'app']),
+  via: Id.optional()
+});
+export type RecallRecordItem = z.infer<typeof RecallRecordItemSchema>;
+
 export const EventSchema = z.object({
   id: Id,
   at: Iso,
@@ -179,7 +188,9 @@ export const SETTING_SCHEMAS = {
   'reflection.enabled': z.boolean(),
   'reflection.perDay': Count(1, 100),
   'reflection.idleMinutes': Count(1, 240),
-  'reflection.keepDays': Count(7, 365)
+  'reflection.keepDays': Count(7, 365),
+  // How long to remember which memories each answer was given. 0 remembers none.
+  'answers.keepDays': Count(0, 3650)
 } as const;
 export const SettingValuesSchema = z.object(
   Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTING_SCHEMAS[k].optional()])) as { [K in keyof typeof SETTING_SCHEMAS]: z.ZodOptional<(typeof SETTING_SCHEMAS)[K]> }
@@ -377,7 +388,9 @@ export const METHODS = {
       // Of the situation text.
       embedding: Embedding.optional(),
       // Trust follows it; default 'model'.
-      origin: z.enum(['user', 'model']).optional()
+      origin: z.enum(['user', 'model']).optional(),
+      // The `recallId` of every recall made for this task. Since 1.7.0.
+      recallIds: z.array(Id).max(100).optional()
     }),
     result: z.object({
       memory: MemorySchema,
@@ -458,7 +471,24 @@ export const METHODS = {
       lessons: z.array(RecallItemSchema).optional(),
       memories: z.array(RecallItemSchema),
       usedTokens: z.number().int(),
-      searchMode: z.enum(['hybrid', 'text', 'hybrid-partial'])
+      searchMode: z.enum(['hybrid', 'text', 'hybrid-partial']),
+      // Names the record of what this recall gave; null when none is kept. Since 1.7.0.
+      recallId: Id.nullable().optional()
+    })
+  },
+  // The app gave the model something else than recall returned: exactly these memories. Since 1.7.0.
+  'recall.given': {
+    scope: 'model',
+    params: z.object({ recallId: Id, memoryIds: z.array(Id).max(500) }),
+    result: Ok
+  },
+  // What one answer was given, and what has become of it. A deleted memory has no title. Since 1.7.0.
+  'recall.explain': {
+    scope: 'user',
+    params: z.object({ recallId: Id }),
+    result: z.object({
+      at: Iso,
+      items: z.array(RecallRecordItemSchema.extend({ title: z.string().nullable(), kind: KindSchema.nullable(), status: StatusSchema.nullable(), changedSince: z.boolean() }))
     })
   },
   'lessons.demote': { scope: 'user', params: ById, result: MemoryResult },
@@ -696,7 +726,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'health.status', 'health.check', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'rules.list',
+  'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'health.status', 'health.check', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'recall.explain', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export',
   'brain.page', 'brain.titles', 'brain.connections', 'brain.match', 'catchup.get', 'reflection.status'
 ];

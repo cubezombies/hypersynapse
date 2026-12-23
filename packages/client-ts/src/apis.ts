@@ -16,6 +16,8 @@ export interface ModelApi {
   addLink: Fn<'links.add'>;
   recall: Fn<'recall'>;
   feedback: Fn<'recall.feedback'>;
+  /** Say what the model was really given, if that is not what `recall` returned. */
+  setGiven: Fn<'recall.given'>;
   listRules: Fn<'rules.list'>;
   missingEmbeddings: Fn<'embeddings.missing'>;
   putEmbeddings: Fn<'embeddings.put'>;
@@ -48,6 +50,8 @@ export interface UserApi {
   listLinks: Fn<'links.list'>;
   recall: Fn<'recall'>;
   feedback: Fn<'recall.feedback'>;
+  /** Which memories an answer was given, by the `recallId` of its recall. */
+  explainRecall: Fn<'recall.explain'>;
   listRules: Fn<'rules.list'>;
   approveRule: Fn<'rules.approve'>;
   rejectRule: Fn<'rules.reject'>;
@@ -120,6 +124,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     addLink: bind('links.add'),
     recall: bind('recall'),
     feedback: bind('recall.feedback'),
+    setGiven: bind('recall.given'),
     listRules: bind('rules.list'),
     missingEmbeddings: bind('embeddings.missing'),
     putEmbeddings: bind('embeddings.put'),
@@ -148,6 +153,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     listLinks: bind('links.list'),
     recall: bind('recall'),
     feedback: bind('recall.feedback'),
+    explainRecall: bind('recall.explain'),
     listRules: bind('rules.list'),
     approveRule: bind('rules.approve'),
     rejectRule: bind('rules.reject'),

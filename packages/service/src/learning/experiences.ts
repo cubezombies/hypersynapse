@@ -3,8 +3,9 @@ import { LIMITS } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { assertNoSecrets, requireMemory, writeMemory } from '../memory/memories.js';
 import { addLink, findNearMatches } from '../memory/links.js';
+import { lessonsGiven } from '../answers/answers.js';
 import { reinforceLesson } from './lessons.js';
-import { saveExperience } from './state.js';
+import { saveExperience, saveGivenLessons } from './state.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 type Input = ParamsOf<'memory.writeExperience'>;
@@ -48,7 +49,7 @@ function learnTakeaway(ctx: Ctx, takeaway: NonNullable<Input['takeaway']>, episo
 
 /** Record one finished task: an episode holding the gist, and the lesson it taught, if any. All or nothing. */
 export function writeExperience(ctx: Ctx, p: Input) {
-  const { takeaway, tags, links, embedding, origin = 'model', situation, approach, failed, worked, outcome } = p;
+  const { takeaway, tags, links, embedding, origin = 'model', situation, approach, failed, worked, outcome, recallIds = [] } = p;
   // Checked even when the takeaway only strengthens a lesson already known and is not stored itself.
   if (takeaway) assertNoSecrets(takeaway.title, takeaway.body, []);
   const experience: Experience = { situation, approach, outcome, ...(failed && { failed }), ...(worked !== undefined && { worked }) };
@@ -58,6 +59,7 @@ export function writeExperience(ctx: Ctx, p: Input) {
       origin, trust: origin === 'user' ? 'trusted' : 'untrusted'
     });
     saveExperience(ctx.db, memory.id, experience);
+    saveGivenLessons(ctx.db, memory.id, lessonsGiven(ctx, recallIds));
     const lesson = takeaway ? learnTakeaway(ctx, takeaway, memory) : null;
     return { memory, lesson, nearMatches };
   });

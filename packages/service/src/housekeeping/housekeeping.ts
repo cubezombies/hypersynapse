@@ -1,4 +1,5 @@
 import { clearDamaged } from '../repair/repair.js';
+import { expireAnswers } from '../answers/answers.js';
 import { runCheck } from '../health/health.js';
 import { readMeta, writeMeta } from '../store/db.js';
 import { tidyReflections } from '../reflection/tidy.js';
@@ -100,6 +101,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
       await step('reflection', async () => { result.reflections = await tidyReflections(ctx, now); });
       await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
       await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
+      await step('answers', () => expireAnswers(ctx, now));
       if (ctx.vault) await step('damaged files', () => clearDamaged(ctx.vault!.path, now));
       await step('learning', () => { result.promoted = promoteWaiting(ctx); pruneAssociations(ctx); });
     } finally {

@@ -33,3 +33,10 @@ export function experienceOf(db: Db, id: string): Experience | undefined {
 export function saveExperience(db: Db, id: string, e: Experience): void {
   db.prepare('INSERT INTO experiences(memory_id, situation, outcome, data_json) VALUES(?, ?, ?, ?)').run(id, e.situation, e.outcome, JSON.stringify(e));
 }
+
+/** The lessons that the answers for a finished task were given. A lesson deleted since is left out. */
+export function saveGivenLessons(db: Db, taskId: string, given: { ids: readonly string[]; whole: boolean }): void {
+  const add = db.prepare('INSERT OR IGNORE INTO task_lessons(task_id, lesson_id) SELECT ?, id FROM memories WHERE id = ?');
+  for (const id of given.ids) add.run(taskId, id);
+  if (given.whole) db.prepare('UPDATE experiences SET recalls_known = 1 WHERE memory_id = ?').run(taskId);
+}

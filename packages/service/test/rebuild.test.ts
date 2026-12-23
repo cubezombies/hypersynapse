@@ -216,3 +216,24 @@ test('a target that cannot be made is thrown away', () => {
   expect(() => rebuild({ salvage: null, backup: bad, backupName: 'bad.db', target, appId: APP, now: NOW, damagedFile: 'd.db' })).toThrow();
   expect(existsSync(target)).toBe(false);
 });
+
+test('a repair keeps what answers were given, what was matched and what is held back', () => {
+  const rows = (db: Db) => ['answers', 'task_lessons', 'task_matches', 'wrong_marks', 'held'].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all());
+  let expected: unknown;
+  const c = vault(undefined, nothing, (ctx, ids) => {
+    const [lesson, other] = ['One', 'Two'].map((title) => writeMemory(ctx, { kind: 'lesson', title, body: 'b', origin: 'model', trust: 'untrusted' }).memory.id);
+    const { recallId } = recall(ctx, { query: 'One' });
+    const { memory } = writeExperience(ctx, { situation: 'A task', approach: '', outcome: 'failure', recallIds: [recallId!] });
+    const at = T1.toISOString();
+    ctx.db.prepare("INSERT INTO task_matches VALUES(?, ?, 0, 'user', ?)").run(other, memory.id, at);
+    ctx.db.prepare("INSERT INTO wrong_marks VALUES(?, ?, '{}')").run(ids[0], at);
+    ctx.db.prepare("INSERT INTO held VALUES(?, ?, ?, 'held')").run(lesson, ids[0], at);
+    expected = rows(ctx.db);
+  });
+  hurt.tablePage(c);
+  const { v } = build(c);
+  expect(rows(v.db)).toEqual(expected);
+  expect((expected as unknown[][]).every((r) => r.length > 0)).toBe(true);
+  expect(v.db.prepare('SELECT count(*) AS n FROM experiences WHERE recalls_known = 1').get()).toEqual({ n: 1 });
+  v.close();
+});
