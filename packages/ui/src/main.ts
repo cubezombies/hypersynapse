@@ -238,12 +238,14 @@ export async function boot(): Promise<() => void> {
   let readOnly = false;
   let known = false;
   let reflecting = false;
+  let repairs = false;
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
     title.textContent = `HyperSynapse · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
     readOnly = info.readOnly;
     known = speaks(info.protocolVersion, 4);
     reflecting = speaks(info.protocolVersion, 5);
+    repairs = speaks(info.protocolVersion, 6);
     if (!known) notice = TOO_OLD;
   } catch (error) {
     notice = String((error as Error)?.message ?? error);
@@ -274,6 +276,8 @@ export async function boot(): Promise<() => void> {
     readOnly,
     reflecting,
     onOpen: openMemory,
+    onList: repairs ? (ids, total) => void showList('crowd', total === 1 ? '1 memory' : `${total.toLocaleString()} memories`, ids,
+      total > ids.length ? `The first ${ids.length.toLocaleString()} are listed.` : '') : undefined,
     // Items fade out under the pointer when the panel changes; only what is on show may steer the brain.
     onHighlight: (ids) => { if (panel === 'catchup') brain?.highlight(ids); },
     onFly: (ids) => brain?.flyTo(ids),

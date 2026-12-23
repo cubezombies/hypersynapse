@@ -156,8 +156,9 @@ fieldset.setting { border: 0; padding: 0; }
 .setting.checks > span { white-space: nowrap; }
 .setting.checks > span > label:first-child { display: inline-block; min-width: 9em; }
 .event > button.link { text-align: left; }
-.backup { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--s2); align-items: center; }
+.backup { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, auto); gap: var(--s2); align-items: center; }
 .backup .mono { overflow-wrap: anywhere; }
+@media (max-width: 900px) { .backup { display: flex; flex-wrap: wrap; } .backup > .mono { flex-basis: 100%; } }
 .sweep:empty { display: none; }
 .sweep { margin: var(--s1) 0 var(--s2) var(--s4); }
 
@@ -229,3 +230,13 @@ button.catch-item:hover { background: var(--muted-bg); }
 .catch-now > p { margin: var(--s2) auto var(--s2) 0; }
 .catch-now > p:empty { margin: 0; }
 .why { margin: var(--s1) 0; overflow-wrap: anywhere; }
+
+/* The state of the vault file: repairs, damaged text */
+.health-notes:empty { display: none; }
+.health-note { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--warn); border-radius: 8px; background: var(--bg); }
+.health-note h3 { margin: 0 0 var(--s1); font-size: 14px; text-transform: none; letter-spacing: normal; color: var(--fg); }
+.health-note p { margin: var(--s1) 0; overflow-wrap: anywhere; }
+.health-note .actions { margin-bottom: 0; }
+.health-group { margin: var(--s2) 0; }
+.health-file { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--border); }
+.health-file[hidden] { display: none; }

@@ -104,6 +104,9 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
     if (ev.type === 'recalls_compacted') {
       return el('li', { class: 'event' }, el('span', {}, `Recalls on this day: ${num(ev.data, 'count')}`));
     }
+    if (ev.type === 'repaired') {
+      return el('li', { class: 'event' }, el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at)), el('span', {}, 'The vault was damaged and has been repaired'));
+    }
     const m = ev.memoryId ? memories.get(ev.memoryId) ?? null : null;
     if (ev.type === 'lesson_promoted' || ev.type === 'lesson_demoted') {
       const text = `${ev.type === 'lesson_promoted' ? 'Lesson promoted' : 'Lesson demoted'}: ${m?.title ?? 'deleted memory'}`;

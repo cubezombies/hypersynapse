@@ -176,6 +176,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       field('Tags', memory.tags.length ? memory.tags.join(', ') : '—'),
       field('Usage', `Recalled ${memory.recallCount} · helpful ${memory.helpfulCount} · unhelpful ${memory.unhelpfulCount} · last ${fmtDate(memory.lastRecalledAt)}`),
       lesson ? field('Lesson', `Net helpful: ${lesson.net} · reinforced ${lesson.reinforced} ${lesson.reinforced === 1 ? 'time' : 'times'}`) : null),
+    memory.damaged ? el('p', { class: 'banner' }, 'The text of this memory is damaged, so the app doesn’t use it. Edit it to put it right.') : '',
     el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
     ...(reflected ? [reflected] : []),
     el('section', {}, el('h3', {}, 'Links'), linkList),

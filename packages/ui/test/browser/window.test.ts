@@ -12,11 +12,14 @@ import { writeMemory } from '../../../service/src/memory/memories.js';
 import { answerTask } from '../../../service/src/reflection/answers.js';
 import { recordTask } from '../../../service/src/reflection/ledger.js';
 import { loadCandidates } from '../../../service/src/reflection/pool.js';
+import { takeCheckedBackup } from '../../../service/src/backup/backups.js';
 import { recall } from '../../../service/src/recall/recall.js';
 import { project, type Camera } from '../../src/brain/camera.js';
 import { position } from '../../src/brain/layout.js';
 import { newId } from '../../../service/src/ids.js';
 import type { OpenVault } from '../../../service/src/store/db.js';
+import { openOrRepair } from '../../../service/src/repair/repair.js';
+import { closeSync, openSync, writeSync } from 'node:fs';
 import { findBrowser, openWindow, type Page } from './driver.js';
 
 const HEADING = `document.querySelector('aside.detail h2')?.textContent`;
@@ -251,6 +254,45 @@ describe.skipIf(!browser)('in a real browser', () => {
     await says('0 of 10 today');
     await page.eval(`document.querySelector('#refl-title').scrollIntoView()`);
     await shot(`settings-${theme}`);
+  }, 30_000);
+
+  test.each([['dark', 1280], ['light', 400]] as const)('a repaired vault says what was kept, and which memories to look at (%s, %i px)', async (theme, width) => {
+    const own = vaultCtx('demo-assistant');
+    for (let i = 0; i < 300; i += 1) writeMemory(own.ctx, { kind: 'knowledge', title: `Garden note ${i}`, body: `Water the bed ${i}. `.repeat(40), origin: 'user', trust: 'trusted' });
+    const { file } = await takeCheckedBackup(own.ctx, new Date('2026-12-22T12:00:00.000Z'));
+    const path = own.vault.path;
+    const pages = own.ctx.db.prepare("SELECT pageno FROM dbstat WHERE name = 'memories' AND pagetype = 'leaf' LIMIT 3 OFFSET 10").all() as Array<{ pageno: number }>;
+    own.vault.close();
+    const fd = openSync(path, 'r+');
+    for (const p of [1, ...pages.map((x) => x.pageno)]) writeSync(fd, Buffer.alloc(4096), 0, 4096, (p - 1) * 4096);
+    closeSync(fd);
+    small = { vault, ctx };
+    vault = await openOrRepair(path, 'demo-assistant', { now: new Date(), notice: async () => {} });
+    ctx = { ...own.ctx, db: vault.db, vault };
+
+    page = await openWindow({ dist, call, theme, reducedMotion: true, width });
+    const press = (label: string) => page.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+    await page.until(`document.querySelector('.count')?.textContent === '1'`);
+    const note = `document.querySelector('.health-note').textContent`;
+    expect(await page.eval(note)).toMatch(/Repaired today at \d\d:\d\d300 memories kept\. Nothing was lost\.\d+ came from the backup of .*22/);
+    await press('Show the damaged file');
+    expect(await page.eval(note)).toContain('damaged');
+    expect(await page.eval(`(() => { const d = document.querySelector('aside.detail'); return d.scrollWidth - d.clientWidth; })()`)).toBeLessThanOrEqual(0);
+    await page.until(`document.querySelector('.health-note').getBoundingClientRect().right <= innerWidth`);
+    await shot(`repair-${theme}-${width}`);
+    await press('Show them');
+    await page.until(`document.querySelector('aside.detail').innerText.includes('Garden note')`);
+    await press('Back');
+    await press('Dismiss');
+    await page.until(`!document.querySelector('.health-note')`);
+    await page.until(`document.querySelector('.count').hidden`);
+    if (width < 900) // the panel lies over the views
+      await page.eval(`document.querySelector('.catch-button').click()`);
+    await press('Settings');
+    await page.until(`document.body.innerText.includes(${JSON.stringify(file)})`);
+    await page.eval(`document.querySelector('#health-title').scrollIntoView()`);
+    expect(await page.eval(`document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth`)).toBeLessThanOrEqual(0);
+    await shot(`health-${theme}-${width}`);
   }, 30_000);
 
   /** Fly to a memory through the search, zoom in to 40x at its dot, click the dot, and read what opened. */

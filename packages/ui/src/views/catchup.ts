@@ -3,6 +3,7 @@ import type { Kind } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { KIND_WORD } from '../brain/kinds.js';
 import { el, button, alertBox } from '../text.js';
+import { createHealthNotes } from './repair.js';
 
 type Result = ResultOf<'catchup.get'>;
 type Item = Result['sections'][number]['items'][number];
@@ -18,6 +19,8 @@ export interface CatchUpOptions {
   /** Whether the service knows reflection. If not, it is never asked about it. */
   reflecting: boolean;
   kindOf(id: string): Kind | undefined;
+  /** Show a list of memories. Left out when the service does not know about repairs. */
+  onList?(ids: string[], total: number): void;
 }
 export interface CatchUp {
   element: HTMLElement;
@@ -116,7 +119,15 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
   /** What an undo came to, for screen readers; on screen it stands beside its item. */
   const told = el('p', { role: 'status', class: 'sr-only' });
   if (o.reflecting) element.append(el('div', { class: 'catch-now' }, now, stop, stopError), told);
+  const health = o.onList ? createHealthNotes({
+    readOnly: o.readOnly,
+    open: o.onList,
+    onCount(n) { if (alive && n !== unwell) { unwell = n; o.onCount(needsYou + unwell); } }
+  }) : null;
+  if (health) element.append(health.element);
   element.append(body);
+  let needsYou = 0;
+  let unwell = 0;
   /** Results that were to be undone and stayed, by reflection, with the reason in words. */
   const kept = new Map<string, string>();
   let looking = false;
@@ -159,6 +170,7 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
 
   async function refresh(): Promise<void> {
     const mine = ++asked;
+    void health?.refresh();
     const last = fromLast();
     try {
       const from = last ? since : new Date(Date.now() - Number(range.value) * DAY_MS).toISOString();
@@ -175,7 +187,8 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       paint(result);
       ofLast = last;
       if (visibleFrom !== null && last) onShow = result.until;
-      o.onCount(result.sections.find((s) => s.id === 'needs_you')?.total ?? 0);
+      needsYou = result.sections.find((s) => s.id === 'needs_you')?.total ?? 0;
+      o.onCount(needsYou + unwell);
     } catch (error) {
       if (mine !== asked || !alive) return;
       body.replaceChildren(alertBox(error), button('Retry', () => void refresh()));

@@ -2,6 +2,7 @@ import type { ResultOf } from '@hypersynapse/protocol';
 import { KINDS, PROTECTED_KINDS, PROTOCOL_VERSION } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, clear, button, alertBox, fmtDate } from '../text.js';
+import { dayWords } from './repair.js';
 
 type Item = ResultOf<'settings.get'>['items'][number];
 type Values = Record<string, unknown>;
@@ -27,9 +28,12 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
   let backups: ResultOf<'backup.list'>['items'];
   let encrypted: boolean | undefined;
   let reflection: ResultOf<'reflection.status'> | null = null;
+  let health: ResultOf<'health.status'> | null;
   try {
-    const [s, h, b, info] = await Promise.all([api.settings({}), api.housekeepingStatus({}), api.listBackups({}),
-      api.hello({ clientProtocol: PROTOCOL_VERSION }).catch(() => null)]);
+    const [s, h, b, info, checked] = await Promise.all([api.settings({}), api.housekeepingStatus({}), api.listBackups({}),
+      api.hello({ clientProtocol: PROTOCOL_VERSION }).catch(() => null),
+      api.healthStatus({}).catch(() => null)]); // a service older than 1.6 does not know it
+    health = checked;
     items = s.items;
     status = h;
     backups = b.items;
@@ -145,6 +149,19 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     ...status.warnings.map((w) => el('p', { class: 'alert', role: 'alert' }, w)),
     el('div', { class: 'actions' }, button('Run now', () => void act(() => api.runHousekeeping({}), () => 'Housekeeping finished.'), '')));
 
+  // ---- the vault file ----
+  const check = health?.lastCheck;
+  const checkNow = button('Check now', () => {
+    checkNow.disabled = true;
+    message.textContent = 'Checking the vault…';
+    void act(() => api.checkHealth({}), () => 'Check finished.').finally(() => { checkNow.disabled = false; });
+  });
+  const healthBlock = health ? el('section', { 'aria-labelledby': 'health-title' },
+    el('h2', { id: 'health-title' }, 'Vault health'),
+    el('p', {}, check ? `Last checked ${dayWords(new Date(check.at))}: ${check.ok ? 'healthy' : 'problems found'}` : 'Not checked yet. The vault is checked once a day.'),
+    ...(check?.problems ?? []).slice(0, 5).map((p) => el('p', { class: 'alert' }, p)),
+    el('div', { class: 'actions' }, checkNow)) : null;
+
   // ---- backups ----
   const restorePanel = el('div', { class: 'work' });
   const askRestore = (file: string) => {
@@ -161,6 +178,7 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     ? el('ul', { class: 'rows' }, ...backups.map((b) => el('li', { class: 'backup' },
         el('span', { class: 'mono' }, b.file),
         el('span', { class: 'badge' }, b.kind === 'before-restore' ? 'before restore' : 'scheduled'),
+        health ? el('span', { class: `badge checked${b.checked ? ' ok' : ''}` }, b.checked ? 'checked' : 'not checked') : null,
         el('span', { class: 'muted' }, `${fmtDate(b.at)} · ${size(b.bytes)}`),
         button('Restore', () => askRestore(b.file), ''))))
     : el('p', { class: 'muted' }, 'No backups yet.');
@@ -208,6 +226,7 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     encrypted === undefined ? null : el('p', { class: 'muted' }, encrypted
       ? 'This vault is encrypted. Without its key it cannot be opened.' : 'This vault is not encrypted.'),
     statusBlock,
+    healthBlock,
     el('section', { 'aria-labelledby': 'ret-title' },
       el('h2', { id: 'ret-title' }, 'Retention'),
       el('p', { class: 'muted' }, 'Unused memories of these kinds are archived. Rules, preferences, lessons, goals and anything you wrote or confirmed are never touched.'),
