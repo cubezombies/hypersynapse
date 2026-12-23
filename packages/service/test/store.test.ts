@@ -1,7 +1,7 @@
 import { test, expect, beforeEach } from 'vitest';
 import { spawn } from 'node:child_process';
 import { writeFileSync, readdirSync, utimesSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Db } from '../src/store/sqlite.js';
 import { openVault, connect, tx } from '../src/store/db.js';
 import { CURRENT_FORMAT, MIGRATIONS } from '../src/store/migrations.js';
@@ -58,6 +58,20 @@ test('an empty lock older than the grace period is stale', () => {
 
 test('a live pid running a different program is a reused pid, so the lock is stale', () => {
   writeFileSync(p + '.lock', JSON.stringify({ pid: process.pid, exe: 'not-the-hypersynapse-service.exe', startedAt: 'x' }));
+  expect(() => openVault(p, 'vy').close()).not.toThrow();
+});
+
+// Found by the torture run for 0.10.0. In a container the service often gets the same pid after every start.
+test('a lock with our own pid that this process never took is left from an earlier one, so it is stale', () => {
+  writeFileSync(p + '.lock', JSON.stringify({ pid: process.pid, exe: basename(process.execPath), startedAt: '2026-01-01T00:00:00.000Z' }));
+  expect(() => openVault(p, 'vy').close()).not.toThrow();
+});
+
+test('a vault this process has open is not opened again, and can be once it is closed', () => {
+  const first = openVault(p, 'vy');
+  try {
+    expect(() => openVault(p, 'vy')).toThrow(expect.objectContaining({ code: 1004, data: { pid: process.pid } }));
+  } finally { first.close(); }
   expect(() => openVault(p, 'vy').close()).not.toThrow();
 });
 

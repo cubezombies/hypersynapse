@@ -1,5 +1,6 @@
 import { writeFileSync, readFileSync, unlinkSync, statSync, readlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 
@@ -7,6 +8,9 @@ import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 const UNREADABLE_GRACE_MS = 5000;
 
 interface Holder { pid: number; exe?: string; raw: string }
+
+/** The text of every lock this process holds, shared by all copies of this module in it. */
+const held: Set<string> = ((globalThis as any)[Symbol.for('hypersynapse.locks')] ??= new Set<string>());
 
 const norm = (name: string) => basename(name).toLowerCase();
 
@@ -27,6 +31,8 @@ function imageOf(pid: number): string | null {
 }
 
 function alive(holder: Holder): boolean {
+  // Our own pid in a lock we did not take: an earlier process had the same pid, as after each start of a container.
+  if (holder.pid === process.pid) return held.has(holder.raw);
   try {
     process.kill(holder.pid, 0);
   } catch (error) {
@@ -75,13 +81,15 @@ function settledLock(lockPath: string): ReturnType<typeof readLock> {
  */
 export function acquireLock(dbPath: string): () => void {
   const lockPath = `${dbPath}.lock`;
-  const body = JSON.stringify({ pid: process.pid, exe: basename(process.execPath), startedAt: new Date().toISOString() });
+  const body = JSON.stringify({ pid: process.pid, exe: basename(process.execPath), startedAt: new Date().toISOString(), id: randomUUID() });
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       writeFileSync(lockPath, body, { flag: 'wx' });
+      held.add(body);
       return () => {
-        if (readLock(lockPath).holder?.pid === process.pid) {
+        held.delete(body);
+        if (readLock(lockPath).raw === body) {
           try { unlinkSync(lockPath); } catch { /* already gone */ }
         }
       };

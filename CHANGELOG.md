@@ -15,6 +15,8 @@ any version since 0.1.0 open in every later one.
 - "This is wrong." The user can correct or archive a memory, and everything that was learned from it is held back until they
   have looked at it.
 - Experiences take `recallIds`, so that the vault knows which lessons a task was given.
+- Fixed: after a crash, a vault could refuse to open as "open in another process" when the service got the same process
+  number as before. In a container that could happen after every crash.
 - `scripts/judge-trial.mjs` measures how well a model matches tasks to lessons.
 - Exports take along which tasks belong to a lesson, what the user decided about them, and what was called wrong.
 - Vault format 6. A vault opened by this version opens read-only in 0.9.0. A copy from before the change is kept beside it.
