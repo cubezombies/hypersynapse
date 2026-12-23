@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
-import { ERROR_CODES } from '@engram/protocol';
+import { ERROR_CODES } from '@hypersynapse/protocol';
 import { vaultCtx } from './memHarness.js';
 import { writeMemory, getMemory, memoryHistory } from '../src/memory/memories.js';
 import { addLink } from '../src/memory/links.js';

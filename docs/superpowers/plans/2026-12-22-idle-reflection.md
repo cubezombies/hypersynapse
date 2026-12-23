@@ -434,7 +434,7 @@ Wording:
 - [ ] **Step 1: Write the guide section**: the spec 6.7 example; where to call `active()`; a `mayRun` example for a busy graphics card and for battery; call the model without tools and without other context; what it costs (ten tasks, about 25,000 tokens a day at most); shipping other defaults with `settings.defaults`; the raw methods for an app with its own loop; what gets undone and what does not. Run its code example once against the real client.
 - [ ] **Step 2: Write the trial script** and run it with a scripted fake server. Expected: 20 rows in `report.md`, exit code 0; a non-local URL exits with code 2 and sends nothing.
 - [ ] **Step 3: Update the README**: one short paragraph in plain words, protocol and format numbers, the roadmap line. Run the humanizer over the new text.
-- [ ] **Step 4: Run every check**: types; the protocol, client, service and UI suites in parallel; the timing tests alone; the service suite with `ENGRAM_TEST_KEY=1`; the browser tests; all three builds; the packaged-service smoke test. Expected: all PASS.
+- [ ] **Step 4: Run every check**: types; the protocol, client, service and UI suites in parallel; the timing tests alone; the service suite with `HYPERSYNAPSE_TEST_KEY=1`; the browser tests; all three builds; the packaged-service smoke test. Expected: all PASS.
 - [ ] **Step 5: Commit** `docs: reflection guide and a trial script for real models`
 
 ## Before release (needs the owner)

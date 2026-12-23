@@ -1,5 +1,5 @@
-import type { ResultOf } from '@engram/protocol';
-import { KINDS, PROTECTED_KINDS, PROTOCOL_VERSION } from '@engram/protocol/constants';
+import type { ResultOf } from '@hypersynapse/protocol';
+import { KINDS, PROTECTED_KINDS, PROTOCOL_VERSION } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, clear, button, alertBox, fmtDate } from '../text.js';
 

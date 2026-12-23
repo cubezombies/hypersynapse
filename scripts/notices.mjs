@@ -23,10 +23,10 @@ const mitFor = (...holders) => block(`MIT License\n\n${holders.map((h) => `Copyr
 
 const out = `# Third-party notices
 
-Engram itself is under the [Apache License 2.0](LICENSE). The built programs also contain the work of others, under the
+HyperSynapse itself is under the [Apache License 2.0](LICENSE). The built programs also contain the work of others, under the
 licences below. This file is made by \`node scripts/notices.mjs\`.
 
-## In engram-service
+## In hypersynapse-service
 
 **Node.js** (MIT, with parts under other licences). The program contains the whole Node.js runtime. Its licence file is
 long and differs by version: each release has it beside the program as \`NODE-LICENSE.txt\`, and it is at
@@ -44,7 +44,7 @@ ${block(licence('zod'))}
 
 ${block(licence('better-sqlite3-multiple-ciphers'))}
 
-## In engram-sqlite.node
+## In hypersynapse-sqlite.node
 
 This is the native part of better-sqlite3-multiple-ciphers (above). It contains:
 

@@ -9,9 +9,9 @@ const USUAL = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 ];
-/** The browser to test in: ENGRAM_BROWSER, or an installed Edge or Chrome. */
+/** The browser to test in: HYPERSYNAPSE_BROWSER, or an installed Edge or Chrome. */
 export function findBrowser(): string | null {
-  const own = process.env.ENGRAM_BROWSER;
+  const own = process.env.HYPERSYNAPSE_BROWSER;
   if (own) return existsSync(own) ? own : null;
   return USUAL.find((p) => existsSync(p)) ?? null;
 }

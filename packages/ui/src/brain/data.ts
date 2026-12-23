@@ -1,5 +1,5 @@
-import type { Kind, Status } from '@engram/protocol/constants';
-import type { ResultOf } from '@engram/protocol';
+import type { Kind, Status } from '@hypersynapse/protocol/constants';
+import type { ResultOf } from '@hypersynapse/protocol';
 import { api } from '../bridge.js';
 import { position } from './layout.js';
 import type { Dots } from './pick.js';

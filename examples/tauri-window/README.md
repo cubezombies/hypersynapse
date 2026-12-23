@@ -1,11 +1,11 @@
 # tauri-window
 
-The Engram vault window in a [Tauri](https://tauri.app) app. The page is the same one an Electron app shows; only the
+The HyperSynapse vault window in a [Tauri](https://tauri.app) app. The page is the same one an Electron app shows; only the
 bridge to the vault differs.
 
 | File | What it shows |
 |---|---|
-| `src/engram.rs` | The least a Rust app needs to talk to the service: about 100 lines, without restarts |
+| `src/hypersynapse.rs` | The least a Rust app needs to talk to the service: about 100 lines, without restarts |
 | `src/main.rs` | The window, the bridge `window.vaultCall`, and closing the vault with the app |
 | `capabilities/vault.json` | Only the window named `vault` may call the vault |
 

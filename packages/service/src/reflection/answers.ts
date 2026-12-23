@@ -1,4 +1,4 @@
-import { REFLECTION_ACCEPTS, ReflectionAnswerSchema, type Memory, type ParamsOf, type ReflectionAnswer, type ResultOf } from '@engram/protocol';
+import { REFLECTION_ACCEPTS, ReflectionAnswerSchema, type Memory, type ParamsOf, type ReflectionAnswer, type ResultOf } from '@hypersynapse/protocol';
 import { appendEvent } from '../events/events.js';
 import { isProven } from '../learning/state.js';
 import { addLink, findNearMatches } from '../memory/links.js';

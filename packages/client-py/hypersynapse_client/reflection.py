@@ -44,7 +44,7 @@ class Reflection:
         self._over = False  # nothing more will run
         self._ended = False  # stop() was called
         self._cancelled: threading.Event | None = None
-        self._thread = threading.Thread(target=self._run, name="engram-reflection", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="hypersynapse-reflection", daemon=True)
         self._thread.start()
 
     def active(self) -> None:
@@ -111,7 +111,7 @@ class Reflection:
         with self._changed:
             self._check(mine)
             self._cancelled = cancelled
-        threading.Thread(target=run, name="engram-reflection-app", daemon=True).start()
+        threading.Thread(target=run, name="hypersynapse-reflection-app", daemon=True).start()
         end = time.monotonic() + seconds
         try:
             while True:

@@ -1,4 +1,4 @@
-import type { GraphFilters, GNode, GEdge, ParamsOf, LinkType } from '@engram/protocol';
+import type { GraphFilters, GNode, GEdge, ParamsOf, LinkType } from '@hypersynapse/protocol';
 import { ftsQuery } from '../search/fts.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 

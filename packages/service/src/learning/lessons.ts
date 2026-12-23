@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { appendEvent } from '../events/events.js';
 import { requireMemory } from '../memory/memories.js';

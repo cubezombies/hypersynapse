@@ -1,4 +1,4 @@
-"""Starts the Engram service, keeps it running, and sends it requests from any thread."""
+"""Starts the HyperSynapse service, keeps it running, and sends it requests from any thread."""
 from __future__ import annotations
 
 import json
@@ -70,7 +70,7 @@ class _Child:
 
     def run(self) -> None:
         for name, work in (("write", self._write), ("log", self._read_log), ("read", self._read)):
-            threading.Thread(target=work, name=f"engram-{name}", daemon=True).start()
+            threading.Thread(target=work, name=f"hypersynapse-{name}", daemon=True).start()
 
     def send(self, line: bytes) -> None:
         self._outbox.put(line + b"\n")
@@ -201,7 +201,7 @@ class VaultProcess:
         self._log_thread: threading.Thread | None = None
         if on_log:
             self._logs = queue.SimpleQueue()
-            self._log_thread = threading.Thread(target=self._deliver_logs, args=(on_log,), name="engram-on-log", daemon=True)
+            self._log_thread = threading.Thread(target=self._deliver_logs, args=(on_log,), name="hypersynapse-on-log", daemon=True)
         self.info: dict[str, Any] = {}
 
     def start(self) -> None:
@@ -291,13 +291,13 @@ class VaultProcess:
             info = child.request("hello", {"clientProtocol": PROTOCOL_VERSION}, self._timeout) or {}
             # A service from before 1.3.0 ignores the key and would keep the vault readable.
             if self._send_key and not info.get("encrypted"):
-                raise _internal(f"this Engram service ({info.get('serviceVersion')}) cannot encrypt a vault; update it", "no encryption")
+                raise _internal(f"this HyperSynapse service ({info.get('serviceVersion')}) cannot encrypt a vault; update it", "no encryption")
             if self._defaults:
                 try:
                     child.request("settings.defaults", {"values": self._defaults}, self._timeout)
                 except VaultError as error:
                     # A vault that cannot take them (read-only, say) still opens: the defaults are a preference.
-                    self._log(f"engram: host defaults were not applied: {error}")
+                    self._log(f"hypersynapse: host defaults were not applied: {error}")
             with self._changed:
                 if self._state == "closed":
                     raise _internal("the vault is closed", "closed")

@@ -10,10 +10,10 @@ While an app is open but nobody is using it, its model goes over what the vault 
 connected before, forms lessons from several of them, and notices repeats and contradictions. When the user comes
 back, the app knows a little more than it did, and Catch up shows exactly what changed and why.
 
-Engram still has no model. It decides what is worth thinking about, asks a precise question, checks the answer and
+HyperSynapse still has no model. It decides what is worth thinking about, asks a precise question, checks the answer and
 keeps the result. The app's own model does the thinking.
 
-**Decided by the owner:** Engram prepares and the app's model thinks (approach 1); on by default with a small daily
+**Decided by the owner:** HyperSynapse prepares and the app's model thinks (approach 1); on by default with a small daily
 limit; stops the moment the user returns. The owner also asked that existing memories be connected in new ways to form
 lessons. Everything marked *(my call)* is the author's proposal.
 
@@ -43,9 +43,9 @@ lessons. Everything marked *(my call)* is the author's proposal.
 
 ## 5. Approaches
 
-1. **Engram prepares, the app's model thinks. Chosen by the owner.** Works with any model and keeps limits, checks and
+1. **HyperSynapse prepares, the app's model thinks. Chosen by the owner.** Works with any model and keeps limits, checks and
    undo in one place. Costs each app a small piece of code.
-2. **Engram alone.** Free, but can only draw lines between similar memories. It cannot say why, or write a lesson.
+2. **HyperSynapse alone.** Free, but can only draw lines between similar memories. It cannot say why, or write a lesson.
 3. **The app does everything.** Most freedom, but hard to limit or undo, and different in every app.
 
 For choosing what to think about, three ways were weighed. Asking the model to browse the vault costs many calls and
@@ -56,10 +56,10 @@ chosen: small searches, each looking for one situation where thinking is likely 
 
 ### 6.1 One round
 
-1. The app reports that the user is away. After `reflection.idleMinutes` the client asks Engram for a task.
-2. Engram picks a group of 2 to 8 memories and a question, and counts it towards today's limit.
+1. The app reports that the user is away. After `reflection.idleMinutes` the client asks HyperSynapse for a task.
+2. HyperSynapse picks a group of 2 to 8 memories and a question, and counts it towards today's limit.
 3. The client turns it into a prompt and calls the app's function with it.
-4. The answer goes back. Engram checks it, stores what passes, and records where it came from.
+4. The answer goes back. HyperSynapse checks it, stores what passes, and records where it came from.
 5. Repeat until the limit is reached, no group is left, or the user returns.
 
 When the user returns, the client aborts the running call through an `AbortSignal`, throws away a late answer and gives
@@ -69,7 +69,7 @@ even if it is aborted, so the limit is a true limit on model calls. *(my call)*
 A group whose task was given back, ran out of time or got an unusable answer is offered again later. After three such
 tries it rests for 7 days, so a model that is offline or confused does not use up the good groups. *(my call)*
 
-**A session** is one stretch of idleness. Engram makes its id with the first task, and the client sends it along with
+**A session** is one stretch of idleness. HyperSynapse makes its id with the first task, and the client sends it along with
 every later one. A session ends when the user returns, the limit is reached, nothing is left or the model fails. The
 next one needs the user to have been active in between, so a long absence never uses more than one day's limit.
 *(my call)*
@@ -97,7 +97,7 @@ Each finder starts from a few memories, not from the whole vault. Newer and more
 - Never included: rules, proposals, archived and superseded memories, and anything from reflection that has not been
   proven or confirmed. This is what stops an idea from feeding itself. For the same reason, a connection made by
   reflection does not count as a link or a neighbour here until use has borne it out (6.4).
-- Bodies are cut so that one task holds at most about 2,000 tokens (Engram's own estimate). With answers of about 500
+- Bodies are cut so that one task holds at most about 2,000 tokens (HyperSynapse's own estimate). With answers of about 500
   tokens, ten tasks cost at most about 25,000 tokens a day.
 - Finding one task may hold up the service for at most 300 ms at 50,000 memories, the same bound as other methods.
 
@@ -105,7 +105,7 @@ Each finder starts from a few memories, not from the whole vault. Newer and more
 
 One of these, as JSON. Anything else is refused and stored nowhere.
 
-| Answer | What Engram stores | Undo |
+| Answer | What HyperSynapse stores | Undo |
 |---|---|---|
 | `nothing` | Only that the group was considered | – |
 | `connection` (two ids, `related`, `about` or `part_of`, reason) | A link of that type between them | Removes the link |
@@ -114,7 +114,7 @@ One of these, as JSON. Anything else is refused and stored nowhere.
 | `contradiction` (two ids, reason) | A `contradicts` link, and an item under Needs you | Removes the link |
 | `rule` (title, body, sources, reason) | A proposed rule, waiting for approval as always | Deletes the proposal |
 
-Checks, all made by Engram:
+Checks, all made by HyperSynapse:
 
 - Every id must belong to the task. The answer must arrive within 15 minutes and only once.
 - Size limits: title 300, body 2,000, reason 500 characters. The secrets check applies to every text.
@@ -140,7 +140,7 @@ Checks, all made by Engram:
   the list, the brain, exports and `recall`.
 - It starts with confidence 0.3, below the 0.4 of other model memories. *(my call)*
 - A lesson is proven only the usual way: by helping in real tasks, or when the user confirms it. Skills cannot be
-  proven in Engram, so a skill from reflection stays unproven until the user confirms it.
+  proven in HyperSynapse, so a skill from reflection stays unproven until the user confirms it.
 - A lesson, skill or other memory from reflection that is neither proven nor confirmed is archived by housekeeping, with
   undo, once it has not been recalled for `reflection.keepDays` (30). Every recall starts the count again. Lessons are
   otherwise never archived; this is the one exception, and it is off when the user has switched retention off.

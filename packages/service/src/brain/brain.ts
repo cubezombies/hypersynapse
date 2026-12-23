@@ -1,4 +1,4 @@
-import { KINDS, STATUSES, BRAIN_FLAGS, type Kind, type LinkType, type ParamsOf, type Status } from '@engram/protocol';
+import { KINDS, STATUSES, BRAIN_FLAGS, type Kind, type LinkType, type ParamsOf, type Status } from '@hypersynapse/protocol';
 import { filterSql } from '../graph/graph.js';
 import { ftsQuery } from '../search/fts.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { KINDS, STATUSES, PROTOCOL_VERSION } from '@engram/protocol/constants';
+import { KINDS, STATUSES, PROTOCOL_VERSION } from '@hypersynapse/protocol/constants';
 import { mockBridge, eventLog, byText, flush, mem, type } from './fixtures.js';
 
 const gpu = vi.hoisted(() => ({ none: false, dims: [] as number[][], draws: 0 }));
@@ -54,14 +54,14 @@ test('opens on the brain with catch up beside it', async () => {
   expect(nav('Brain').getAttribute('aria-current')).toBe('page');
   expect(document.querySelector('main canvas')).not.toBeNull();
   expect(document.querySelector('aside.detail h2')!.textContent).toBe('Catch up');
-  expect(text()).toContain('Engram · demo');
+  expect(text()).toContain('HyperSynapse · demo');
   expect(nav('Graph')).toBeFalsy();
 });
 
 test('an older service shows the list and says so', async () => {
   await start({}, '1.3.0');
   await until(() => text().includes('From the list'));
-  expect(text()).toContain("This app's Engram is too old for the brain view. Update the app to see it.");
+  expect(text()).toContain("This app's HyperSynapse is too old for the brain view. Update the app to see it.");
   expect(spy.mock.calls.filter((c) => /^(brain|catchup)\./.test(c[0]))).toEqual([]);
   expect(nav('Brain')).toBeNull();
 });

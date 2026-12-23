@@ -149,7 +149,7 @@ test('every commit reaches the disk before it is confirmed, in a new and a reope
 });
 
 test('a vault file cut down to a few bytes is reported like any other damaged one', () => {
-  for (const size of [1, 10, 100]) {
+  for (const size of [1, 10, 100, 1000, 4095]) {
     const path = file();
     writeFileSync(path, Buffer.alloc(size, 7));
     expect(catchErr(() => open(path, KEY)).code, `${size} bytes`).toBe(1012);

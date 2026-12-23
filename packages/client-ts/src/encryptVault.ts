@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { ERROR_CODES, VaultError } from '@engram/protocol';
+import { ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 import { keyHex, type VaultProcessOptions } from './process.js';
 
 export interface EncryptVaultOptions extends Pick<VaultProcessOptions, 'command' | 'args' | 'vaultPath' | 'appId' | 'onLog'> {
@@ -40,7 +40,7 @@ export function encryptVault(options: EncryptVaultOptions): Promise<EncryptVault
         if (msg?.encrypted === true) return resolve(msg as EncryptVaultResult);
       }
       reject(code === 0
-        ? new VaultError(ERROR_CODES.INTERNAL, 'this Engram service cannot encrypt a vault; update it', { reason: 'no encryption' })
+        ? new VaultError(ERROR_CODES.INTERNAL, 'this HyperSynapse service cannot encrypt a vault; update it', { reason: 'no encryption' })
         : new VaultError(ERROR_CODES.INTERNAL, 'the service stopped without an answer, so the vault may already be encrypted: keep the key and call encryptVault again', { reason: 'service exited', code }));
     });
     child.stdin.end(`${JSON.stringify({ key })}\n`);

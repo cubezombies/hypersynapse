@@ -1,5 +1,5 @@
-import type { ResultOf } from '@engram/protocol';
-import { EVENT_TYPES } from '@engram/protocol/constants';
+import type { ResultOf } from '@hypersynapse/protocol';
+import { EVENT_TYPES } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, button, alertBox } from '../text.js';
 

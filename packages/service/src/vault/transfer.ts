@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
-import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@engram/protocol';
+import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, MEMORY_SELECT, rowToMemory, markUsed } from '../memory/memories.js';
 import { experienceOf, saveExperience } from '../learning/state.js';
@@ -11,7 +11,9 @@ import { appendEvent } from '../events/events.js';
 import { fromBlob, putEmbedding } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
-const FORMAT = 'engram-export';
+const FORMAT = 'hypersynapse-export';
+/** What exports were called while the project was named Engram (up to 0.7.0). They still come in. */
+const OLD_FORMAT = 'engram-export';
 const Iso = z.iso.datetime({ offset: true });
 
 export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: ParamsOf<'vault.export'>) {
@@ -57,7 +59,7 @@ export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: Param
 }
 
 const ExportFile = z.object({
-  format: z.literal(FORMAT),
+  format: z.literal([FORMAT, OLD_FORMAT]),
   formatVersion: z.number().int().min(0).max(FORMAT_VERSION),
   appId: z.string(),
   memories: z.array(MemorySchema),
@@ -84,7 +86,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
   }
   const parsed = ExportFile.safeParse(raw);
   if (!parsed.success) {
-    invalid('the import file is not a Engram export this version can read', { issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.map(String), message: i.message })) });
+    invalid('the import file is not a HyperSynapse export this version can read', { issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.map(String), message: i.message })) });
   }
   const file = parsed.data;
 

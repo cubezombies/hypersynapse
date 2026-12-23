@@ -31,7 +31,7 @@ export function startCheckpointer(db: Db, path: string, { key, intervalMs = 250 
   try {
     const w = spawnWorker({ path, intervalMs, key });
     // An error ends the worker; checkpoints then fall back to the restored auto-checkpoint.
-    w.on('error', (error: Error) => process.stderr.write(`[engram] background checkpoints failed: ${error.message}\n`));
+    w.on('error', (error: Error) => process.stderr.write(`[hypersynapse] background checkpoints failed: ${error.message}\n`));
     exited = new Promise<void>((resolve) => w.once('exit', () => resolve()));
     worker = w;
   } catch {

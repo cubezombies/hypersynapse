@@ -1,7 +1,7 @@
 import { Db, type Key } from './sqlite.js';
 import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@engram/protocol';
+import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { acquireLock } from './lock.js';
 import { MIGRATIONS, CURRENT_FORMAT } from './migrations.js';
 
@@ -37,8 +37,15 @@ function checkKey(path: string, key: Key | undefined): void {
   if (!plain && !key) throw new VaultError(ERROR_CODES.KEY_REQUIRED, 'this vault is encrypted and needs its key (or the file is not a vault)');
 }
 
+/** An encrypted vault is at least one page long. */
+const PAGE_BYTES = 4096;
+
 /** Open a connection and make sure the key fits. */
 export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): Db {
+  const wrong = () => new VaultError(ERROR_CODES.KEY_WRONG, 'the key does not open this vault: it is the wrong key, or the file is damaged');
+  // Outside Windows the engine takes a file this short for an empty one, and would start a new vault over it.
+  const size = opts.key ? statSync(path, { throwIfNoEntry: false })?.size ?? 0 : 0;
+  if (size > 0 && size < PAGE_BYTES) throw wrong();
   let db: Db | null = null;
   try {
     db = new Db(path, opts);
@@ -48,7 +55,7 @@ export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): 
     db?.close();
     // A file too short to hold even the cipher's salt fails while the key is set, not at the first read.
     if (opts.key && ['SQLITE_NOTADB', 'SQLITE_IOERR_SHORT_READ'].includes((error as { code?: string }).code ?? '')) {
-      throw new VaultError(ERROR_CODES.KEY_WRONG, 'the key does not open this vault: it is the wrong key, or the file is damaged');
+      throw wrong();
     }
     throw error;
   }
@@ -136,7 +143,7 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
     db = connect(full, { key: opts.key });
     // Another program's database passed by mistake is refused before anything (even WAL mode) changes it.
     if (!isNew && !tableExists(db, 'meta') && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get() !== undefined) {
-      throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this file is a SQLite database but not an Engram vault', { path: full });
+      throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this file is a SQLite database but not a HyperSynapse vault', { path: full });
     }
     applyPragmas(db, false);
 

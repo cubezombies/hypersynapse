@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { isSea } from 'node:sea';
-import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 
 /** The database engine's native code. It ships beside the packaged program. */
-export const ENGINE_FILE = 'engram-sqlite.node';
+export const ENGINE_FILE = 'hypersynapse-sqlite.node';
 
 /** SHA-256 of the engine file this build was made with; the build script fills it in. */
 declare const __ENGINE_SHA256__: string;
@@ -32,7 +32,7 @@ export function engineFile(): string | undefined {
       : refuse(`cannot be read: ${(error as Error).message}`);
   }
   if (createHash('sha256').update(bytes).digest('hex') !== __ENGINE_SHA256__) {
-    throw refuse(`does not belong to this version of Engram: copy it again together with ${basename(process.execPath)}`);
+    throw refuse(`does not belong to this version of HyperSynapse: copy it again together with ${basename(process.execPath)}`);
   }
   checkedPath = path;
   return path;

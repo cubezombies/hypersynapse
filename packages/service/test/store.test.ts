@@ -46,7 +46,7 @@ test('an empty lock older than the grace period is stale', () => {
 });
 
 test('a live pid running a different program is a reused pid, so the lock is stale', () => {
-  writeFileSync(p + '.lock', JSON.stringify({ pid: process.pid, exe: 'not-the-engram-service.exe', startedAt: 'x' }));
+  writeFileSync(p + '.lock', JSON.stringify({ pid: process.pid, exe: 'not-the-hypersynapse-service.exe', startedAt: 'x' }));
   expect(() => openVault(p, 'vy').close()).not.toThrow();
 });
 

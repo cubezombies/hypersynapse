@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { createVault, encryptVault } from '../../client-ts/src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
-const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win32' ? 'engram-service.exe' : 'engram-service');
+const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win32' ? 'hypersynapse-service.exe' : 'hypersynapse-service');
 
 test.skipIf(!existsSync(EXE))('the standalone executable serves the protocol', async () => {
   const dir = join(ROOT, 'tmp', `sea-${process.pid}-${Date.now()}`);
@@ -18,10 +18,10 @@ test.skipIf(!existsSync(EXE))('the standalone executable serves the protocol', a
   await v.close();
   expect(() => process.kill(pid, 0)).toThrow();
   // stderr held only the service's own log lines (no runtime warnings).
-  for (const line of logs) expect(line).toMatch(/^\[engram\] /);
+  for (const line of logs) expect(line).toMatch(/^\[hypersynapse\] /);
 }, 60000);
 
-const ENGINE = join(dirname(EXE), 'engram-sqlite.node');
+const ENGINE = join(dirname(EXE), 'hypersynapse-sqlite.node');
 const folder = (...files: string[]) => {
   const dir = join(ROOT, 'tmp', `sea-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
   mkdirSync(dir, { recursive: true });
@@ -43,10 +43,10 @@ test.skipIf(!existsSync(EXE))('the packaged program is this version, and needs o
 }, 60000);
 
 test.skipIf(!existsSync(EXE))('a missing or foreign engine file is reported in one sentence', async () => {
-  await expect(start(folder(EXE))).rejects.toThrow(/^engram-sqlite\.node is missing[^\n]*$/);
+  await expect(start(folder(EXE))).rejects.toThrow(/^hypersynapse-sqlite\.node is missing[^\n]*$/);
   const dir = folder(EXE);
-  writeFileSync(join(dir, 'engram-sqlite.node'), 'not it');
-  await expect(start(dir)).rejects.toThrow(/^engram-sqlite\.node does not belong to this version of Engram[^\n]*$/);
+  writeFileSync(join(dir, 'hypersynapse-sqlite.node'), 'not it');
+  await expect(start(dir)).rejects.toThrow(/^hypersynapse-sqlite\.node does not belong to this version of HyperSynapse[^\n]*$/);
 }, 60000);
 
 test.skipIf(!existsSync(EXE))('the packaged program encrypts an existing vault and opens it with the key', async () => {
@@ -69,5 +69,5 @@ test.skipIf(!existsSync(EXE))('encrypting an encrypted vault without the engine 
   const key = 'a1'.repeat(32);
   const vaultPath = join(whole, 'data', 'vault.db');
   await (await createVault({ command: join(whole, basename(EXE)), vaultPath, appId: 'smoke', key })).close();
-  await expect(encryptVault({ command: join(folder(EXE), basename(EXE)), vaultPath, appId: 'smoke', key })).rejects.toThrow(/^engram-sqlite\.node is missing/);
+  await expect(encryptVault({ command: join(folder(EXE), basename(EXE)), vaultPath, appId: 'smoke', key })).rejects.toThrow(/^hypersynapse-sqlite\.node is missing/);
 }, 60000);

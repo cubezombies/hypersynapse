@@ -5,9 +5,9 @@ Date: 2026-12-22. Status: approved by the owner 2026-12-22 (builder check done; 
 
 ## 1. Intent
 
-Engram is meant to be the memory and the "neural net" of any AI application: VY today, Kindred next, any
-app later. Engram never has a model of its own. It is the net for whatever model the host app has: the app's
-model does the thinking and the distilling; Engram keeps, connects, strengthens and surfaces what was learned.
+HyperSynapse is meant to be the memory and the "neural net" of any AI application: VY today, Kindred next, any
+app later. HyperSynapse never has a model of its own. It is the net for whatever model the host app has: the app's
+model does the thinking and the distilling; HyperSynapse keeps, connects, strengthens and surfaces what was learned.
 
 The owner's test, a month into use: the app **remembers what worked and stops repeating mistakes**, **learns
 new lessons as it creates and fixes things** (for VY: bugs), keeps **knowledge** it gathers (for VY: languages,
@@ -39,9 +39,9 @@ recall: confidence is 10% of the score, and the weights, step sizes and decay ar
 
 ## 3. Non-goals
 
-- A model inside Engram, now or later. Engram groups, counts, links and ranks; it never judges meaning.
+- A model inside HyperSynapse, now or later. HyperSynapse groups, counts, links and ranks; it never judges meaning.
 - When and how VY (or any app) captures experiences: that is host code, done in each app's own session.
-  Engram supplies the format, the client call and a distillation prompt in the integration guide.
+  HyperSynapse supplies the format, the client call and a distillation prompt in the integration guide.
 - Drawing learned associations in the Graph view: later, once there is real data (a small follow-up).
 - The knowledge library view and skills-with-examples: project 2b, designed after this ships.
 - Changing who can approve rules: model rules stay proposals until the user approves them.
@@ -166,7 +166,7 @@ likewise falls back to `recall.limit`. Values passed on the call always win.
   `recall.feedback` with `helpful: true` and 2–10 memory ids strengthens every pair:
   `strength += step·(1 − strength)` (default step 0.2, a new pair starts at 0); `helpful: false` only weakens
   pairs that already exist: `strength −= step·strength`. With more than 10 ids the per-memory counts update
-  as today but no associations change. Engram cannot tell whether the ids came from one recall and does not
+  as today but no associations change. HyperSynapse cannot tell whether the ids came from one recall and does not
   try. *(Builder-check call.)*
   Strength fades on read: `strength·exp(−age / associations.fadeDays)` (default 60). Housekeeping deletes
   associations under 0.05 or touching archived or deleted memories.

@@ -1,4 +1,4 @@
-import type { Kind } from '@engram/protocol/constants';
+import type { Kind } from '@hypersynapse/protocol/constants';
 
 export interface KindMeta { label: string; dark: string; light: string; region: readonly [number, number, number] }
 

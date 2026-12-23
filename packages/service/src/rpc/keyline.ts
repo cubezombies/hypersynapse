@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream';
-import { ERROR_CODES, VaultError } from '@engram/protocol';
+import { ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 import type { Key } from '../store/sqlite.js';
 
 const MAX_BYTES = 1024;

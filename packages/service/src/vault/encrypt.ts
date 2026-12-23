@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { ERROR_CODES, VaultError } from '@engram/protocol';
+import { ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 import { backupDir, backupFiles } from '../backup/backups.js';
 import { connect, isPlainDatabase } from '../store/db.js';
 import { acquireLock } from '../store/lock.js';
@@ -108,7 +108,7 @@ export function encryptVault(path: string, appId: string, key: Key, opts: { remo
   const copy = `${full}.encrypting`;
   const dropCopy = () => { for (const s of ['', '-journal', '-wal', '-shm']) rmSync(copy + s, { force: true }); };
   try {
-    if (statSync(full).size === 0) throw notAVault('this file is not an Engram vault');
+    if (statSync(full).size === 0) throw notAVault('this file is not a HyperSynapse vault');
     if (!isPlainDatabase(full)) throw alreadyEncrypted(full, key);
 
     dropCopy();
@@ -116,7 +116,7 @@ export function encryptVault(path: string, appId: string, key: Key, opts: { remo
     const db = new Db(full);
     try {
       const owner = ownerOf(db);
-      if (owner === undefined) throw notAVault('this file is not an Engram vault');
+      if (owner === undefined) throw notAVault('this file is not a HyperSynapse vault');
       if (owner !== null && owner !== appId) throw new VaultError(ERROR_CODES.VAULT_IN_USE, `this vault belongs to "${owner}"`);
       const { busy } = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy: number };
       if (busy) throw new VaultError(ERROR_CODES.VAULT_IN_USE, 'another program is reading this vault');

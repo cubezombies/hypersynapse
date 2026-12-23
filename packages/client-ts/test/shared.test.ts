@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { METHOD_NAMES, METHODS, type MethodName } from '@engram/protocol';
+import { METHOD_NAMES, METHODS, type MethodName } from '@hypersynapse/protocol';
 import { createVault, formatForPrompt, readAnswer, reflectionPrompt, type Vault } from '../src/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');

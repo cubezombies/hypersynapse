@@ -37,8 +37,8 @@ const out = resolve(args.out ?? join(ROOT, 'tmp', `reflection-trial-${new Date()
 const vaultPath = join(out, 'vault.db');
 if (existsSync(vaultPath)) refuse(`${vaultPath} already exists. Choose another folder with --out.`);
 
-const built = { client: join(ROOT, 'packages/client-ts/dist/engram-client.cjs'), service: join(ROOT, `packages/service/dist/engram-service${process.platform === 'win32' ? '.exe' : ''}`) };
-if (!args.source && !(existsSync(built.client) && existsSync(built.service))) refuse('Build Engram first: npm run build:service and npm run build:client');
+const built = { client: join(ROOT, 'packages/client-ts/dist/hypersynapse-client.cjs'), service: join(ROOT, `packages/service/dist/hypersynapse-service${process.platform === 'win32' ? '.exe' : ''}`) };
+if (!args.source && !(existsSync(built.client) && existsSync(built.service))) refuse('Build HyperSynapse first: npm run build:service and npm run build:client');
 const { createVault, reflectionPrompt, readAnswer } = args.source ? await import('../packages/client-ts/src/index.ts') : createRequire(import.meta.url)(built.client);
 const service = args.source ? { command: process.execPath, args: ['--import', 'tsx', join(ROOT, 'packages/service/src/main.ts')] } : { command: built.service };
 

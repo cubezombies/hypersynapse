@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "engram-client"
-version = "0.7.0"
-description = "Python client for Engram, a local memory vault for apps that use a language model"
+name = "hypersynapse-client"
+version = "0.8.0"
+description = "Python client for HyperSynapse, a local memory vault for apps that use a language model"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
@@ -17,7 +17,7 @@ classifiers = [
 ]
 
 [tool.setuptools]
-packages = ["engram_client"]
+packages = ["hypersynapse_client"]
 
 [tool.setuptools.package-data]
-engram_client = ["py.typed"]
+hypersynapse_client = ["py.typed"]

@@ -2,7 +2,7 @@ import { test, expect, describe, beforeAll, afterAll, afterEach } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
-import { KINDS, PROTOCOL_VERSION } from '@engram/protocol';
+import { KINDS, PROTOCOL_VERSION } from '@hypersynapse/protocol';
 import { freshDir } from '../../../service/test/helpers.js';
 import { vaultCtx } from '../../../service/test/memHarness.js';
 import { registerHandlers } from '../../../service/src/handlers.js';
@@ -22,7 +22,7 @@ import { findBrowser, openWindow, type Page } from './driver.js';
 const HEADING = `document.querySelector('aside.detail h2')?.textContent`;
 const UI = resolve(import.meta.dirname, '..', '..');
 const browser = findBrowser();
-if (!browser) console.warn('No Edge or Chrome found (set ENGRAM_BROWSER): the real-window tests are skipped.');
+if (!browser) console.warn('No Edge or Chrome found (set HYPERSYNAPSE_BROWSER): the real-window tests are skipped.');
 
 describe.skipIf(!browser)('in a real browser', () => {
   let dist: string;

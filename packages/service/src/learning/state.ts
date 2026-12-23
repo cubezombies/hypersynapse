@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import type { Experience } from '@engram/protocol';
+import type { Experience } from '@hypersynapse/protocol';
 
 /** How far a lesson has earned its place. `net` counts from creation or the last demotion. */
 export interface LessonState { proven: boolean; net: number; unhelpfulStreak: number; reinforced: number }

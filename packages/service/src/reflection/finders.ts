@@ -1,4 +1,4 @@
-import type { Finder } from '@engram/protocol';
+import type { Finder } from '@hypersynapse/protocol';
 import { getSetting } from '../settings/settings.js';
 import { ON_TRIAL_SQL } from './labels.js';
 import { mayAsk } from './ledger.js';

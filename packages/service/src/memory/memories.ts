@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType } from '@engram/protocol';
+import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { scanSecrets } from '../safety/secrets.js';

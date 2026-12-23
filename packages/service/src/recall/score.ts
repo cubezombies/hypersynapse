@@ -1,4 +1,4 @@
-import type { RecallWeights } from '@engram/protocol';
+import type { RecallWeights } from '@hypersynapse/protocol';
 
 /** Why a memory was recalled: its score by signal. The parts add up to the score. */
 export interface Why {

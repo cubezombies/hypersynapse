@@ -49,7 +49,7 @@ test('warns about near matches after saving', async () => {
 
 // Review 2026-12-22, item 18: the form allows what the service allows.
 test('the title field allows the full title length', async () => {
-  const { LIMITS } = await import('@engram/protocol/constants');
+  const { LIMITS } = await import('@hypersynapse/protocol/constants');
   mockBridge({});
   const root = document.createElement('div');
   document.body.append(root);

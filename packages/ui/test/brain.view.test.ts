@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { BRAIN_FLAGS, KINDS, STATUSES } from '@engram/protocol/constants';
+import { BRAIN_FLAGS, KINDS, STATUSES } from '@hypersynapse/protocol/constants';
 import { mockBridge, eventLog } from './fixtures.js';
 import { HOME, project, type Camera } from '../src/brain/camera.js';
 import { position } from '../src/brain/layout.js';

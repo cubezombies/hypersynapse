@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import './styles.css';
-import { KINDS, PROTOCOL_VERSION, type Kind } from '@engram/protocol/constants';
+import { KINDS, PROTOCOL_VERSION, type Kind } from '@hypersynapse/protocol/constants';
 import { api, hasBridge } from './bridge.js';
 import { KIND_META } from './brain/kinds.js';
 import { el, button, alertBox, fmtDate } from './text.js';
@@ -14,7 +14,7 @@ import { renderSettings } from './views/settings.js';
 import { renderTimeline } from './views/timeline.js';
 
 type View = 'brain' | 'memories' | 'timeline' | 'rules' | 'settings' | 'compose';
-const TOO_OLD = "This app's Engram is too old for the brain view. Update the app to see it.";
+const TOO_OLD = "This app's HyperSynapse is too old for the brain view. Update the app to see it.";
 const HITS = 200;
 /** Changes come in bursts (an import, a sweep): look at Catch up again once they pause. */
 const SETTLE_MS = 1500;
@@ -27,14 +27,14 @@ export async function boot(): Promise<() => void> {
   document.body.replaceChildren();
   if (!hasBridge()) {
     document.body.append(el('main', { class: 'no-host' },
-      el('h1', {}, 'Engram'),
-      el('p', {}, 'This view must be opened by an app with a Engram.')));
+      el('h1', {}, 'HyperSynapse'),
+      el('p', {}, 'This view must be opened by an app with a HyperSynapse.')));
     return () => {};
   }
 
   const main = el('main', { id: 'main', class: 'view', tabindex: -1 });
   const detail = el('aside', { class: 'detail', id: 'panel', 'aria-label': 'Details', tabindex: -1 }, el('p', { class: 'muted' }, 'Select a memory to see it here.'));
-  const title = el('span', { class: 'vault-name' }, 'Engram');
+  const title = el('span', { class: 'vault-name' }, 'HyperSynapse');
   const search = el('input', { type: 'search', class: 'top-search', 'aria-label': 'Search memories', placeholder: 'Search memories' });
   const badge = el('span', { class: 'count', hidden: true });
   const kinds = el('div', { class: 'kinds', role: 'group', 'aria-label': 'Kinds' });
@@ -240,7 +240,7 @@ export async function boot(): Promise<() => void> {
   let reflecting = false;
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
-    title.textContent = `Engram · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
+    title.textContent = `HyperSynapse · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
     readOnly = info.readOnly;
     known = speaks(info.protocolVersion, 4);
     reflecting = speaks(info.protocolVersion, 5);

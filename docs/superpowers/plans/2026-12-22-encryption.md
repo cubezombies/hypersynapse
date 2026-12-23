@@ -18,7 +18,7 @@
 - The key never appears in arguments, environment variables, logs, errors, events, results or files.
 - Protocol 1.3.0, additive. Vault format stays 3.
 - New error codes: `KEY_REQUIRED: 1011`, `KEY_WRONG: 1012`, `NOT_ENCRYPTED: 1013`.
-- The native file ships beside the program as `engram-sqlite.node`; it is never unpacked at run time.
+- The native file ships beside the program as `hypersynapse-sqlite.node`; it is never unpacked at run time.
 - Recall ≤ 100 ms at 50,000 memories, with and without a key. Golden recall results unchanged.
 - Commits end with the session's attribution line. No push or merge without the owner's word.
 
@@ -54,7 +54,7 @@
 - Test: `packages/service/test/sqlite.test.ts`
 
 **Interfaces:**
-- Produces: `class Db { constructor(path: string, opts?: { readOnly?: boolean; key?: Key }); exec(sql: string): void; prepare(sql: string): Stmt; close(): void; readonly isTransaction: boolean }`; `Stmt { run(...args): { changes: number | bigint; lastInsertRowid: number | bigint }; get(...args): unknown; all(...args): unknown[]; iterate(...args): IterableIterator<unknown> }`; `type Key = string` (64 lower-case hex); `ENGINE_FILE = 'engram-sqlite.node'`.
+- Produces: `class Db { constructor(path: string, opts?: { readOnly?: boolean; key?: Key }); exec(sql: string): void; prepare(sql: string): Stmt; close(): void; readonly isTransaction: boolean }`; `Stmt { run(...args): { changes: number | bigint; lastInsertRowid: number | bigint }; get(...args): unknown; all(...args): unknown[]; iterate(...args): IterableIterator<unknown> }`; `type Key = string` (64 lower-case hex); `ENGINE_FILE = 'hypersynapse-sqlite.node'`.
 
 - [ ] **Step 1: Write failing tests:** `binding undefined throws` (TypeError); `isTransaction follows BEGIN and COMMIT`; `readOnly refuses a write`; `a vault written by node:sqlite opens and keeps its rows` (write the file with `node:sqlite` in the test); `only the adapter loads the engine` (scan `src` for `node:sqlite` and the package name; allowed: `store/sqlite.ts`, `store/checkpointer.ts`).
 - [ ] **Step 2:** `npx vitest run packages/service/test/sqlite.test.ts` → FAIL, module not found.
@@ -69,12 +69,12 @@
 - Test: `packages/service/test/sea.smoke.test.ts`
 
 **Interfaces:**
-- Produces: `dist/engram-sqlite.node` next to the executable; `loadEngine()` in `store/sqlite.ts`, which uses that file when running as a single executable (`node:sea` `isSea()`) and the package otherwise.
+- Produces: `dist/hypersynapse-sqlite.node` next to the executable; `loadEngine()` in `store/sqlite.ts`, which uses that file when running as a single executable (`node:sea` `isSea()`) and the package otherwise.
 
 - [ ] **Step 1: Write failing tests:**
   - `the packaged program reports this repository's version`: `info.serviceVersion` equals `package.json`'s `version`.
   - `it runs from a folder holding only the program and its engine file`: copy both to an empty folder, write, recall, run housekeeping.
-  - `a missing engine file is reported in one sentence`: copy only the program; `createVault` rejects with a message containing `engram-sqlite.node is missing`.
+  - `a missing engine file is reported in one sentence`: copy only the program; `createVault` rejects with a message containing `hypersynapse-sqlite.node is missing`.
 - [ ] **Step 2:** `npm run build:service`, run the file → FAIL.
 - [ ] **Step 3:** Copy the prebuilt file for the current platform into `dist`. The checkpoint worker gets the engine file's path through `workerData`. Bundle the worker's source with esbuild if it needs the library.
 - [ ] **Step 4:** Rebuild, run → PASS. Commit `build: ship the database engine beside the program`.
@@ -87,7 +87,7 @@
 
 **Interfaces:**
 - Consumes: `Db`, `Key`.
-- Produces: `openVault(path, appId, opts: { heldLock?, key?: Key })`; `OpenVault.key?: Key` (non-enumerable, so it never lands in a log or JSON); `isPlainVault(path): boolean` (first 16 bytes are `SQLite format 3\0`); `startCheckpointer(db, path, { key?, intervalMs? })`; test harness reads `ENGRAM_TEST_KEY=1` to run any suite with a key.
+- Produces: `openVault(path, appId, opts: { heldLock?, key?: Key })`; `OpenVault.key?: Key` (non-enumerable, so it never lands in a log or JSON); `isPlainVault(path): boolean` (first 16 bytes are `SQLite format 3\0`); `startCheckpointer(db, path, { key?, intervalMs? })`; test harness reads `HYPERSYNAPSE_TEST_KEY=1` to run any suite with a key.
 
 - [ ] **Step 1: Write failing tests:**
   - `a keyed vault leaves nothing readable`: write a marker memory, take a backup, restore it, run housekeeping; no file under the vault's folder contains the marker or `SQLite format 3`.
@@ -97,7 +97,7 @@
   - `JSON.stringify and util.inspect of the open vault do not show the key`.
   - `50,000 memories with a key answer within 100 ms`.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. Set the key before any other statement on every connection.
-- [ ] **Step 4:** `ENGRAM_TEST_KEY=1 npx vitest run packages/service` and the same without → PASS. Commit `feat(service): encrypted vaults`.
+- [ ] **Step 4:** `HYPERSYNAPSE_TEST_KEY=1 npx vitest run packages/service` and the same without → PASS. Commit `feat(service): encrypted vaults`.
 
 ### Task 4: Passing the key
 
@@ -152,4 +152,4 @@ checkpoint(TRUNCATE) → VACUUM INTO <vault>.encrypting → on the copy: journal
 - [ ] **Step 1:** Failing test: `settings say whether the vault is encrypted`, exact copy `This vault is encrypted. Without its key it cannot be opened.` and `This vault is not encrypted.`; an older service that does not say shows neither. Implement → PASS.
 - [ ] **Step 2:** Guide section "Private vaults": supplying a key; a random key locked with the user's password; a lost key means a lost vault; encrypting an existing vault and asking about old backups; deleting a plain file does not guarantee its data is gone from the disk; exports are readable text; the two files an app must bundle.
 - [ ] **Step 3:** `npm run schema && npm run docs`, all builds, the full suite with and without a key, typecheck → PASS.
-- [ ] **Step 4:** Commit `docs: private vaults`. Update the graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.
+- [ ] **Step 4:** Commit `docs: private vaults`. Update the graph: `GRAPHIFY_OUT=<scratch>\hypersynapse-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

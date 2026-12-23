@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach, describe } from 'vitest';
-import type { Finder } from '@engram/protocol';
+import type { Finder } from '@hypersynapse/protocol';
 import { reflectVault, type ReflectVault } from './reflectHarness.js';
 import { answerTask } from '../src/reflection/answers.js';
 import { nextTask, releaseTask, stopSession } from '../src/reflection/tasks.js';

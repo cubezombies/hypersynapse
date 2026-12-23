@@ -3,8 +3,8 @@ import sys
 import textwrap
 import unittest
 
-import engram_client as engram
-from engram_client import VaultError, create_vault, encrypt_vault, format_for_prompt
+import hypersynapse_client as hypersynapse
+from hypersynapse_client import VaultError, create_vault, encrypt_vault, format_for_prompt
 
 from .helpers import SERVICE, fresh_dir, load
 
@@ -34,7 +34,7 @@ class Shape(unittest.TestCase):
 
     def setUp(self):
         self.sent = []
-        self.model, self.user = engram.vault.build_apis(lambda method, params: self.sent.append((method, params)) or "answer")
+        self.model, self.user = hypersynapse.vault.build_apis(lambda method, params: self.sent.append((method, params)) or "answer")
 
     def test_methods_match_the_shared_list(self):
         self.assertEqual(public(self.model), set(API["model"]))

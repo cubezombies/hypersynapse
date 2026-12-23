@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { LIMITS } from '@engram/protocol';
+import { LIMITS } from '@hypersynapse/protocol';
 import { RpcChannel } from '../src/rpc.js';
 
 // Review 2026-12-22, item 5: a request the service would refuse for size fails at once, with its own code.

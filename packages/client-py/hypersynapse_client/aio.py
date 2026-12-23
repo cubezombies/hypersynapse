@@ -28,7 +28,7 @@ def _work(future: Future, function: Callable, args: tuple) -> None:
 
 def _in_thread(function: Callable, *args: Any) -> Future:
     future: Future = Future()
-    threading.Thread(target=_work, args=(future, function, args), name="engram-aside", daemon=True).start()
+    threading.Thread(target=_work, args=(future, function, args), name="hypersynapse-aside", daemon=True).start()
     return future
 
 
@@ -38,7 +38,7 @@ class _Workers:
     def __init__(self) -> None:
         self._jobs: queue.SimpleQueue[tuple[Future, Callable, tuple] | None] = queue.SimpleQueue()
         for _ in range(_WORKERS):
-            threading.Thread(target=self._run, name="engram-call", daemon=True).start()
+            threading.Thread(target=self._run, name="hypersynapse-call", daemon=True).start()
 
     def _run(self) -> None:
         while (job := self._jobs.get()) is not None:

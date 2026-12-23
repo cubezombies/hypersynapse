@@ -1,7 +1,7 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { ERROR_CODES, METHODS } from '@engram/protocol';
+import { ERROR_CODES, METHODS } from '@hypersynapse/protocol';
 import { catchErr } from './memHarness.js';
 import { freshDir } from './helpers.js';
 import { reflectVault, DAY, type ReflectVault } from './reflectHarness.js';

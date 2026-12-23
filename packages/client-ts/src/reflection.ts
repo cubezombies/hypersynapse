@@ -1,4 +1,4 @@
-import { ERROR_CODES, type ParamsOf, type ReflectionTask, type ResultOf } from '@engram/protocol';
+import { ERROR_CODES, type ParamsOf, type ReflectionTask, type ResultOf } from '@hypersynapse/protocol';
 import { readAnswer, reflectionPrompt } from './reflectionPrompt.js';
 
 export interface ReflectionOptions {

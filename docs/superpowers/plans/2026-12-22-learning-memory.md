@@ -15,7 +15,7 @@
 - `PROTOCOL_VERSION` `1.2.0`, `FORMAT_VERSION` 3. Additive only: a 1.0/1.1 client still passes `hello` and `recall`.
 - Model writes stay `origin: model`, `trust: untrusted`. A lesson is never binding; rules and user preferences come before it.
 - With `associations.enabled: false` and no proven lessons, default settings give v0.3.0's order and scores exactly.
-- No model inside Engram; no new runtime dependencies; nothing requires embeddings.
+- No model inside HyperSynapse; no new runtime dependencies; nothing requires embeddings.
 - 50,000 memories plus 50,000 associations: recall under 100 ms.
 - Setting keys, defaults and ranges are exactly the table in §7.5.
 - Days are UTC. Tests control time through `ctx.now`.
@@ -248,4 +248,4 @@
 - [ ] **Step 1:** Add "Teaching your app" (§7.7): record one experience per finished task, never per turn; a ready-to-use distillation prompt that asks for the §7.1 fields as JSON and tells the model to give the gist, omit credentials and leave out `takeaway` when nothing was learned; feedback with the ids that helped together; what promotes and demotes a lesson; the settings table; that a reworded or opposite lesson can near-match, so check `lesson.reinforced` in the reply; examples for a coding agent (VY) and a companion app (Kindred). Say that turning associations off restores the previous ranking.
 - [ ] **Step 2:** `npm run schema && npm run docs && npm test && npm run typecheck` → all PASS, 0 type errors.
 - [ ] **Step 3:** Commit `docs: teaching your app`.
-- [ ] **Step 4:** Update the graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.
+- [ ] **Step 4:** Update the graph: `GRAPHIFY_OUT=<scratch>\hypersynapse-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

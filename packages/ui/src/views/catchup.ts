@@ -1,5 +1,5 @@
-import type { ResultOf } from '@engram/protocol';
-import type { Kind } from '@engram/protocol/constants';
+import type { ResultOf } from '@hypersynapse/protocol';
+import type { Kind } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { KIND_WORD } from '../brain/kinds.js';
 import { el, button, alertBox } from '../text.js';

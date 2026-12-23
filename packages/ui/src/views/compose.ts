@@ -1,4 +1,4 @@
-import { KINDS, LIMITS } from '@engram/protocol/constants';
+import { KINDS, LIMITS } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { el, append, button, alertBox } from '../text.js';
 

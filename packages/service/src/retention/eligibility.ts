@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import { PROTECTED_KINDS } from '@engram/protocol';
+import { PROTECTED_KINDS } from '@hypersynapse/protocol';
 import { ON_TRIAL_SQL } from '../reflection/labels.js';
 import { getSetting } from '../settings/settings.js';
 

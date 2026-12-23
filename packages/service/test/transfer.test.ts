@@ -118,10 +118,23 @@ test('wrong format or newer format version → IMPORT_INVALID', () => {
   const p = file();
   writeFileSync(p, JSON.stringify({ format: 'something-else', formatVersion: 1, memories: [] }));
   expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
-  writeFileSync(p, JSON.stringify({ format: 'engram-export', formatVersion: 99, appId: 'vy', memories: [] }));
+  writeFileSync(p, JSON.stringify({ format: 'hypersynapse-export', formatVersion: 99, appId: 'vy', memories: [] }));
   expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
   writeFileSync(p, '{not json');
   expect(() => imp(v, p)).toThrow(expect.objectContaining({ code: 1007 }));
+});
+
+test('an export made before the project was renamed still comes in', () => {
+  const v1 = fresh('vy');
+  seedSmall(v1);
+  const p = file();
+  exp(v1, p);
+  const doc = JSON.parse(readFileSync(p, 'utf8'));
+  expect(doc.format).toBe('hypersynapse-export');
+  writeFileSync(p, JSON.stringify({ ...doc, format: 'engram-export' }));
+  const v = fresh('vy');
+  imp(v, p);
+  expect(list(v).items).toHaveLength(doc.memories.length);
 });
 
 test('export will not overwrite', () => {

@@ -1,4 +1,4 @@
-import type { Memory } from '@engram/protocol';
+import type { Memory } from '@hypersynapse/protocol';
 import { api } from '../bridge.js';
 import { el, clear, button, fmtDate, alertBox } from '../text.js';
 

@@ -1,4 +1,4 @@
-import { LIMITS, ERROR_CODES, VaultError } from '@engram/protocol';
+import { LIMITS, ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 import { openVault, type OpenVault } from './store/db.js';
 import { encryptVault } from './vault/encrypt.js';
 import { readKeyLine } from './rpc/keyline.js';
@@ -14,7 +14,7 @@ const HOUSEKEEPING_START_DELAY_MS = 3000;
 // Runtime warnings would pollute stderr, which carries only the service's own log lines.
 process.removeAllListeners('warning');
 
-const USAGE = 'usage: engram-service --vault <path> --app <appId> [--key-stdin]\n       engram-service --vault <path> --app <appId> --encrypt --key-stdin [--remove-plain-backups]\n';
+const USAGE = 'usage: hypersynapse-service --vault <path> --app <appId> [--key-stdin]\n       hypersynapse-service --vault <path> --app <appId> --encrypt --key-stdin [--remove-plain-backups]\n';
 
 interface Args { vault: string; app: string; keyStdin: boolean; encrypt: boolean; removePlainBackups: boolean }
 
@@ -33,7 +33,7 @@ function parseArgs(argv: string[]): Args | null {
 }
 
 function log(line: string): void {
-  process.stderr.write(`[engram] ${line}\n`);
+  process.stderr.write(`[hypersynapse] ${line}\n`);
 }
 
 const args = parseArgs(process.argv.slice(2));

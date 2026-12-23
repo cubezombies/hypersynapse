@@ -5,8 +5,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from engram_client import AsyncVault, VaultError, create_vault
-from engram_client.reflection import run_reflection
+from hypersynapse_client import AsyncVault, VaultError, create_vault
+from hypersynapse_client.reflection import run_reflection
 
 from .helpers import SERVICE, fresh_dir, wait_until
 

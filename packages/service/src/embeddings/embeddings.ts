@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import { VaultError, ERROR_CODES, type ParamsOf } from '@engram/protocol';
+import { VaultError, ERROR_CODES, type ParamsOf } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { requireMemory, setMemoryHooks } from '../memory/memories.js';
 import { addSimilarityTerm } from '../memory/links.js';

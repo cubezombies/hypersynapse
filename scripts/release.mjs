@@ -10,7 +10,7 @@ import { build } from 'esbuild';
 const root = resolve(import.meta.dirname, '..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const windows = process.platform === 'win32';
-const exe = windows ? 'engram-service.exe' : 'engram-service';
+const exe = windows ? 'hypersynapse-service.exe' : 'hypersynapse-service';
 const python = process.env.PYTHON ?? (windows ? 'python' : 'python3');
 const release = join(root, 'release');
 const stage = join(root, 'tmp', 'release');
@@ -32,18 +32,18 @@ async function nodeLicence() {
 }
 
 async function program() {
-  const name = `engram-${version}-${windows ? 'windows' : process.platform}-${process.arch}`;
+  const name = `hypersynapse-${version}-${windows ? 'windows' : process.platform}-${process.arch}`;
   const dir = join(stage, name);
-  for (const file of [exe, 'engram-sqlite.node']) cpSync(join(root, 'packages', 'service', 'dist', file), join(dir, file));
+  for (const file of [exe, 'hypersynapse-sqlite.node']) cpSync(join(root, 'packages', 'service', 'dist', file), join(dir, file));
   cpSync(join(root, 'packages', 'ui', 'dist'), join(dir, 'vault-window'), { recursive: true });
   for (const file of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) cpSync(join(root, file), join(dir, file));
   write(join(dir, 'NODE-LICENSE.txt'), await nodeLicence());
-  write(join(dir, 'README.txt'), `Engram ${version}
+  write(join(dir, 'README.txt'), `HyperSynapse ${version}
 
-${exe} and engram-sqlite.node belong together: ship both, in the same folder.
+${exe} and hypersynapse-sqlite.node belong together: ship both, in the same folder.
 vault-window is the page your app shows the user. It needs a bridge to the vault.
 
-The guide says how to use them: https://github.com/cubezombies/engram/blob/v${version}/docs/integration.md
+The guide says how to use them: https://github.com/cubezombies/hypersynapse/blob/v${version}/docs/integration.md
 `);
   const archive = `${name}${windows ? '.zip' : '.tar.gz'}`;
   // Windows has a tar that writes zip files. Name it in full: Git's own tar cannot.
@@ -65,16 +65,16 @@ async function typescriptClient() {
   for (const file of readdirSync(types, { recursive: true }).filter((f) => f.endsWith('.d.ts'))) {
     const at = join(types, file);
     const to = relative(dirname(at), join(types, 'protocol', 'src', 'index.js')).split(sep).join('/');
-    writeFileSync(at, readFileSync(at, 'utf8').replaceAll(/(['"])@engram\/protocol\1/g, `'${to.startsWith('.') ? to : `./${to}`}'`));
+    writeFileSync(at, readFileSync(at, 'utf8').replaceAll(/(['"])@hypersynapse\/protocol\1/g, `'${to.startsWith('.') ? to : `./${to}`}'`));
   }
 
   for (const file of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) cpSync(join(root, file), join(dir, file));
   cpSync(join(root, 'packages', 'client-ts', 'README.md'), join(dir, 'README.md'));
   const { zod } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies;
   write(join(dir, 'package.json'), `${JSON.stringify({
-    name: '@engram/client', version, license: 'Apache-2.0',
-    description: 'TypeScript client for Engram, a local memory vault for apps that use a language model',
-    repository: { type: 'git', url: 'git+https://github.com/cubezombies/engram.git', directory: 'packages/client-ts' },
+    name: '@hypersynapse/client', version, license: 'Apache-2.0',
+    description: 'TypeScript client for HyperSynapse, a local memory vault for apps that use a language model',
+    repository: { type: 'git', url: 'git+https://github.com/cubezombies/hypersynapse.git', directory: 'packages/client-ts' },
     engines: { node: '>=22' },
     main: 'dist/index.js', module: 'dist/index.mjs', types: 'types/client-ts/src/index.d.ts',
     exports: { '.': { types: './types/client-ts/src/index.d.ts', import: './dist/index.mjs', require: './dist/index.js' } },
@@ -82,7 +82,7 @@ async function typescriptClient() {
     dependencies: { zod } // for the types only: the code has it built in
   }, null, 2)}\n`);
   npm(['pack', '--silent', '--pack-destination', release], { cwd: dir });
-  return `engram-client-${version}.tgz`;
+  return `hypersynapse-client-${version}.tgz`;
 }
 
 function pythonClient() {
@@ -92,7 +92,7 @@ function pythonClient() {
   cpSync(from, dir, { recursive: true, filter: (f) => !/__pycache__|egg-info|[\\/]tests/.test(relative(from, f)) });
   cpSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
   run(python, ['-m', 'pip', 'wheel', '--quiet', '--disable-pip-version-check', '--no-deps', '--wheel-dir', release, dir]);
-  return `engram_client-${version}-py3-none-any.whl`;
+  return `hypersynapse_client-${version}-py3-none-any.whl`;
 }
 
 /** Use the files the way someone who downloaded them would. */
@@ -109,12 +109,12 @@ function tryOut([archive, client, wheel]) {
   if (!text.includes('and it works') || vault.info.serviceVersion !== '${version}') throw new Error('wrong answer: ' + text);
   await vault.close();`;
   const script = use('process.argv', '');
-  write(join(dir, 'types.mts'), `import { createVault, formatForPrompt } from '@engram/client';\n${use('(process.argv as string[])', ': string')}\n// @ts-expect-error: the types are real\nvault.modelApi.approveRule;\n`);
-  write(join(dir, 'esm.mjs'), `import { createVault, formatForPrompt } from '@engram/client';\n${script}\n`);
-  write(join(dir, 'cjs.cjs'), `const { createVault, formatForPrompt } = require('@engram/client');\n(async () => {\n${script}\n})().catch((e) => { console.error(e); process.exit(1); });\n`);
+  write(join(dir, 'types.mts'), `import { createVault, formatForPrompt } from '@hypersynapse/client';\n${use('(process.argv as string[])', ': string')}\n// @ts-expect-error: the types are real\nvault.modelApi.approveRule;\n`);
+  write(join(dir, 'esm.mjs'), `import { createVault, formatForPrompt } from '@hypersynapse/client';\n${script}\n`);
+  write(join(dir, 'cjs.cjs'), `const { createVault, formatForPrompt } = require('@hypersynapse/client');\n(async () => {\n${script}\n})().catch((e) => { console.error(e); process.exit(1); });\n`);
   write(join(dir, 'use.py'), `import sys
 sys.path.insert(0, sys.argv[3])
-from engram_client import create_vault, format_for_prompt
+from hypersynapse_client import create_vault, format_for_prompt
 with create_vault(command=sys.argv[1], vault_path=sys.argv[2], app_id="try") as vault:
     vault.model_api.write(kind="knowledge", title="Released", body="and it works")
     assert "and it works" in format_for_prompt(vault.model_api.recall(query="released"))

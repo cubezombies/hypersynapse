@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { BRAIN_FLAGS, METHODS } from '@engram/protocol';
+import { BRAIN_FLAGS, METHODS } from '@hypersynapse/protocol';
 import { vaultCtx } from './memHarness.js';
 import { writeMemory, getMemory, listMemories, deleteMemory } from '../src/memory/memories.js';
 import { addLink, listLinks } from '../src/memory/links.js';

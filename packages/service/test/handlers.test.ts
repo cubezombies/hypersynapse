@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { METHOD_NAMES } from '@engram/protocol';
+import { METHOD_NAMES } from '@hypersynapse/protocol';
 import { registerHandlers } from '../src/handlers.js';
 import { createCoreHandlers } from '../src/rpc/core.js';
 

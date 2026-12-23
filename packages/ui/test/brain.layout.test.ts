@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { KINDS, type Kind } from '@engram/protocol/constants';
+import { KINDS, type Kind } from '@hypersynapse/protocol/constants';
 import { position, outline, type Shape } from '../src/brain/layout.js';
 
 const id = (i: number) => `01SEED${String(i).padStart(20, '0')}`;

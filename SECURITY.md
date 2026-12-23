@@ -3,12 +3,12 @@
 ## Reporting a problem
 
 Please report it privately, through **Security → Report a vulnerability** on
-[this repository's page](https://github.com/cubezombies/engram/security/advisories/new), and not in a public issue. Say
+[this repository's page](https://github.com/cubezombies/hypersynapse/security/advisories/new), and not in a public issue. Say
 which version you used, what an attacker needs, and what they get. A small example helps most.
 
-Engram is a small project without a promised response time. Fixes go into the newest version only.
+HyperSynapse is a small project without a promised response time. Fixes go into the newest version only.
 
-## What Engram protects
+## What HyperSynapse protects
 
 - **The user's rules.** Text a model wrote, or found somewhere, must not become a binding rule or a trusted memory
   without the user's approval.
@@ -25,5 +25,5 @@ A way around any of these is a security problem, and so is losing or damaging a 
 - While an encrypted vault is open, its contents are in the memory of the service and of your app.
 - Code running inside your app can do whatever your app can. The split between `modelApi` and `userApi` limits what a
   model can ask for, and nothing more.
-- Engram recognises common kinds of credentials and refuses to store them. It cannot recognise all of them.
+- HyperSynapse recognises common kinds of credentials and refuses to store them. It cannot recognise all of them.
 - The programs are not code-signed. Check your download against `SHA256SUMS.txt`.

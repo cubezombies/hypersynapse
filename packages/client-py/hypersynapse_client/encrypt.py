@@ -47,6 +47,6 @@ def encrypt_vault(*, command: str | os.PathLike, args: Sequence[str] = (), vault
         if message.get("encrypted") is True:
             return message
     if process.returncode == 0:
-        raise _internal("this Engram service cannot encrypt a vault; update it", "no encryption")
+        raise _internal("this HyperSynapse service cannot encrypt a vault; update it", "no encryption")
     raise _internal("the service stopped without an answer, so the vault may already be encrypted: keep the key and call encrypt_vault again",
                     "service exited", code=process.returncode)

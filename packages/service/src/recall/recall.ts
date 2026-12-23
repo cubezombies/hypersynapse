@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type ParamsOf, type RecallItem, type Kind } from '@engram/protocol';
+import { PROTOCOL_VERSION, type ParamsOf, type RecallItem, type Kind } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { markUsed } from '../memory/memories.js';
 import { ftsQuery } from '../search/fts.js';

@@ -1,4 +1,4 @@
-import { BRAIN_FLAGS } from '@engram/protocol/constants';
+import { BRAIN_FLAGS } from '@hypersynapse/protocol/constants';
 import { DISTANCE, FOCAL, type Camera, type Size } from './camera.js';
 import type { BrainData } from './data.js';
 import { KIND_META } from './kinds.js';

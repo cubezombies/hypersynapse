@@ -7,8 +7,8 @@ import threading
 import time
 import unittest
 
-from engram_client import VaultError, VaultProcess
-from engram_client.process import key_hex
+from hypersynapse_client import VaultError, VaultProcess
+from hypersynapse_client.process import key_hex
 
 from .helpers import ROOT, SERVICE, fresh_dir, wait_until
 

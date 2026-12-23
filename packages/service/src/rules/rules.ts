@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES, type ParamsOf, type Kind } from '@engram/protocol';
+import { VaultError, ERROR_CODES, type ParamsOf, type Kind } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_SELECT, rowToMemory, requireMemory, setStatus, assertNoSecretInReason } from '../memory/memories.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';

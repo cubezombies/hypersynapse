@@ -1,4 +1,4 @@
-import type { Kind } from '@engram/protocol/constants';
+import type { Kind } from '@hypersynapse/protocol/constants';
 import { KIND_META } from './kinds.js';
 
 export type Shape = 'brain' | 'galaxy';

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Python app can use Engram with the same behaviour, guarantees and prompt text as a TypeScript app, shown by a small sample app that runs as a test.
+**Goal:** A Python app can use HyperSynapse with the same behaviour, guarantees and prompt text as a TypeScript app, shown by a small sample app that runs as a test.
 
 **Architecture:** `packages/client-py` is a plain standard-library package that starts and supervises the service and speaks its line protocol from threads. `AsyncVault` wraps the same code in a small thread pool. Two JSON files in `packages/protocol/fixtures` describe the prompt text and the method names; both clients are tested against them, so neither can drift.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Location `packages/client-py`, import name `engram_client`, Python 3.10 or later, **no dependencies**, tests included.
+- Location `packages/client-py`, import name `hypersynapse_client`, Python 3.10 or later, **no dependencies**, tests included.
 - Protocol stays 1.3.0, vault format 3. The service does not change.
 - The model side is always stored as untrusted and offers no user method.
 - Same behaviour as the TypeScript client: `hello`, host defaults after every start, 30 s request timeout, at most 3 restarts in 60 s with a delay of 250 ms × attempt, 2 s for a clean shutdown before a kill, no console window on Windows, no service left running if the app dies.
@@ -66,7 +66,7 @@
 ### Task 2: The Python package and the prompt text
 
 **Files:**
-- Create in `packages/client-py`: `pyproject.toml`, `README.md`, `engram_client/__init__.py`, `engram_client/py.typed`, `engram_client/errors.py`, `engram_client/prompt.py`, `tests/__init__.py`, `tests/helpers.py`, `tests/test_prompt.py`, `tests/test_protocol.py`
+- Create in `packages/client-py`: `pyproject.toml`, `README.md`, `hypersynapse_client/__init__.py`, `hypersynapse_client/py.typed`, `hypersynapse_client/errors.py`, `hypersynapse_client/prompt.py`, `tests/__init__.py`, `tests/helpers.py`, `tests/test_prompt.py`, `tests/test_protocol.py`
 - Modify: `package.json` (script `"test:py": "python -m unittest discover -s packages/client-py -t packages/client-py"`), `.gitignore` (`__pycache__/`, `*.egg-info/`)
 
 **Interfaces:**
@@ -79,9 +79,9 @@
 - [ ] **Step 1: Write failing tests:**
   - `test_shared_examples`: every case in `prompt-cases.json` gives `expected`, each in its own `subTest(name)`.
   - `test_constants_match_the_protocol`: `ERROR_CODES`, `PROTOCOL_VERSION` and `LINE_MAX_BYTES` equal `errors`, `protocolVersion` and `limits.lineMaxBytes` in `protocol.json`; `__version__` equals the root `package.json` version, also in `pyproject.toml`.
-  - `test_no_dependencies`: `pyproject.toml` has `dependencies = []`, and every import in `engram_client/*.py` (found with `ast`) is relative or in `sys.stdlib_module_names`.
+  - `test_no_dependencies`: `pyproject.toml` has `dependencies = []`, and every import in `hypersynapse_client/*.py` (found with `ast`) is relative or in `sys.stdlib_module_names`.
 - [ ] **Step 2:** Run `npm run test:py` → FAIL.
-- [ ] **Step 3: Implement.** `pyproject.toml`: setuptools backend, name `engram-client`, `requires-python = ">=3.10"`, no licence field yet (project 4 decides it). In `prompt.py` use only these patterns, never `\s` or `re.M`:
+- [ ] **Step 3: Implement.** `pyproject.toml`: setuptools backend, name `hypersynapse-client`, `requires-python = ">=3.10"`, no licence field yet (project 4 decides it). In `prompt.py` use only these patterns, never `\s` or `re.M`:
 
 ```python
 _WS = "\t\n\x0b\x0c\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"   # JavaScript's \s
@@ -96,7 +96,7 @@ _MEMORY = re.compile(r"<(/?memory)", re.IGNORECASE)
 ### Task 3: Starting and supervising the service from Python
 
 **Files:**
-- Create: `engram_client/process.py`, `tests/test_process.py`
+- Create: `hypersynapse_client/process.py`, `tests/test_process.py`
 
 **Interfaces:**
 - Consumes: Task 2; `packages/client-ts/test/fixtures/fake-service.mjs` (already language-neutral).
@@ -145,8 +145,8 @@ def key_hex(key) -> str | None      # 32 bytes or 64 hex characters, else VaultE
 ### Task 4: The Python API, encryption and asyncio
 
 **Files:**
-- Create: `engram_client/vault.py`, `engram_client/encrypt.py`, `engram_client/aio.py`, `tests/test_vault.py`, `tests/test_aio.py`
-- Modify: `engram_client/__init__.py`
+- Create: `hypersynapse_client/vault.py`, `hypersynapse_client/encrypt.py`, `hypersynapse_client/aio.py`, `tests/test_vault.py`, `tests/test_aio.py`
+- Modify: `hypersynapse_client/__init__.py`
 
 **Interfaces:**
 - Produces:
@@ -188,7 +188,7 @@ def encrypt_vault(*, command, args=(), vault_path, app_id, key, remove_plain_bac
   - `test_notes`: `add "The boiler code is 4711 blue"` then `ask "boiler"` prints that text inside `## Reference memories`; `learn` prints a prompt with `## Lessons learned`; no file in the data folder contains `boiler` or the password.
   - `test_wrong_password`: exits 1 with `Wrong password.`, no traceback, and the vault still opens with the right one.
 - [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3: Write the sample**, about 120 lines, commented for a reader who is new to Engram. The random 32-byte vault key is stored XORed with `hashlib.scrypt(password, salt=16 random bytes, n=2**15, r=8, p=1, maxmem=64 MiB, dklen=32)`: the standard library has no AES, and a one-time mask from a fresh salt is sound for a random key. A wrong password gives a wrong key, which the vault refuses with `KEY_WRONG`. Write `key.json` before the vault is created, through a temporary file and `os.replace`. Say in a comment that losing this file loses the notes, and that an app with a crypto library should use AES-GCM. `learn` records one experience with a takeaway, sends `feedback(helpful=True)` until `recall` returns it in `lessons` (at most 5 times), and prints the prompt.
-- [ ] **Step 4: Docs.** Guide: Python shown beside TypeScript in §2, a section "Using Engram from Python" (install from the folder, one dict or keywords, threads, `AsyncVault`, `from` needs the dict form, what the model/user split does in Python), and Python in §10. README: package row, `npm run test:py`, sample link. `"test:all"`: `npm test && npm run test:py`.
+- [ ] **Step 3: Write the sample**, about 120 lines, commented for a reader who is new to HyperSynapse. The random 32-byte vault key is stored XORed with `hashlib.scrypt(password, salt=16 random bytes, n=2**15, r=8, p=1, maxmem=64 MiB, dklen=32)`: the standard library has no AES, and a one-time mask from a fresh salt is sound for a random key. A wrong password gives a wrong key, which the vault refuses with `KEY_WRONG`. Write `key.json` before the vault is created, through a temporary file and `os.replace`. Say in a comment that losing this file loses the notes, and that an app with a crypto library should use AES-GCM. `learn` records one experience with a takeaway, sends `feedback(helpful=True)` until `recall` returns it in `lessons` (at most 5 times), and prints the prompt.
+- [ ] **Step 4: Docs.** Guide: Python shown beside TypeScript in §2, a section "Using HyperSynapse from Python" (install from the folder, one dict or keywords, threads, `AsyncVault`, `from` needs the dict form, what the model/user split does in Python), and Python in §10. README: package row, `npm run test:py`, sample link. `"test:all"`: `npm test && npm run test:py`.
 - [ ] **Step 5: Full check.** Everything on Python 3.14, then the same Python tests on 3.10 using python.org's portable 3.10 zip unpacked in `<scratch>\python310` (no installation; check its published checksum). `pip wheel --no-deps` of the package into scratch, and import it from there with `-I`. The TypeScript suites, typecheck, `npm run schema && npm run docs` → no unexpected diff.
-- [ ] **Step 6:** Commit `feat: python sample app and guide`. Update the graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.
+- [ ] **Step 6:** Commit `feat: python sample app and guide`. Update the graph: `GRAPHIFY_OUT=<scratch>\hypersynapse-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

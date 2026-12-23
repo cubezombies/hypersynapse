@@ -173,7 +173,7 @@ def create_vault(*, command: str | os.PathLike, args: Sequence[str] = (), vault_
                  key: Key | None = None, request_timeout: float = 30.0, max_restarts: int = 3,
                  on_log: Callable[[str], None] | None = None, defaults: Mapping[str, Any] | None = None,
                  cwd: str | os.PathLike | None = None) -> Vault:
-    """Open a vault, creating it when there is none. `command` is the Engram service. See `VaultProcess` for the rest."""
+    """Open a vault, creating it when there is none. `command` is the HyperSynapse service. See `VaultProcess` for the rest."""
     process = VaultProcess(command=command, args=args, vault_path=vault_path, app_id=app_id, key=key, request_timeout=request_timeout,
                            max_restarts=max_restarts, on_log=on_log, defaults=defaults, cwd=cwd)
     try:

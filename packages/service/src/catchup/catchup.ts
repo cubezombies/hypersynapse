@@ -1,4 +1,4 @@
-import type { ParamsOf, ResultOf } from '@engram/protocol';
+import type { ParamsOf, ResultOf } from '@hypersynapse/protocol';
 import { readMeta, writeMeta } from '../store/db.js';
 import { reflectedNews, waitingForUser } from '../reflection/settle.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';

@@ -1,4 +1,4 @@
-import type { Experience, Finder, Kind } from '@engram/protocol';
+import type { Experience, Finder, Kind } from '@hypersynapse/protocol';
 import { fromBlob } from '../embeddings/embeddings.js';
 import { wordTokens } from '../search/fts.js';
 import { readMeta, writeMeta } from '../store/db.js';

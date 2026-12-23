@@ -1,4 +1,4 @@
-//! The least a Rust app needs to talk to the Engram service: one JSON object per line over stdin and stdout.
+//! The least a Rust app needs to talk to the HyperSynapse service: one JSON object per line over stdin and stdout.
 //!
 //! It does not restart a service that has ended. An app that relies on the vault should, as the TypeScript and Python
 //! clients do.

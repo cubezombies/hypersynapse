@@ -1,11 +1,11 @@
 # Ready for any app: encryption, Python client, hosting anywhere — design
 
-Status: approved 2026-12-22. Project 3 of the Engram roadmap. Builds on v0.4.0.
+Status: approved 2026-12-22. Project 3 of the HyperSynapse roadmap. Builds on v0.4.0.
 
 ## 1. Why
 
-Engram is the memory, and the place to grow, for whatever model an app has. Today only a Node or Electron app
-can plug in easily, and the vault is a readable file. This project lets any app use Engram, including one
+HyperSynapse is the memory, and the place to grow, for whatever model an app has. Today only a Node or Electron app
+can plug in easily, and the vault is a readable file. This project lets any app use HyperSynapse, including one
 written in Python or hosted in Tauri, and one whose memories must stay private.
 
 ## 2. Scope
@@ -18,7 +18,7 @@ written in Python or hosted in Tauri, and one whose memories must stay private.
 
 **Non-goals**
 - Building anything into Kindred, VYRAXIS or another app. Each app connects in its own session.
-- Handling passwords, or recovering a lost key: Engram takes a finished key and never stores it.
+- Handling passwords, or recovering a lost key: HyperSynapse takes a finished key and never stores it.
 - Changing a key in place (§5.1 says why an app does not need it).
 - Publishing packages or the repository (project 4).
 
@@ -30,7 +30,7 @@ written in Python or hosted in Tauri, and one whose memories must stay private.
 
 ## 3. What was tested first
 
-Spike in `<scratch>\engram-enc-spike`, with `better-sqlite3-multiple-ciphers` 13.2.0 (MIT, prebuilt for
+Spike in `<scratch>\hypersynapse-enc-spike`, with `better-sqlite3-multiple-ciphers` 13.2.0 (MIT, prebuilt for
 Windows, macOS and Linux) on Node 26.3:
 
 | Check | Result |
@@ -49,7 +49,7 @@ Windows, macOS and Linux) on Node 26.3:
 - **A. An encrypted database engine (picked by the owner, subject to the test above):** covers search, write log
   and backups. Costs a native dependency.
 - B. Encrypt each memory's text: search stops working, or its index leaks the words.
-- C. Leave it out: apps with private data cannot use Engram.
+- C. Leave it out: apps with private data cannot use HyperSynapse.
 
 **One engine or two** *(my call)*: the new engine opens every vault, keyed or not. Two engines would mean two
 code paths to test for every feature.
@@ -84,13 +84,13 @@ library. Wrapping the Node client would force Node on every Python app.
 
 - One small module, `store/sqlite.ts`, is the only file that imports the engine. Everything else uses its types.
   Four places open a database today.
-- The native file ships **beside** the program as `engram-sqlite.node`. It is not unpacked at run time: loading
+- The native file ships **beside** the program as `hypersynapse-sqlite.node`. It is not unpacked at run time: loading
   code from a folder other programs can write to is a risk. If it is missing, the service says so and stops.
-- An app that bundles Engram must now copy two files instead of one.
+- An app that bundles HyperSynapse must now copy two files instead of one.
 
 ### 5.3 Python client
 
-- `packages/client-py`, import name `engram_client`, Python 3.10 or later, no dependencies.
+- `packages/client-py`, import name `hypersynapse_client`, Python 3.10 or later, no dependencies.
 - `create_vault(...)` gives `vault.model_api` and `vault.user_api`, with the same split and the same guarantee:
   the model side cannot reach a user method and is always stored as untrusted.
 - Safe to call from several threads. `AsyncVault` offers the same methods for async apps.
@@ -108,7 +108,7 @@ needed and closed when idle, all with the same `appId`. Copying a memory between
 ### 5.5 The vault window outside Electron
 
 - The window already needs only `window.vaultCall(method, params)`. The guide gains a Tauri section: a command
-  that forwards to the app's Engram client, given to the vault window and no other.
+  that forwards to the app's HyperSynapse client, given to the vault window and no other.
 - The window adds no new remote access and opens no port.
 
 ### 5.6 Sample app

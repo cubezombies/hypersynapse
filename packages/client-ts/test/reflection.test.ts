@@ -1,7 +1,7 @@
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { join, resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { runReflection, type ReflectionService, type ReflectionOptions } from '../src/reflection.js';
 import { createVault } from '../src/index.js';
 

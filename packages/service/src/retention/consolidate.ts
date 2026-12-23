@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES, type ParamsOf } from '@engram/protocol';
+import { VaultError, ERROR_CODES, type ParamsOf } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { writeMemory, setStatus, findMemory } from '../memory/memories.js';
 import { addLink } from '../memory/links.js';
@@ -57,7 +57,7 @@ function similarityGroups(ctx: Ctx, pool: Set<string>, min: number): Group[] {
   return groups;
 }
 
-/** Old unused memories the next sweep would archive, grouped by what they share (§7.7). Engram only groups. */
+/** Old unused memories the next sweep would archive, grouped by what they share (§7.7). HyperSynapse only groups. */
 export function retentionCandidates(ctx: Ctx, p: ParamsOf<'retention.candidates'>): { groups: Group[] } {
   const limit = p.limit ?? 10;
   const min = p.minGroupSize ?? 3;

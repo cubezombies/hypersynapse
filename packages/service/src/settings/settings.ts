@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import { SETTING_DEFAULTS, SETTING_KEYS, SettingValuesSchema, VaultError, ERROR_CODES, type SettingKey, type RecallWeights } from '@engram/protocol';
+import { SETTING_DEFAULTS, SETTING_KEYS, SettingValuesSchema, VaultError, ERROR_CODES, type SettingKey, type RecallWeights } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 

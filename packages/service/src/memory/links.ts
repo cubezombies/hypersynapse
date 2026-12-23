@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import { VaultError, ERROR_CODES, type Kind, type LinkType, type Link } from '@engram/protocol';
+import { VaultError, ERROR_CODES, type Kind, type LinkType, type Link } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { appendEvent } from '../events/events.js';

@@ -1,6 +1,6 @@
-# Integrating Engram into a host app
+# Integrating HyperSynapse into a host app
 
-This guide is for developers connecting an app to Engram. The examples are in TypeScript; §11 says what differs in Python. The protocol reference is
+This guide is for developers connecting an app to HyperSynapse. The examples are in TypeScript; §11 says what differs in Python. The protocol reference is
 [protocol.md](protocol.md), generated from `packages/protocol`.
 
 ## 1. Where the vault file lives
@@ -17,10 +17,10 @@ written by a newer format opens read-only.
 ## 2. Starting the service
 
 ```ts
-import { createVault, formatForPrompt } from '@engram/client';
+import { createVault, formatForPrompt } from '@hypersynapse/client';
 
 const vault = await createVault({
-  command: '<install dir>/engram-service.exe', // built by `npm run build:service`
+  command: '<install dir>/hypersynapse-service.exe', // built by `npm run build:service`
   vaultPath: join(userData, 'memory', 'vault.db'),
   appId: 'my-app',
   onLog: (line) => logger.debug(line)               // the service's stderr, one line at a time
@@ -32,7 +32,7 @@ the vault cannot be opened (for example `1004` when another process holds it). I
 unexpectedly, pending calls reject with code `-32603` and `data.reason: 'service exited'`, and the client
 restarts it, up to `maxRestarts` (default 3) within 60 s. After that it stays down and calls fail at once.
 
-**Ship two files, in the same folder:** `engram-service.exe` and `engram-sqlite.node`, both from
+**Ship two files, in the same folder:** `hypersynapse-service.exe` and `hypersynapse-sqlite.node`, both from
 `packages/service/dist`. They belong together: the program refuses an engine file from another build, so always
 replace both. In an Electron app keep them outside the asar archive (`extraResources`).
 
@@ -148,7 +148,7 @@ its other way to pass messages. Nothing is lost by that.
 
 The window opens on the brain, where every memory is a dot. It needs:
 
-- **A service with protocol 1.4 or later.** Ship the window and the service from the same Engram version.
+- **A service with protocol 1.4 or later.** Ship the window and the service from the same HyperSynapse version.
 - **Every method passed through.** If your bridge has a list of allowed methods, add `brain.page`, `brain.titles`,
   `brain.connections`, `brain.match`, `catchup.get` and `catchup.seen`. The bridge above passes them already.
 - **WebGL2 in the webview.** Without it the window says so and shows the memory list instead; everything else works.
@@ -235,7 +235,7 @@ the sources are archived by the policy. A lesson is protected by its kind, so th
 
 ## 8. Teaching your app
 
-Engram has no model of its own. Your app's model does the thinking, and Engram keeps what it learned: what
+HyperSynapse has no model of its own. Your app's model does the thinking, and HyperSynapse keeps what it learned: what
 worked, what failed and why, and which lessons keep proving useful. Three calls make the loop.
 
 ### Record one experience per finished task
@@ -289,7 +289,7 @@ that would change what you do next time. A failed task is often the one with the
 
 ### Check whether the lesson was already known
 
-If the takeaway closely matches an active lesson, Engram strengthens that lesson instead of storing a second
+If the takeaway closely matches an active lesson, HyperSynapse strengthens that lesson instead of storing a second
 one, and the reply says `lesson.reinforced: true`. The match compares wording and vectors, not meaning: a lesson
 that says the **opposite** in similar words can match too. When `reinforced` is true, compare `lesson.memory`
 with your takeaway. (A takeaway from `userApi.recordExperience` only ever strengthens a lesson the user wrote or
@@ -344,7 +344,7 @@ whatever the query.
 
 Your app is often open while nobody is using it. In that time its own model can go over the vault: find the lesson
 behind three similar failures, connect two memories that keep helping together, or notice that two of them
-disagree. Engram picks the memories and the question, your model answers, and Engram checks and stores the result.
+disagree. HyperSynapse picks the memories and the question, your model answers, and HyperSynapse checks and stores the result.
 
 ```ts
 const reflection = vault.startReflection({
@@ -381,7 +381,7 @@ defaults: { 'reflection.enabled': false, 'reflection.perDay': 5 }
 
 **What comes of it.** Everything is marked as coming from reflection and stays untrusted:
 
-| Answer | What Engram stores |
+| Answer | What HyperSynapse stores |
 |---|---|
 | a lesson or skill | a new memory with confidence 0.3, linked to what it came from. If the vault already has it, that one gets the new links instead |
 | a rule | a proposal, which the user approves or rejects. At most one a day, and never when any of the memories in the task came from outside |
@@ -490,7 +490,7 @@ they turn encryption on, and offer them a recovery copy of the key to keep somew
 ### Encrypting an existing vault
 
 ```ts
-import { encryptVault } from '@engram/client';
+import { encryptVault } from '@hypersynapse/client';
 
 await vault.close();
 const { plainBackups } = await encryptVault({ command, vaultPath, appId, key });
@@ -517,7 +517,7 @@ such remains, so for sensitive data offer encryption before the first memory is 
 - While the vault is open, its contents are in the memory of the service and of your app.
 - The file names, sizes and dates of the vault and its backups stay visible.
 
-## 11. Using Engram from Python
+## 11. Using HyperSynapse from Python
 
 Install the client from this repository. It needs Python 3.10 or later and has no dependencies of its own:
 
@@ -526,10 +526,10 @@ pip install ./packages/client-py
 ```
 
 ```python
-from engram_client import create_vault, format_for_prompt
+from hypersynapse_client import create_vault, format_for_prompt
 
 vault = create_vault(
-    command=install_dir / "engram-service.exe",
+    command=install_dir / "hypersynapse-service.exe",
     vault_path=user_data / "memory" / "vault.db",
     app_id="my-app",
     on_log=logger.debug,                              # the service's stderr, one line at a time
@@ -558,7 +558,7 @@ With asyncio, use `AsyncVault`. Every method is awaited, and the event loop is n
 restarts:
 
 ```python
-from engram_client import AsyncVault
+from hypersynapse_client import AsyncVault
 
 async with AsyncVault.open(command=service, vault_path=path, app_id="my-app") as vault:
     recalled = await vault.model_api.recall(query=user_message)
@@ -600,4 +600,4 @@ const vaultOf = (character: string) => {
   folder, each under its vault's name.
 - With encryption, give each vault its own key if one user must not open another's.
 - What everyone should know, such as a preference of the person behind all characters, has to be written to each vault.
-  Engram does not copy between them.
+  HyperSynapse does not copy between them.

@@ -1,4 +1,4 @@
-"""A small notes app with an encrypted Engram vault.
+"""A small notes app with an encrypted HyperSynapse vault.
 
     python notes.py add "The boiler code is 4711 blue"
     python notes.py ask boiler
@@ -18,9 +18,9 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY / "packages" / "client-py"))  # an app of your own installs the package instead
 
-from engram_client import ERROR_CODES, VaultError, create_vault, format_for_prompt  # noqa: E402
+from hypersynapse_client import ERROR_CODES, VaultError, create_vault, format_for_prompt  # noqa: E402
 
-SERVICE = REPOSITORY / "packages" / "service" / "dist" / ("engram-service.exe" if os.name == "nt" else "engram-service")
+SERVICE = REPOSITORY / "packages" / "service" / "dist" / ("hypersynapse-service.exe" if os.name == "nt" else "hypersynapse-service")
 
 
 def mask(password: str, salt: bytes) -> bytes:
@@ -84,9 +84,9 @@ def learn(vault) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Notes in an encrypted Engram vault.")
+    parser = argparse.ArgumentParser(description="Notes in an encrypted HyperSynapse vault.")
     parser.add_argument("--data", type=Path, default=Path("notes-data"), help="folder for the vault and its key file")
-    parser.add_argument("--service", type=Path, default=SERVICE, help="the Engram service program")
+    parser.add_argument("--service", type=Path, default=SERVICE, help="the HyperSynapse service program")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("add", help="keep a note").add_argument("text")
     commands.add_parser("ask", help="show what a model would be given").add_argument("question")

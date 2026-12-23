@@ -1,4 +1,4 @@
-import type { ReflectionTask } from '@engram/protocol';
+import type { ReflectionTask } from '@hypersynapse/protocol';
 import { attr, quarantine } from './formatForPrompt.js';
 
 const FORMS: Record<string, string> = {

@@ -1,4 +1,4 @@
-import { ERROR_CODES, VaultError, type Finder, type ParamsOf, type ResultOf } from '@engram/protocol';
+import { ERROR_CODES, VaultError, type Finder, type ParamsOf, type ResultOf } from '@hypersynapse/protocol';
 import { isProven } from '../learning/state.js';
 import { addLink, removeLink } from '../memory/links.js';
 import { findMemory, removeMemory, setStatus } from '../memory/memories.js';

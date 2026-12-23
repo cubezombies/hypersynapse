@@ -1,4 +1,4 @@
-import type { MethodName, ParamsOf, ResultOf } from '@engram/protocol';
+import type { MethodName, ParamsOf, ResultOf } from '@hypersynapse/protocol';
 
 declare global {
   interface Window {
@@ -9,7 +9,7 @@ declare global {
 export const hasBridge = (): boolean => typeof window.vaultCall === 'function';
 
 function call<M extends MethodName>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>> {
-  if (!hasBridge()) return Promise.reject(new Error('no Engram bridge'));
+  if (!hasBridge()) return Promise.reject(new Error('no HyperSynapse bridge'));
   return window.vaultCall!(method, params) as Promise<ResultOf<M>>;
 }
 

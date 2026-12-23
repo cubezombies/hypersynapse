@@ -1,5 +1,5 @@
 import type { Db } from '../store/sqlite.js';
-import type { EventType } from '@engram/protocol';
+import type { EventType } from '@hypersynapse/protocol';
 import { newId } from '../ids.js';
 
 /**

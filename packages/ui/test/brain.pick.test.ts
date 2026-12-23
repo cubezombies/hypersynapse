@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { KINDS } from '@engram/protocol/constants';
+import { KINDS } from '@hypersynapse/protocol/constants';
 import { HOME, project, flyTo, zoomAt } from '../src/brain/camera.js';
 import { position } from '../src/brain/layout.js';
 import { pick, inView, pivotAt, type Dots } from '../src/brain/pick.js';

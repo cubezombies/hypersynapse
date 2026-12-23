@@ -10,7 +10,7 @@ from concurrent.futures import Future
 from types import SimpleNamespace
 from unittest import mock
 
-from engram_client import AsyncVault, VaultError, aio
+from hypersynapse_client import AsyncVault, VaultError, aio
 
 from .helpers import ROOT, SERVICE, fresh_dir
 from .test_process import FAKE, alive
@@ -113,7 +113,7 @@ class Threads(unittest.TestCase):
         code = f"""
 import asyncio, sys
 sys.path.insert(0, {str(ROOT / "packages/client-py")!r})
-from engram_client import AsyncVault
+from hypersynapse_client import AsyncVault
 async def main():
     vault = await AsyncVault.open(**{FAKE!r}, vault_path={str(d / "plan.json")!r}, app_id="test", request_timeout=20)
     try: await asyncio.wait_for(vault.user_api.call("no answer"), 0.2)

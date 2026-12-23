@@ -1,7 +1,7 @@
 import time
 import unittest
 
-from engram_client import format_for_prompt, read_answer, reflection_prompt
+from hypersynapse_client import format_for_prompt, read_answer, reflection_prompt
 
 from .helpers import load
 

@@ -1,7 +1,7 @@
 import { writeFileSync, readFileSync, unlinkSync, statSync, readlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
-import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 
 /** An empty or unreadable lock this young may be one another process is still writing. */
 const UNREADABLE_GRACE_MS = 5000;

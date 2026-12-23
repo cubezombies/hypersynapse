@@ -158,7 +158,7 @@
 
 **Interfaces:**
 - Produces: `backupDir(vaultPath: string): string`; `takeBackup(ctx, vaultPath, now: Date): { file: string; bytes: number }`; `backupDue(vaultPath, now: Date): boolean`; `rotateBackups(vaultPath, keepDaily: number, keepWeekly: number): { removed: string[] }`; `listBackups(vaultPath): Array<{ file: string; at: string; bytes: number; kind: 'scheduled'|'before-restore'|'pre-migration' }>`; handlers `backup.now` `{}` → `{ file, bytes }`, `backup.list` `{}` → `{ items }` (read), `backup.restore` `{ file }` → `{ restoredFrom, savedCurrentAs }` (all user scope).
-- Restore contract: `file` must be a name returned by `backup.list` (no paths); the file must open as an Engram vault with this `appId` and format ≤ current; then the service copies the live vault to `<name>-before-restore-<stamp>.db`, closes, replaces the file (and removes stale `-wal`/`-shm`), reopens through `openVault` (migrating if older) and swaps `ctx.db`. Calls arriving during the swap wait on a promise the dispatcher awaits.
+- Restore contract: `file` must be a name returned by `backup.list` (no paths); the file must open as a HyperSynapse vault with this `appId` and format ≤ current; then the service copies the live vault to `<name>-before-restore-<stamp>.db`, closes, replaces the file (and removes stale `-wal`/`-shm`), reopens through `openVault` (migrating if older) and swaps `ctx.db`. Calls arriving during the swap wait on a promise the dispatcher awaits.
 
 - [ ] **Step 1: Write failing tests**:
   - `takeBackup writes a consistent copy into backups/` → opens as a vault with the same memory count.
@@ -255,4 +255,4 @@
 - [ ] **Step 1:** Add "Housekeeping and backups" to `docs/integration.md`: defaults option with an example, what is protected, the 24 h schedule, where backups live, the restore contract, consolidation flow with `modelApi.consolidationCandidates` / `consolidate`, and that the daily backup can pause calls for about a second.
 - [ ] **Step 2:** `npm run schema && npm run docs && npm test && npm run typecheck` → all PASS, typecheck 0 errors, `tmp/` has no test folders left.
 - [ ] **Step 3: Commit** `docs: housekeeping and backups`.
-- [ ] **Step 4:** Update the Engram graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.
+- [ ] **Step 4:** Update the HyperSynapse graph: `GRAPHIFY_OUT=<scratch>\hypersynapse-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

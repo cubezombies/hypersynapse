@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { Db, type Key } from '../store/sqlite.js';
-import { VaultError, ERROR_CODES } from '@engram/protocol';
+import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { isPlainDatabase, openVault, stamp, type OpenVault } from '../store/db.js';
 import { housekeepingIdle } from '../housekeeping/flight.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
@@ -120,17 +120,17 @@ function checkBackup(path: string, appId: string, key: Key | undefined): void {
   try {
     const plain = isPlainDatabase(path);
     if (key && plain) throw refuse('it is not encrypted, and this vault is');
-    if (!key && !plain) throw refuse('it is encrypted, or it is not an Engram vault');
+    if (!key && !plain) throw refuse('it is encrypted, or it is not a HyperSynapse vault');
     db = new Db(path, { readOnly: true, key });
     const meta = new Map((db.prepare('SELECT key, value FROM meta').all() as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
     if (meta.get('appId') !== appId) throw refuse(`it belongs to "${meta.get('appId') ?? 'no app'}"`);
     const format = Number(meta.get('formatVersion'));
     if (!Number.isInteger(format) || format < 1) throw refuse('it has no format version');
-    if (format > CURRENT_FORMAT) throw refuse('it was written by a newer version of Engram');
+    if (format > CURRENT_FORMAT) throw refuse('it was written by a newer version of HyperSynapse');
     db.prepare('SELECT 1 FROM memories LIMIT 1').get();
   } catch (error) {
     if (error instanceof VaultError) throw error;
-    throw refuse(key ? 'it was made with another key, or it is not an Engram vault' : 'it is not an Engram vault');
+    throw refuse(key ? 'it was made with another key, or it is not a HyperSynapse vault' : 'it is not a HyperSynapse vault');
   } finally {
     db?.close();
   }

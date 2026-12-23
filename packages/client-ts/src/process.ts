@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { PROTOCOL_VERSION, VaultError, ERROR_CODES, type ResultOf, type ParamsOf } from '@engram/protocol';
+import { PROTOCOL_VERSION, VaultError, ERROR_CODES, type ResultOf, type ParamsOf } from '@hypersynapse/protocol';
 import { RpcChannel } from './rpc.js';
 
 export interface VaultProcessOptions {
@@ -121,12 +121,12 @@ export class VaultProcess {
           this.info = info as ResultOf<'hello'>;
           // A service from before 1.3.0 ignores the key and would keep the vault readable.
           if (this.key && !this.info.encrypted) {
-            throw new VaultError(ERROR_CODES.INTERNAL, `this Engram service (${this.info.serviceVersion}) cannot encrypt a vault; update it`, { reason: 'no encryption' });
+            throw new VaultError(ERROR_CODES.INTERNAL, `this HyperSynapse service (${this.info.serviceVersion}) cannot encrypt a vault; update it`, { reason: 'no encryption' });
           }
           if (this.opts.defaults && Object.keys(this.opts.defaults).length) {
             // A vault that cannot take them (read-only, say) still opens: the defaults are a preference.
             await rpc.call('settings.defaults', { values: this.opts.defaults })
-              .catch((error) => this.opts.onLog?.(`engram: host defaults were not applied: ${(error as Error).message}`));
+              .catch((error) => this.opts.onLog?.(`hypersynapse: host defaults were not applied: ${(error as Error).message}`));
           }
           this.state = 'ready';
           if (!settled) { settled = true; resolve(); }

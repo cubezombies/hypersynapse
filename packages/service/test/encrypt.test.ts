@@ -45,7 +45,7 @@ function contents(path: string, key?: string): Record<string, unknown[]> {
   } finally { db.close(); }
 }
 
-/** A copy made the way Engram makes its own: a plain file copy would still be in write-log mode. */
+/** A copy made the way HyperSynapse makes its own: a plain file copy would still be in write-log mode. */
 function copyVault(from: string, to: string, key?: string): void {
   const db = new Db(from, { key });
   db.prepare('VACUUM INTO ?').run(to);
@@ -131,7 +131,7 @@ test('an open vault, another app\'s, an encrypted one and anything else are refu
   writeFileSync(text, '');
   const locked = join(dirname(path), 'locked.db');
   open(locked, KEY).vault.close();
-  const cases = [[path, 'kindred', KEY, /belongs to "vy"/], [locked, 'vy', KEY, /already encrypted/], [locked, 'vy', OTHER, /does not open/], [other, 'vy', KEY, /not an Engram vault/], [text, 'vy', KEY, /not an Engram vault/]] as const;
+  const cases = [[path, 'kindred', KEY, /belongs to "vy"/], [locked, 'vy', KEY, /already encrypted/], [locked, 'vy', OTHER, /does not open/], [other, 'vy', KEY, /not a HyperSynapse vault/], [text, 'vy', KEY, /not a HyperSynapse vault/]] as const;
   for (const [file, app, key, message] of cases) {
     const before = readFileSync(file);
     const e = catchErr(() => encryptVault(file, app, key));
@@ -183,7 +183,7 @@ test('plain backups are listed, and removed only when asked', () => {
   expect(readdirSync(dir).length + readdirSync(backupDir(path)).length).toBe(count - 3);
 });
 
-test('an old backup that cannot be read does not turn a finished encryption into a failure', () => {
+test('an old backup that cannot be read does not turn a finished encryption into a failure', (t) => {
   const path = plainVault();
   const { vault, ctx } = open(path);
   const locked = join(backupDir(path), takeBackup(ctx, new Date(Date.UTC(2026, 0, 1))).file);
@@ -193,7 +193,10 @@ test('an old backup that cannot be read does not turn a finished encryption into
   const icacls = (...args: string[]) => execFileSync('icacls', [locked, ...args], { stdio: 'ignore', windowsHide: true });
   if (process.platform === 'win32') icacls('/deny', '*S-1-1-0:(RD)'); else chmodSync(locked, 0);
   try {
-    expect(() => readFileSync(locked)).toThrow();
+    // An administrator may read it anyway (GitHub's Windows machines do): then there is nothing to test.
+    let readable = true;
+    try { readFileSync(locked); } catch { readable = false; }
+    t.skip(readable, 'this account can read every file');
     expect(encryptVault(path, 'vy', KEY, { removePlainBackups: true })).toEqual({ encrypted: true, plainBackups: [locked], removed: [] });
   } finally {
     if (process.platform === 'win32') icacls('/remove:d', '*S-1-1-0'); else chmodSync(locked, 0o600);

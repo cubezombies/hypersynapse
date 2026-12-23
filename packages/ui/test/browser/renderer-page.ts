@@ -1,4 +1,4 @@
-import { KINDS, STATUSES } from '@engram/protocol/constants';
+import { KINDS, STATUSES } from '@hypersynapse/protocol/constants';
 import { createRenderer, type Scene } from '../../src/brain/renderer.js';
 import { HOME } from '../../src/brain/camera.js';
 import { position } from '../../src/brain/layout.js';

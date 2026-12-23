@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
-import { SETTING_DEFAULTS } from '@engram/protocol';
+import { SETTING_DEFAULTS } from '@hypersynapse/protocol';
 import { vaultCtx } from './memHarness.js';
 import { settingsHandlers, getSetting } from '../src/settings/settings.js';
 import type { Ctx } from '../src/rpc/dispatch.js';

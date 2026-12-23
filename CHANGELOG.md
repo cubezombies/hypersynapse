@@ -1,11 +1,16 @@
 # Changelog
 
-Engram follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
+HyperSynapse follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
 any version since 0.1.0 open in every later one.
 
-## Unreleased
+## 0.8.0 (2026-12-22)
 
-- A Python client, `engram-client`, with the same behaviour as the TypeScript one, `AsyncVault` for asyncio, and a sample
+- The project is now called HyperSynapse. It was Engram until 0.7.0. The names an app uses changed with it: the program is
+  `hypersynapse-service` with `hypersynapse-sqlite.node` beside it, and the TypeScript client is `@hypersynapse/client`.
+  Vaults, backups and keys are untouched, and exports made by earlier versions still import.
+- On Linux and macOS, an encrypted vault cut down to a few bytes is reported as damaged. Before, a new vault was started over
+  it.
+- A Python client, `hypersynapse-client`, with the same behaviour as the TypeScript one, `AsyncVault` for asyncio, and a sample
   app.
 - An example of the vault window in a Tauri app, and guide sections on Tauri and on several vaults in one app.
 - Release files with checksums: the service with the vault window, and a package for each client.
@@ -32,7 +37,7 @@ any version since 0.1.0 open in every later one.
 ## 0.5.0 (2026-12-22)
 
 - Encrypted vaults: an optional key for the vault, its write log and its backups, and `encryptVault` for existing ones.
-- The service now needs `engram-sqlite.node` beside it.
+- The service now needs `hypersynapse-sqlite.node` beside it.
 
 ## 0.4.0 (2026-12-22)
 

@@ -1,4 +1,4 @@
-import type { ParamsOf, ResultOf, MethodName } from '@engram/protocol';
+import type { ParamsOf, ResultOf, MethodName } from '@hypersynapse/protocol';
 import { runReflection, type Reflection, type ReflectionOptions } from './reflection.js';
 import { VaultProcess, type VaultProcessOptions } from './process.js';
 

@@ -1,4 +1,4 @@
-import type { ResultOf } from '@engram/protocol';
+import type { ResultOf } from '@hypersynapse/protocol';
 
 export type RecallResult = ResultOf<'recall'>;
 

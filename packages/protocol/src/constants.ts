@@ -4,7 +4,7 @@ export const FORMAT_VERSION = 4;
 export const KINDS = ['rule', 'preference', 'knowledge', 'skill', 'episode', 'lesson', 'goal', 'entity', 'source'] as const;
 export const STATUSES = ['active', 'proposed', 'superseded', 'archived'] as const;
 export const ORIGINS = ['user', 'model', 'import'] as const;
-/** Who made a change: the three origins, plus Engram's own retention policy. */
+/** Who made a change: the three origins, plus HyperSynapse's own retention policy. */
 export const ACTORS = ['user', 'model', 'import', 'policy'] as const;
 /** Kinds housekeeping never archives or deletes, whatever the settings say. */
 export const PROTECTED_KINDS = ['rule', 'preference', 'lesson', 'goal'] as const;

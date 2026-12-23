@@ -1,4 +1,4 @@
-// Build the standalone service: dist/engram-service(.exe) and, beside it, dist/engram-sqlite.node (the database
+// Build the standalone service: dist/hypersynapse-service(.exe) and, beside it, dist/hypersynapse-sqlite.node (the database
 // engine's native code, which an app must ship together with the program). Bundle src/main.ts to one CommonJS file, then wrap it in a Node single
 // executable (Node 25.5+ `--build-sea`, no postject step).
 import { build } from 'esbuild';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = resolve(here, '..');
 const dist = join(pkg, 'dist');
-const exe = join(dist, process.platform === 'win32' ? 'engram-service.exe' : 'engram-service');
+const exe = join(dist, process.platform === 'win32' ? 'hypersynapse-service.exe' : 'hypersynapse-service');
 
 mkdirSync(dist, { recursive: true });
 rmSync(exe, { force: true });
@@ -20,7 +20,7 @@ rmSync(exe, { force: true });
 // The engine's prebuilt file for this platform. The program only loads the exact file it was built with.
 const engineRoot = resolve(dirname(createRequire(import.meta.url).resolve('better-sqlite3-multiple-ciphers')), '..');
 const engine = join(engineRoot, 'prebuilds', `${process.platform}-${process.arch}.node`);
-copyFileSync(engine, join(dist, 'engram-sqlite.node'));
+copyFileSync(engine, join(dist, 'hypersynapse-sqlite.node'));
 const engineHash = createHash('sha256').update(readFileSync(engine)).digest('hex');
 
 const common = {
@@ -42,11 +42,11 @@ await build({ ...common, entryPoints: [join(pkg, 'src', 'store', 'checkpoint-wor
 const config = join(pkg, 'sea-config.json');
 writeFileSync(config, JSON.stringify({
   main: join('dist', 'service.cjs'),
-  output: join('dist', process.platform === 'win32' ? 'engram-service.exe' : 'engram-service'),
+  output: join('dist', process.platform === 'win32' ? 'hypersynapse-service.exe' : 'hypersynapse-service'),
   disableExperimentalSEAWarning: true,
   useCodeCache: false,
   assets: { 'checkpoint-worker': join('dist', 'checkpoint-worker.cjs') }
 }, null, 2) + '\n');
 
 execFileSync(process.execPath, ['--build-sea', config], { cwd: pkg, stdio: 'inherit' });
-console.log(`built ${exe} and engram-sqlite.node`);
+console.log(`built ${exe} and hypersynapse-sqlite.node`);

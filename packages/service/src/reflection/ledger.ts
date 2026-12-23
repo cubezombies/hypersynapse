@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Finder } from '@engram/protocol';
+import type { Finder } from '@hypersynapse/protocol';
 import { newId } from '../ids.js';
 import { readMeta, writeMeta } from '../store/db.js';
 import type { Ctx } from '../rpc/dispatch.js';

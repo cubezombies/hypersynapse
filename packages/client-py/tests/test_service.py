@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-from engram_client import VaultError
+from hypersynapse_client import VaultError
 
 from .helpers import ROOT, SERVICE, fresh_dir, wait_until
 from .test_process import KEY, alive
@@ -122,7 +122,7 @@ class RealService(_Base):
         code = """
             import sys, json, time
             sys.path.insert(0, sys.argv[1])
-            from engram_client import VaultProcess
+            from hypersynapse_client import VaultProcess
             s = json.loads(sys.argv[2])
             p = VaultProcess(**s, app_id="test")
             p.start()

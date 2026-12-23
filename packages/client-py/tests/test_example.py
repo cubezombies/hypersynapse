@@ -5,7 +5,7 @@ import unittest
 
 from .helpers import ROOT, fresh_dir
 
-SERVICE = ROOT / "packages/service/dist" / ("engram-service.exe" if os.name == "nt" else "engram-service")
+SERVICE = ROOT / "packages/service/dist" / ("hypersynapse-service.exe" if os.name == "nt" else "hypersynapse-service")
 SECRET = "correct horse"
 
 

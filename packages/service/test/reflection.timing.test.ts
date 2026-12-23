@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { appendFileSync } from 'node:fs';
-import { FINDERS } from '@engram/protocol';
+import { FINDERS } from '@hypersynapse/protocol';
 import { reflectVault } from './reflectHarness.js';
 import { find } from '../src/reflection/finders.js';
 import { toBlob } from '../src/embeddings/embeddings.js';

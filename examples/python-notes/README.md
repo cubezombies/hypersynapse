@@ -1,6 +1,6 @@
 # python-notes
 
-A small notes app with an encrypted Engram vault, in one file. It shows how to keep the vault's key behind a password,
+A small notes app with an encrypted HyperSynapse vault, in one file. It shows how to keep the vault's key behind a password,
 what the user writes and what a model writes, and how a lesson earns its place in the prompt.
 
 You need Python 3.10 or later and the service, built once from the repository's folder:

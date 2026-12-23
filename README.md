@@ -1,10 +1,10 @@
 <div align="center">
 
-# Engram
+# HyperSynapse
 
 **A private, local memory for apps built on language models.**
 
-![Version](https://img.shields.io/badge/version-0.7.0-3b82f6)
+![Version](https://img.shields.io/badge/version-0.8.0-3b82f6)
 ![Protocol](https://img.shields.io/badge/protocol-1.5.0-6366f1)
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
@@ -18,11 +18,11 @@
 
 </div>
 
-Language models forget everything between conversations. Engram lets your app's model remember what the user asked for,
+Language models forget everything between conversations. HyperSynapse lets your app's model remember what the user asked for,
 what it learned along the way, and which approaches worked or failed. Each app gets its own vault, which is a single
-file on the user's machine. Engram doesn't include a model, so you keep using whichever one your app already has.
+file on the user's machine. HyperSynapse doesn't include a model, so you keep using whichever one your app already has.
 
-![The vault window: every memory is a dot in the shape of a brain, coloured by kind, with a Catch up panel beside it that shows what reflection found](docs/images/brain-and-catch-up.jpg)
+![The vault window: every memory is a dot in the shape of a brain, coloured by kind, with a Catch up panel beside it that shows what reflection found](docs/images/hypersynapse-brain.jpg)
 
 ## What it does
 
@@ -39,9 +39,9 @@ shouldn't read them as instructions.
 
 The service talks to your app over stdin and stdout. It opens no port and sends nothing over the network. You can also
 give a vault a key, and then the vault, its write log and its backups can't be read without it. If a memory contains a
-kind of credential Engram recognises, it isn't stored at all.
+kind of credential HyperSynapse recognises, it isn't stored at all.
 
-Engram makes a backup every day and can restore from any of them. Memories nobody uses get archived, and you can choose
+HyperSynapse makes a backup every day and can restore from any of them. Memories nobody uses get archived, and you can choose
 to have them deleted later.
 
 Your users can look through all of this in the vault window. It opens on a brain where every memory is a dot, and you
@@ -49,16 +49,16 @@ can zoom in until a single dot is easy to click. You can replay how it grew from
 app learned and used since you last looked. Each memory shows where it came from, what it's linked to and how it has
 changed.
 
-![The list view, with one proven lesson open](docs/images/memories-list.png)
+![The list view, with one proven lesson open](docs/images/hypersynapse-list.png)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  M[Your app's model] -->|recall · record · feedback| C[Engram client]
+  M[Your app's model] -->|recall · record · feedback| C[HyperSynapse client]
   U[The user] -->|approve · edit · restore| W[Vault window]
   W --> C
-  C <-->|JSON lines over stdin/stdout| S[engram-service]
+  C <-->|JSON lines over stdin/stdout| S[hypersynapse-service]
   S <--> V[(Vault file)]
 ```
 
@@ -67,7 +67,7 @@ stored as untrusted. `userApi` is for the vault window and any other code the us
 
 ## Quick start
 
-Engram isn't on a package registry yet. The [releases](https://github.com/cubezombies/engram/releases) have the service
+HyperSynapse isn't on a package registry yet. The [releases](https://github.com/cubezombies/hypersynapse/releases) have the service
 with the vault window for Windows, and a package for each client. The programs aren't code-signed, so Windows may show a
 warning the first time one runs. Compare your download with `SHA256SUMS.txt` first (`Get-FileHash` in PowerShell).
 
@@ -75,19 +75,19 @@ To build it yourself, you need Node 25.5 or later:
 
 ```sh
 npm install
-npm run build:service   # packages/service/dist: engram-service(.exe) and engram-sqlite.node
-npm run build:client    # packages/client-ts/dist/engram-client.cjs
+npm run build:service   # packages/service/dist: hypersynapse-service(.exe) and hypersynapse-sqlite.node
+npm run build:client    # packages/client-ts/dist/hypersynapse-client.cjs
 npm run build:ui        # packages/ui/dist
 ```
 
-Keep `engram-service` and `engram-sqlite.node` in the same folder when you ship them. Then, in your app (this is TypeScript;
+Keep `hypersynapse-service` and `hypersynapse-sqlite.node` in the same folder when you ship them. Then, in your app (this is TypeScript;
 the same in Python is [below](#in-python)):
 
 ```ts
-import { createVault, formatForPrompt } from '@engram/client';
+import { createVault, formatForPrompt } from '@hypersynapse/client';
 
 const vault = await createVault({
-  command: 'path/to/engram-service.exe',
+  command: 'path/to/hypersynapse-service.exe',
   vaultPath: 'path/to/your/app-data/vault.db',
   appId: 'my-app'
   // key: 32 random bytes, to encrypt the vault (guide, §10)
@@ -115,9 +115,9 @@ pip install ./packages/client-py
 ```
 
 ```python
-from engram_client import create_vault, format_for_prompt
+from hypersynapse_client import create_vault, format_for_prompt
 
-with create_vault(command="path/to/engram-service.exe", vault_path="path/to/your/app-data/vault.db", app_id="my-app") as vault:
+with create_vault(command="path/to/hypersynapse-service.exe", vault_path="path/to/your/app-data/vault.db", app_id="my-app") as vault:
     recalled = vault.model_api.recall(query=user_message, tokenBudget=2000)
     memory_block = format_for_prompt(recalled)
 ```
@@ -132,8 +132,8 @@ and how to teach your app's model to use its memory.
 | Package | What it is |
 |---|---|
 | [`packages/service`](packages/service) | The vault service (SQLite), built into one program with its database engine beside it |
-| [`packages/client-ts`](packages/client-ts) | `@engram/client`: starts the service, restarts it if it fails, and formats memories for the prompt |
-| [`packages/client-py`](packages/client-py) | `engram-client`: the same for Python, without dependencies |
+| [`packages/client-ts`](packages/client-ts) | `@hypersynapse/client`: starts the service, restarts it if it fails, and formats memories for the prompt |
+| [`packages/client-py`](packages/client-py) | `hypersynapse-client`: the same for Python, without dependencies |
 | [`packages/ui`](packages/ui) | The vault window: a static page your app hosts |
 | [`packages/protocol`](packages/protocol) | The protocol's methods, limits and error codes, shared by all of the above |
 | [`examples/tauri-window`](examples/tauri-window) | The vault window in a small Tauri app |
@@ -141,7 +141,7 @@ and how to teach your app's model to use its memory.
 
 ## Status
 
-Engram is still young, so expect the API to change before 1.0.
+HyperSynapse is still young, so expect the API to change before 1.0.
 
 | | |
 |---|---|
@@ -168,5 +168,5 @@ brought. The design notes are in [docs/superpowers/specs](docs/superpowers/specs
 
 ## Licence
 
-Engram is released under the [Apache License 2.0](LICENSE). The programs contain the work of others, listed in
+HyperSynapse is released under the [Apache License 2.0](LICENSE). The programs contain the work of others, listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). To report a security problem, see [SECURITY.md](SECURITY.md).

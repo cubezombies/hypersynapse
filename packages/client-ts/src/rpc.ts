@@ -1,4 +1,4 @@
-import { VaultError, ERROR_CODES, LIMITS } from '@engram/protocol';
+import { VaultError, ERROR_CODES, LIMITS } from '@hypersynapse/protocol';
 
 interface Pending { resolve(v: unknown): void; reject(e: unknown): void; timer: NodeJS.Timeout }
 

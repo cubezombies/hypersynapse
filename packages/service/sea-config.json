@@ -1,6 +1,6 @@
 {
   "main": "dist\\service.cjs",
-  "output": "dist\\engram-service.exe",
+  "output": "dist\\hypersynapse-service.exe",
   "disableExperimentalSEAWarning": true,
   "useCodeCache": false,
   "assets": {

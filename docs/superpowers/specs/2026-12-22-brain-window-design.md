@@ -5,7 +5,7 @@ Next after it: idle reflection (its own design), then the Python client.
 
 ## 1. Intent
 
-Engram is the memory and "neural net" of an app's model. Today its window is a list with a graph that breaks down
+HyperSynapse is the memory and "neural net" of an app's model. Today its window is a list with a graph that breaks down
 beyond a few groups. The owner wants to *see* the mind: a living 3D brain, and beside it a plain account of what
 it has been doing. Both matter equally. A prototype (outside the repo) settled the look, and the owner loves it.
 One complaint came back, that single memories could not be picked out of a crowd, and the prototype now solves it.
@@ -47,7 +47,7 @@ brain replaces the Graph view. The prototype is a reference: the code is rewritt
 ## 5. What you see
 
 ```
-┌ Engram   Brain  Memories  Timeline  Rules  Settings     [search…]  [+ New]  [Catch up ·3] ┐
+┌ HyperSynapse   Brain  Memories  Timeline  Rules  Settings     [search…]  [+ New]  [Catch up ·3] ┐
 ├────────────┬──────────────────────────────────────────────┬──────────────────────────────┤
 │ Kinds      │                                              │ Since Tuesday 18:40          │
 │ ● Rules  12│                  · ·:·:··                    │ NEEDS YOU (3)                │
@@ -171,7 +171,7 @@ the window writes the words. Without `since` it uses the stored time.
 Live updates use the existing `events.list`, polled every 2 seconds while the window is visible and not at all while
 hidden. *(my call)* On return it catches up in one request; if more than 1,000 events are waiting, it reloads.
 
-An older service without these methods shows the Memories list and a line saying the app's Engram needs an update.
+An older service without these methods shows the Memories list and a line saying the app's HyperSynapse needs an update.
 
 ## 9. Loading, speed and failure
 

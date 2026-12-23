@@ -1,5 +1,5 @@
-import { KINDS, STATUSES, TRUST } from '@engram/protocol/constants';
-import type { GraphFilters } from '@engram/protocol';
+import { KINDS, STATUSES, TRUST } from '@hypersynapse/protocol/constants';
+import type { GraphFilters } from '@hypersynapse/protocol';
 import { el } from '../text.js';
 
 export interface FiltersHandle { get(): GraphFilters; element: HTMLElement; search: HTMLInputElement }

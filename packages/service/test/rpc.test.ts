@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from '@engram/protocol';
+import { PROTOCOL_VERSION } from '@hypersynapse/protocol';
 import { test, expect, afterEach } from 'vitest';
 import { harness, type Harness } from './rpcHarness.js';
 

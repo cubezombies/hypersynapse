@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Engram's window opens on a living 3D brain of up to 50,000 clickable memories, with a Catch up panel beside it.
+**Goal:** HyperSynapse's window opens on a living 3D brain of up to 50,000 clickable memories, with a Catch up panel beside it.
 
 **Architecture:** The service gains six additive methods (protocol 1.4.0) that serve compact columns and a counted "since last time" summary. The window keeps those columns in typed arrays; position, camera and picking are pure functions, and one module talks to WebGL2. The brain replaces the Graph view, and Cytoscape is removed.
 
@@ -10,7 +10,7 @@
 
 **Spec:** docs/superpowers/specs/2026-12-22-brain-window-design.md
 
-**Prototype (reference, not in the repo):** `<scratch>/engram-brain/index.html`. Its shaders (`P`, `Q`), `brainPoint`, `place`, `zoomAt`, `flyTo`, `pile`, `aim` and `labels` are what the owner approved. Match how they look and behave; rewrite them typed and split up.
+**Prototype (reference, not in the repo):** `<scratch>/hypersynapse-brain/index.html`. Its shaders (`P`, `Q`), `brainPoint`, `place`, `zoomAt`, `flyTo`, `pile`, `aim` and `labels` are what the owner approved. Match how they look and behave; rewrite them typed and split up.
 
 ## Global Constraints
 
@@ -246,7 +246,7 @@ export function createRenderer(canvas: HTMLCanvasElement, onLost: (fatal: boolea
 export interface Quality { scale: 1 | 0.75 | 0.5; glow: boolean }
 export function nextQuality(q: Quality, slowForMs: number): Quality;
 // driver.ts
-export function findBrowser(): string | null;         // ENGRAM_BROWSER, then the usual Edge and Chrome paths
+export function findBrowser(): string | null;         // HYPERSYNAPSE_BROWSER, then the usual Edge and Chrome paths
 export interface Page { eval<T>(js: string): Promise<T>; mouse(type, x, y, opts?): Promise<void>; key(key: string): Promise<void>;
   wheel(x, y, dy): Promise<void>; media(f: { theme?; reducedMotion? }): Promise<void>; size(w, h): Promise<void>;
   screenshot(file: string): Promise<void>; errors: string[]; close(): Promise<void> }
@@ -352,7 +352,7 @@ Shell: the top bar holds the vault name, the views (Brain, Memories, Timeline, R
 
 - [ ] **Step 1: Write failing tests** in `shell.test.ts` (jsdom, renderer mocked):
   - `'opens on the brain with catch up beside it'`.
-  - `'an older service shows the list and says so'`: `hello` gives `1.3.0` → Memories view, the text `This app's Engram is too old for the brain view. Update the app to see it.`, and no `brain.*` or `catchup.*` call.
+  - `'an older service shows the list and says so'`: `hello` gives `1.3.0` → Memories view, the text `This app's HyperSynapse is too old for the brain view. Update the app to see it.`, and no `brain.*` or `catchup.*` call.
   - `'without WebGL2 the list takes the centre and catch up still works'`: text `The brain needs WebGL2, which is not available here. Showing the list instead.`
   - `'leaving the brain stops polling, coming back resumes it'`.
   - `'an answer for a view that was left is dropped'`.
@@ -361,7 +361,7 @@ Shell: the top bar holds the vault name, the views (Brain, Memories, Timeline, R
   - `'undoing a sweep reloads the brain'`.
 - [ ] **Step 2: Run** the file. Expected: FAIL.
 - [ ] **Step 3: Implement** the shell. Below 900 px the side panels are drawers with a button each, closed by `Escape` with focus returned; Catch up starts open.
-- [ ] **Step 4: Remove the old graph:** delete the files listed, then `npm uninstall -w @engram/ui cytoscape cytoscape-fcose`. `grep -rn cytoscape packages --include=*.ts --include=package.json` prints nothing.
+- [ ] **Step 4: Remove the old graph:** delete the files listed, then `npm uninstall -w @hypersynapse/ui cytoscape cytoscape-fcose`. `grep -rn cytoscape packages --include=*.ts --include=package.json` prints nothing.
 - [ ] **Step 5: Extend `window.test.ts`** and make it pass:
   - `'clicking a dot opens that memory'`: search for a chosen title and choose the hit, wait for `data-camera`, compute the pixel with `project`, press `Escape`, click the pixel → the detail heading is that title.
   - `'the keyboard alone opens a memory'`: Tab to the canvas, `Enter`, arrow down, `Enter`.
@@ -381,11 +381,11 @@ Shell: the top bar holds the vault name, the views (Brain, Memories, Timeline, R
   Add `'100,000 memories still load completely and stay usable'`: `loaded` is reached, `count` is 100,000, a sampled dot opens at 40×, `errors` is `[]`. It prints its times and has no speed target.
 - [ ] **Step 2: Run it** by itself. Expected: PASS. If loading is too slow, move placement into slices of 2,000 per frame before touching the limits.
 - [ ] **Step 3: Documents.** README: the brain window in the feature list, with the screenshot, and any mention of the old graph corrected. `docs/integration.md`: a host needs service protocol 1.4 for the brain, the page needs WebGL2, `vaultCall` must pass the six new methods to `userApi`, and the CSP is unchanged.
-- [ ] **Step 4: Full checks:** typecheck; service, client + protocol and UI suites in parallel; then the `50,000` tests alone; the service suite once more with `ENGRAM_TEST_KEY=1`; `npm run build:client`, `build:ui`, `build:service`; the packaged-service smoke test. Expected: all pass, and skips only where a tool is missing, each named in the report.
+- [ ] **Step 4: Full checks:** typecheck; service, client + protocol and UI suites in parallel; then the `50,000` tests alone; the service suite once more with `HYPERSYNAPSE_TEST_KEY=1`; `npm run build:client`, `build:ui`, `build:service`; the packaged-service smoke test. Expected: all pass, and skips only where a tool is missing, each named in the report.
 - [ ] **Step 5: Look at it.** Screenshots of the built window at 20, 1,200 and 50,000 memories, dark and light, desktop and 700 px. Compare them with the prototype and fix what differs without reason.
 - [ ] **Step 6: Commit** `test: the brain at 50,000 memories; docs`.
 
 ## After the last task
 
-- Update the knowledge graph outside the repo (`GRAPHIFY_OUT='<scratch>\engram-graph\graphify-out'`).
+- Update the knowledge graph outside the repo (`GRAPHIFY_OUT='<scratch>\hypersynapse-graph\graphify-out'`).
 - The owner looks at it on the real PC before any release. A weaker machine stays untested, and the report says so.

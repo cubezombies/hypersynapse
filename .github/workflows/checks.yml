@@ -17,7 +17,7 @@ jobs:
         include:
           - os: windows-latest
           - os: ubuntu-latest
-            untested: true # nobody has used Engram there yet: a failure tells us something, and blocks nothing
+            untested: true # nobody has used HyperSynapse there yet: a failure tells us something, and blocks nothing
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.untested || false }}
     timeout-minutes: 20

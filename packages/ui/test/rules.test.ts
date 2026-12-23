@@ -78,5 +78,5 @@ test('index.html carries the strict CSP', () => {
 test('missing bridge shows the host message', async () => {
   delete (window as any).vaultCall;
   await boot();
-  expect(document.body.textContent).toContain('must be opened by an app with a Engram');
+  expect(document.body.textContent).toContain('must be opened by an app with a HyperSynapse');
 });

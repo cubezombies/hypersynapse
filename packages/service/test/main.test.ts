@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from '@engram/protocol';
+import { PROTOCOL_VERSION } from '@hypersynapse/protocol';
 import { test, expect } from 'vitest';
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -30,7 +30,7 @@ test('main.ts end-to-end: hello then shutdown', async () => {
   expect(responses.find((x) => x.id === 1).result).toMatchObject({ protocolVersion: PROTOCOL_VERSION, appId: 'test' });
   expect(responses.find((x) => x.id === 2).result).toEqual({ ok: true });
   // stderr carries only the service's own log lines.
-  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[engram\] /);
+  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[hypersynapse\] /);
 }, 30000);
 
 test('missing arguments → usage on stderr, exit 2', async () => {
@@ -54,7 +54,7 @@ test('a fatal open leaves no stack trace on stderr', async () => {
   await run(['--vault', vault, '--app', 'vy'], [JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'shutdown', params: {} })]);
   const r = await run(['--vault', vault, '--app', 'kindred'], []);
   expect(r.code).toBe(1);
-  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[engram\] /);
+  for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[hypersynapse\] /);
 }, 30000);
 
 // Vault hygiene, Task 7: the service runs housekeeping by itself after the handshake.

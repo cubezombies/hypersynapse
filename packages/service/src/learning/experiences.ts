@@ -1,5 +1,5 @@
-import type { Experience, Memory, ParamsOf } from '@engram/protocol';
-import { LIMITS } from '@engram/protocol';
+import type { Experience, Memory, ParamsOf } from '@hypersynapse/protocol';
+import { LIMITS } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { assertNoSecrets, requireMemory, writeMemory } from '../memory/memories.js';
 import { addLink, findNearMatches } from '../memory/links.js';

@@ -1,5 +1,5 @@
-import type { GraphFilters } from '@engram/protocol';
-import { BRAIN_FLAGS, type Kind } from '@engram/protocol/constants';
+import type { GraphFilters } from '@hypersynapse/protocol';
+import { BRAIN_FLAGS, type Kind } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { el, button, alertBox } from '../text.js';
 import { HOME, project, zoomAt, turn, pan, flyTo, ease, settled, type Camera, type Size } from '../brain/camera.js';

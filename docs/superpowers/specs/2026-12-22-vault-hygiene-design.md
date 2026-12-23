@@ -5,13 +5,13 @@ per-app settings, second-app readiness, public readiness).
 
 ## 1. Intent
 
-Engram is a memory vault any app can plug in. The owner's own apps use it now, and the repo will go public
+HyperSynapse is a memory vault any app can plug in. The owner's own apps use it now, and the repo will go public
 later. A vault must look after itself for years without the host app doing the housekeeping: it must not
 fill up with near-identical, never-used memories, and losing the one SQLite file must not lose everything
 the app learned.
 
 Why now: VY writes an episode on every turn and logs every recall, so a vault grows without bound. The only
-backup Engram makes today is the one taken just before a format migration.
+backup HyperSynapse makes today is the one taken just before a format migration.
 
 ## 2. Goals
 
@@ -26,7 +26,7 @@ backup Engram makes today is the one taken just before a format migration.
 
 ## 3. Non-goals
 
-- Engram judging meaning or running a model (unchanged rule): grouping uses links and host vectors only.
+- HyperSynapse judging meaning or running a model (unchanged rule): grouping uses links and host vectors only.
 - Off-site or cloud backups, encryption of backups.
 - The other per-app settings (budgets, recall weights): project 2.
 - A Python client or Mac/Linux builds: projects 3 and 4.
@@ -59,7 +59,7 @@ backup Engram makes today is the one taken just before a format migration.
 - Automatic archiving under per-vault rules, reversible and logged, with opt-in deletion on top: chosen.
 
 **Backups** (owner picked C).
-- A: Engram backs itself up on a schedule. B: the host calls "back up" when it likes (every app must
+- A: HyperSynapse backs itself up on a schedule. B: the host calls "back up" when it likes (every app must
   remember). C: A, with the host and user able to tune or switch it off: chosen.
 
 **Where settings live** (owner picked B).
@@ -162,7 +162,7 @@ Stored in the vault (a `settings` table, key → JSON value). Every key has a bu
   in the UI, and never fails the vault.
 - `backup.now` (user scope) takes one immediately. `backup.list` (user scope) returns the files with time
   and size.
-- `backup.restore({ file })` (user scope): the service checks the file is an Engram vault for this app,
+- `backup.restore({ file })` (user scope): the service checks the file is a HyperSynapse vault for this app,
   copies the current vault to `backups/<name>-before-restore-<stamp>.db`, closes its connection, replaces
   the vault file with the backup, reopens (running migrations if the backup is older), and answers. Calls
   that arrive during the swap wait. The restore is recorded as an event in the restored vault.
@@ -171,7 +171,7 @@ Stored in the vault (a `settings` table, key → JSON value). Every key has a bu
 
 - `retention.candidates({ limit, minGroupSize })` (model scope, read-only): old unused episodes that the
   next sweep would archive, grouped by what they share. Groups come first from links (same `part_of` goal
-  or `about` entity), then, if the host stored vectors, by vector similarity (cosine ≥ 0.8). Engram does not
+  or `about` entity), then, if the host stored vectors, by vector similarity (cosine ≥ 0.8). HyperSynapse does not
   judge meaning; it only groups.
 - `retention.consolidate({ summary, sourceIds })` (model scope): writes the summary as a new memory (model
   origin, so untrusted, normally kind `lesson` or `knowledge`), links it `derived_from` each source, and

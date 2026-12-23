@@ -1,4 +1,4 @@
-import { FINDERS, REFLECTION_ACCEPTS, type ParamsOf, type ResultOf } from '@engram/protocol';
+import { FINDERS, REFLECTION_ACCEPTS, type ParamsOf, type ResultOf } from '@hypersynapse/protocol';
 import { getSetting } from '../settings/settings.js';
 import { newId } from '../ids.js';
 import { readMeta, tx, writeMeta } from '../store/db.js';

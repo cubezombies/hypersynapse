@@ -1,9 +1,9 @@
-//! Shows the Engram vault window in a Tauri app: `cargo run -- [path to a vault]`
+//! Shows the HyperSynapse vault window in a Tauri app: `cargo run -- [path to a vault]`
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod engram;
+mod hypersynapse;
 
-use engram::Vault;
+use hypersynapse::Vault;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::{Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
@@ -19,7 +19,7 @@ fn vault_call(vault: State<'_, Vault>, method: String, params: Value) -> Result<
 }
 
 fn main() {
-    let service = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/service/dist").join(if cfg!(windows) { "engram-service.exe" } else { "engram-service" });
+    let service = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/service/dist").join(if cfg!(windows) { "hypersynapse-service.exe" } else { "hypersynapse-service" });
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![vault_call])
