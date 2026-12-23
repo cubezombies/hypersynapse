@@ -126,7 +126,8 @@ export function overview(db: Db): ResultOf<'lessons.overview'> {
   const any = (table: string) => db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined;
   const missing: ResultOf<'lessons.overview'>['missing'] = [];
   if (!any('experiences')) missing.push('tasks');
-  if (!getSetting(db, 'reflection.enabled') || !any('reflections')) missing.push('reflection');
+  if (!getSetting(db, 'reflection.enabled') || !getSetting(db, 'proof.enabled')) missing.push('off');
+  else if (!any('task_matches')) missing.push('reflection');
   if (!items.length) missing.push('lessons');
   return { items, counts, missing };
 }

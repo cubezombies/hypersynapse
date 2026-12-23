@@ -43,6 +43,8 @@ test('every kind of item has its sentence', () => {
   expect(say('written', {}, null)).toBe('New memory: “Cache first”');
   expect(say('lesson_promoted')).toBe('Proved itself: “Cache first”');
   expect(say('lesson_demoted')).toBe('No longer a proven lesson: “Cache first”');
+  expect(say('lesson_no_help')).toBe('No longer a proven lesson, because it doesn’t seem to help: “Cache first”');
+  expect(say('lesson_doubtful')).toBe('This lesson of yours doesn’t seem to help: “Cache first”');
   expect(say('recalls', { count: 52 })).toBe('52 recalls. Used most:');
   expect(say('recalls', { count: 1 })).toBe('1 recall. Used most:');
   expect(say('archived', { count: 30 })).toBe('Archived 30 unused memories');
@@ -80,6 +82,13 @@ test('what was built on something wrong is kept or archived', async () => {
   expect(calls('wrong.resolve')).toEqual([{ id: 'a', causeId: 'b', keep: true }, { id: 'a', keep: false }]);
   await press('Title b');
   expect(opts.onOpen).toHaveBeenCalledWith('b');
+});
+
+test('a lesson of the user that does not seem to help is kept or archived', async () => {
+  await open([section('needs_you', [item('lesson_doubtful', { memoryIds: ['a'] })])], {}, { 'lessons.keep': { ok: true }, 'memory.archive': {} });
+  await press('Keep');
+  await press('Archive');
+  expect([calls('lessons.keep'), calls('memory.archive')]).toEqual([[{ id: 'a' }], [{ id: 'a' }]]);
 });
 
 test('nothing new says so', async () => {

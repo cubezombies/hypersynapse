@@ -10,11 +10,12 @@ import { createCatchUp, type CatchUp } from './views/catchup.js';
 import { renderCompose } from './views/compose.js';
 import { renderDetail } from './views/detail.js';
 import { createFilters } from './views/filters.js';
+import { renderLearning } from './views/learning.js';
 import { renderRules } from './views/rules.js';
 import { renderSettings } from './views/settings.js';
 import { renderTimeline } from './views/timeline.js';
 
-type View = 'brain' | 'memories' | 'timeline' | 'rules' | 'settings' | 'compose';
+type View = 'brain' | 'memories' | 'learning' | 'timeline' | 'rules' | 'settings' | 'compose';
 const TOO_OLD = "This app's HyperSynapse is too old for the brain view. Update the app to see it.";
 const HITS = 200;
 /** Changes come in bursts (an import, a sweep): look at Catch up again once they pause. */
@@ -49,7 +50,7 @@ export async function boot(): Promise<() => void> {
   let catchUp: CatchUp | null = null;
   let notice = '';
   let only: Kind | null = null;
-  /** Whether the service keeps what answers were given, and lets a memory be called wrong. */
+  /** Whether the service keeps what answers were given, lets a memory be called wrong, and counts what lessons changed. */
   let explains = false;
   let panel: 'catchup' | 'hits' | 'crowd' | 'memory' | 'answer' | 'none' = 'none';
   /** The answer the window was opened for: its recall id, and the memories it was given. */
@@ -141,7 +142,7 @@ export async function boot(): Promise<() => void> {
     box.append(inner);
     brain?.select(id);
     const again = () => { nudge(); if (current !== 'brain') void show(current); };
-    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again, wrong: explains });
+    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again, wrong: explains, proof: explains });
   }
   async function showList(what: 'hits' | 'crowd', heading: string, ids: string[], note: string, ...extra: HTMLElement[]): Promise<void> {
     panel = what;
@@ -190,6 +191,7 @@ export async function boot(): Promise<() => void> {
     brain?.pause();
     const box = el('div', {});
     main.replaceChildren(...(notice ? [el('p', { class: 'banner', role: 'status' }, notice)] : []), box);
+    if (view === 'learning') return renderLearning(box, { open: openMemory });
     if (view === 'rules') return renderRules(box, { onNavigate: openMemory });
     if (view === 'settings') return renderSettings(box);
     if (view === 'timeline') return renderTimeline(box, { onOpenMemory: openMemory });
@@ -288,6 +290,7 @@ export async function boot(): Promise<() => void> {
   }
   if (known) navItem('brain', 'Brain');
   navItem('memories', 'Memories');
+  if (explains) navItem('learning', 'Learning');
   navItem('timeline', 'Timeline');
   navItem('rules', 'Rules');
   navItem('settings', 'Settings');

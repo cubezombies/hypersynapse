@@ -57,6 +57,8 @@ export function sentence(item: Item, title: (id: string) => string | undefined, 
     case 'written': return `New ${kind ? KIND_WORD[kind] : 'memory'}: ${name}`;
     case 'lesson_promoted': return `Proved itself: ${name}`;
     case 'lesson_demoted': return `No longer a proven lesson: ${name}`;
+    case 'lesson_no_help': return `No longer a proven lesson, because it doesn’t seem to help: ${name}`;
+    case 'lesson_doubtful': return `This lesson of yours doesn’t seem to help: ${name}`;
     case 'recalls': return `${many(item.count, 'recall', 'recalls')}. Used most:`;
     case 'archived': return `Archived ${many(item.count, 'unused memory', 'unused memories')}`;
     case 'deleted': return `Deleted ${many(item.count, 'long-unused memory', 'long-unused memories')}`;
@@ -316,6 +318,10 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
     if (item.type === 'built_on_wrong') {
       act('Keep', () => api.resolveWrong({ id: ids[0], causeId: ids[1], keep: true }));
       act('Archive', () => api.resolveWrong({ id: ids[0], keep: false }));
+    }
+    if (item.type === 'lesson_doubtful') {
+      act('Keep', () => api.keepLesson({ id: ids[0] }));
+      act('Archive', () => api.archive({ id: ids[0] }));
     }
     const sweep = item.undo;
     if (sweep) act('Undo', () => api.undoSweep({ sweepId: sweep.sweepId }));

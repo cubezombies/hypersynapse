@@ -1,5 +1,6 @@
 import type { Memory } from '@hypersynapse/protocol';
 import { api } from '../bridge.js';
+import { mountProof } from './proof.js';
 import { heldWords, wrongControl } from './wrong.js';
 import { el, clear, button, fmtDate, alertBox } from '../text.js';
 
@@ -9,6 +10,8 @@ export interface DetailOptions {
   onChanged?: (memory?: Memory) => void;
   /** Whether the service lets a memory be called wrong. */
   wrong?: boolean;
+  /** Whether the service counts what a lesson changed. */
+  proof?: boolean;
 }
 
 type History = Awaited<ReturnType<typeof api.history>>['items'];
@@ -160,6 +163,9 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
             el('div', { class: 'change' }, el('span', { class: 'mono' }, name), ': ', el('del', {}, show(c.from)), ' → ', el('ins', {}, show(c.to)))))))
     : el('p', { class: 'muted' }, 'No revisions.');
 
+  const proof = opts.proof && memory.kind === 'lesson' && memory.status === 'active' ? el('div', {}) : null;
+  if (proof) void mountProof(proof, memory.id, { open: (id) => opts.onNavigate?.(id), changed: () => opts.onChanged?.() });
+
   clear(container);
   container.append(
     el('header', { class: 'detail-head' },
@@ -189,6 +195,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       button('Keep', () => void run(() => api.resolveWrong({ id: memory.id, keep: true }), changed))) : '',
     memory.damaged ? el('p', { class: 'banner' }, 'The text of this memory is damaged, so the app doesn’t use it. Edit it to put it right.') : '',
     el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
+    ...(proof ? [proof] : []),
     ...(reflected ? [reflected] : []),
     el('section', {}, el('h3', {}, 'Links'), linkList),
     el('section', {}, el('h3', {}, 'Revisions'), revisions)

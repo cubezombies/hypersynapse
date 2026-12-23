@@ -239,6 +239,32 @@ button.catch-item:hover { background: var(--muted-bg); }
 .banner > p { margin: 0 0 var(--s2); }
 .answer .badge { margin: var(--s1) var(--s1) 0 0; }
 
+/* Whether a lesson helps */
+.proof-head, .learn-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.proof-head h3 { margin: 0; }
+.proof > p { margin: var(--s1) 0; }
+.proof-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 0 var(--s2); align-items: start; margin: var(--s2) 0; }
+.proof-when { color: var(--fg-muted); line-height: 24px; }
+.proof-count { font-variant-numeric: tabular-nums; }
+.proof-row > .proof-count { grid-column: 2; }
+.proof-squares { display: flex; flex-wrap: wrap; align-items: center; min-height: 24px; margin-left: -5px; }
+.proof-squares > .muted { margin-left: 5px; }
+/* 24 px to press, 14 px to see. */
+.proof-square { width: 24px; height: 24px; min-height: 0; padding: 4px; background: none; border: 0; border-radius: 4px; }
+.proof-square::before { content: ""; display: block; width: 14px; height: 14px; margin: 1px; border: 2px solid var(--fg-muted); border-radius: 3px; }
+.proof-square.trouble::before { background: var(--warn); border-color: var(--warn); }
+.proof-square:hover { background: var(--muted-bg); }
+.proof-tasks[hidden] { display: none; }
+.proof-tasks .actions { margin: 0 var(--s2) var(--s1); }
+.learn-summary { font-size: 16px; margin: 0 0 var(--s2); }
+.learn-list { list-style: none; margin: var(--s4) 0 0; padding: 0; max-width: 760px; }
+.learn-list > li { padding: var(--s3) 0; border-top: 1px solid var(--border); }
+.learn-list p { margin: var(--s1) 0 0; }
+button.learn-title { min-height: 24px; text-align: start; font-weight: 600; overflow-wrap: anywhere; }
+.learn-bar { display: grid; grid-template-columns: 52px minmax(60px, 1fr) minmax(150px, max-content); gap: var(--s2); align-items: center; }
+.learn-track { height: 8px; border: 1px solid var(--fg-muted); border-radius: 4px; overflow: hidden; }
+.learn-track > span { display: block; height: 100%; background: var(--warn); }
+
 /* The state of the vault file: repairs, damaged text */
 .health-notes:empty { display: none; }
 .health-note { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--warn); border-radius: 8px; background: var(--bg); }

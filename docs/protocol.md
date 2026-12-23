@@ -7202,6 +7202,7 @@ Result:
         "type": "string",
         "enum": [
           "tasks",
+          "off",
           "reflection",
           "lessons"
         ]

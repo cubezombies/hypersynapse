@@ -546,7 +546,7 @@ export const METHODS = {
       items: z.array(ProofSchema.omit({ tasks: true }).extend({ title: z.string(), proven: z.boolean(), trusted: z.boolean() })),
       counts: z.record(VerdictSchema, z.number().int()),
       /** What there must be before anything can be counted. */
-      missing: z.array(z.enum(['tasks', 'reflection', 'lessons']))
+      missing: z.array(z.enum(['tasks', 'off', 'reflection', 'lessons']))
     })
   },
   // The user keeps a lesson of their own that doesn't seem to help. Asked again only after ten more tasks.

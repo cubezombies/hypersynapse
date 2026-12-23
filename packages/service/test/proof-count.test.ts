@@ -142,10 +142,14 @@ test('the overview has every active lesson, the counts, and what is missing', ()
   const old = many(4, 3); later();
   const [a, b, c] = [lessonOf(), lessonOf([], { origin: 'user', trust: 'trusted' }), lessonOf()];
   archiveMemory(ctx, { id: c }); later();
+  expect(overview(ctx.db).missing).toEqual(['reflection']);
   judged(a, [...old, ...many(11, 1)]);
   const o = overview(ctx.db);
   expect(o.counts).toEqual({ too_early: 1, less: 1, unclear: 0, no_help: 0 });
-  expect(o.missing).toEqual(['reflection']);
+  expect(o.missing).toEqual([]);
+  setSettings(ctx, { values: { 'proof.enabled': false } });
+  expect(overview(ctx.db).missing).toEqual(['off']);
+  setSettings(ctx, { values: { 'proof.enabled': true } });
   const { tasks: _tasks, ...rest } = proof(a);
   expect(o.items.find((i) => i.lessonId === a)).toEqual({ ...rest, title: expect.any(String), proven: false, trusted: false });
   expect(o.items.find((i) => i.lessonId === b)).toMatchObject({ verdict: 'too_early', proven: true, trusted: true, waiting: 15 });

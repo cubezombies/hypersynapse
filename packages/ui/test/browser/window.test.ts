@@ -9,6 +9,7 @@ import { registerHandlers } from '../../../service/src/handlers.js';
 import { createCoreHandlers } from '../../../service/src/rpc/core.js';
 import { createDispatcher, type Ctx } from '../../../service/src/rpc/dispatch.js';
 import { writeMemory } from '../../../service/src/memory/memories.js';
+import { writeExperience } from '../../../service/src/learning/experiences.js';
 import { answerTask } from '../../../service/src/reflection/answers.js';
 import { recordTask } from '../../../service/src/reflection/ledger.js';
 import { loadCandidates } from '../../../service/src/reflection/pool.js';
@@ -122,6 +123,43 @@ describe.skipIf(!browser)('in a real browser', () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(await page.eval(`document.querySelector('aside.detail').innerText`)).toContain('Body number 7');
   }, 30_000);
+
+  test('the Learning view and the proof card, in both themes', async () => {
+    const [was, wasVault] = [ctx, vault];
+    ({ vault, ctx } = vaultCtx('demo-assistant'));
+    try {
+      let clock = Date.parse('2026-11-02T09:00:00Z');
+      ctx.now = () => new Date(clock += 7 * 3_600_000);
+      const tasks = (titles: string[], count: number, bad: number) => Array.from({ length: count }, (_, i) =>
+        writeExperience(ctx, { situation: titles[i % titles.length], approach: '', outcome: i < bad ? 'failure' : 'success' }).memory.id);
+      const learn = (title: string, body: string, about: string[], before: [number, number], since: [number, number]) => {
+        const old = tasks(about, ...before);
+        const { id } = writeMemory(ctx, { kind: 'lesson', title, body, origin: 'model', trust: 'untrusted' }).memory;
+        for (const t of [...old, ...tasks(about, ...since)]) ctx.db.prepare("INSERT INTO task_matches VALUES(?, ?, 1, 'model', ?)").run(id, t, ctx.now().toISOString());
+        return id;
+      };
+      learn('Rebuild native modules after an Electron upgrade', 'A reinstall reuses the old binary. Run the rebuild step instead.', ['Module version mismatch after the upgrade', 'The app does not start since the new Electron'], [4, 3], [11, 1]);
+      learn('Ask about the budget before suggesting hotels', 'The first list was always too expensive.', ['Plan a weekend in Lisbon', 'Find a hotel near the fair'], [5, 2], [6, 2]);
+      learn('Read the whole error before searching for it', 'The cause is often in the last line.', ['The build fails with a long trace'], [1, 1], [0, 0]);
+      const pictures = process.env.HYPERSYNAPSE_PICTURES;
+      for (const [theme, width] of [['dark', 1280], ['light', 400]] as const) {
+        page = await openWindow({ dist, call, reducedMotion: true, theme, width });
+        await page.until(`[...document.querySelectorAll('nav button')].some((b) => b.textContent === 'Learning')`);
+        await page.eval(`[...document.querySelectorAll('nav button')].find((b) => b.textContent === 'Learning').click()`);
+        expect(await page.until(`document.querySelector('.learn-summary')?.textContent`)).toBe('3 lessons: 1 with less trouble since, 1 with no clear change, 1 too early to say.');
+        expect(await page.eval('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+        if (pictures) await page.screenshot(join(pictures, `learning-${theme}.png`));
+        await page.eval(`document.querySelector('.learn-title').click()`);
+        await page.until(`document.querySelectorAll('.proof-square').length === 15`);
+        const [w, h] = await page.eval<[number, number]>(`(() => { const r = document.querySelector('.proof-square').getBoundingClientRect(); return [r.width, r.height]; })()`);
+        expect(Math.min(w, h)).toBeGreaterThanOrEqual(24);
+        await page.eval(`document.querySelector('.proof').scrollIntoView()`);
+        expect(await page.eval('document.querySelector("aside.detail").scrollWidth <= document.querySelector("aside.detail").clientWidth')).toBe(true);
+        if (pictures) await page.screenshot(join(pictures, `proof-${theme}.png`));
+        if (theme === 'dark') await page.close();
+      }
+    } finally { vault.close(); [ctx, vault] = [was, wasVault]; }
+  }, 60_000);
 
   test('an answer lights its memories', async () => {
     const words = ['Demo memory 7', 'Demo memory 12'];
