@@ -4,7 +4,7 @@
 
 **A private, local memory for apps built on language models.**
 
-![Version](https://img.shields.io/badge/version-0.6.0-3b82f6)
+![Version](https://img.shields.io/badge/version-0.7.0-3b82f6)
 ![Protocol](https://img.shields.io/badge/protocol-1.5.0-6366f1)
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
@@ -21,12 +21,16 @@ Language models forget everything between conversations. Engram lets your app's 
 what it learned along the way, and which approaches worked or failed. Each app gets its own vault, which is a single
 file on the user's machine. Engram doesn't include a model, so you keep using whichever one your app already has.
 
-![The vault window: every memory is a dot in the shape of a brain, coloured by kind, with a Catch up panel beside it](docs/images/brain.jpg)
+![The vault window: every memory is a dot in the shape of a brain, coloured by kind, with a Catch up panel beside it that shows what reflection found](docs/images/brain-and-catch-up.jpg)
 
 ## What it does
 
 After a task, the model can record what it tried and what it took away from it. Lessons that keep helping earn a
 place of their own in the prompt. Memories that turn out to be useful together also start to bring each other back.
+
+While the user is away, your app can let its model go over what is already in the vault. It might find the lesson behind
+three similar failures, or notice that two memories disagree. It does this a few times a day at most, and when the user
+comes back it stops. Catch up shows each result with the reason for it and a button to undo it.
 
 The user has the last word. If the model writes a rule, it waits until the user approves it, and text the model picked
 up somewhere can never become a rule. Recalled memories go into the prompt marked as information, so the model
@@ -98,7 +102,7 @@ await vault.modelApi.recordExperience({
 await vault.close();
 ```
 
-The [integration guide](docs/integration.md) covers feedback, embeddings, hosting the vault window, backups, encryption
+The [integration guide](docs/integration.md) covers feedback, reflection, embeddings, hosting the vault window, backups, encryption
 and how to teach your app's model to use its memory.
 
 ## What is in the repository

@@ -152,6 +152,8 @@ warning in `userApi.housekeepingStatus()` and in the vault UI.
 
 Housekeeping never archives or deletes a rule, preference, lesson or goal, anything with `origin: user` or
 `trust: trusted`, or anything a protected memory links to (except through `derived_from` and `learned_from`).
+What reflection made is the exception: a lesson or skill nobody has confirmed, and that has not proved itself, is
+archived after `reflection.keepDays` without use (see section 8).
 Using a memory (recalling it, writing or revising it, linking it, importing it, or giving recall feedback) resets
 its clock.
 
@@ -316,6 +318,87 @@ whatever the query.
 - **A companion app (Kindred):** record one when a conversation's request is settled, such as planning a trip. The
   takeaway is what to do differently ("Ask about the budget before suggesting hotels"). What the user likes
   belongs in a `preference`, not a lesson.
+
+### Reflection while the user is away
+
+Your app is often open while nobody is using it. In that time its own model can go over the vault: find the lesson
+behind three similar failures, connect two memories that keep helping together, or notice that two of them
+disagree. Engram picks the memories and the question, your model answers, and Engram checks and stores the result.
+
+```ts
+const reflection = vault.startReflection({
+  // Your model, without tools and without any other context. Return its text.
+  ask: (prompt, signal) => myModel.complete(prompt, { signal }),
+  // Optional: a vector for a new lesson, so that one you already have in other words is recognised.
+  embed: async (text) => ({ modelId: 'my-embedder', vector: await myModel.embed(text) }),
+  // Optional: asked before every task. Say no while the computer has better things to do.
+  mayRun: () => !gpuIsBusy() && !powerMonitor.isOnBatteryPower()
+});
+
+window.on('user-input', () => reflection.active()); // the user is here: stop at once
+```
+
+- **Call `active()` for every sign of the user**: a key, a click, a message sent, a voice command. It is cheap.
+  A task that is out is cancelled through `signal`, and its memories are offered again later. Reflection starts
+  once `active()` has not been called for `reflection.idleMinutes`.
+- **Pass `signal` on to your model.** Otherwise it keeps computing after the user is back, and only its answer is
+  dropped.
+- **Give `ask` nothing but the prompt.** The memories in it are marked as information, but they may contain text
+  from anywhere. A model without tools can do no more with it than give a wrong answer.
+- An error from `ask`, or three unusable answers in a row, ends the session. The next one starts after the user has
+  been back and has left again, so a broken model is not called in a loop.
+- `reflection.stop()` ends it for good. `vault.close()` does that for you.
+
+**What it costs.** At most `reflection.perDay` tasks a day (10), each with up to 2,000 tokens of memories and a few
+hundred around them: about 25,000 tokens a day, plus whatever your model writes. With a hosted model, that is money,
+and the memories leave the computer the same way your app's other prompts do. The settings page tells the user that
+memories are sent to the model this app uses. To ship other defaults, or to leave it off until the user turns it on:
+
+```ts
+defaults: { 'reflection.enabled': false, 'reflection.perDay': 5 }
+```
+
+**What comes of it.** Everything is marked as coming from reflection and stays untrusted:
+
+| Answer | What Engram stores |
+|---|---|
+| a lesson or skill | a new memory with confidence 0.3, linked to what it came from. If the vault already has it, that one gets the new links instead |
+| a rule | a proposal, which the user approves or rejects |
+| a connection | a link that counts half until both ends have helped in one answer |
+| two that say the same | they are merged. If the user wrote, edited or confirmed the one to go, or it is proven, the user is asked |
+| two that disagree | a question for the user. Nothing changes until it is answered |
+| nothing | nothing, and the same memories are left alone until one of them changes |
+
+A memory made this way is not used for further reflection until it is proven or the user confirms it, so the model
+never builds on its own guesses. After `reflection.keepDays` without use, it is archived, and a connection that never
+helped is removed.
+
+**Undo.** Catch up in the vault window lists every result with its reason, and the user can undo one or a whole
+session. Undoing removes the memory or link, and brings back a memory that was merged away. What the user has edited
+or confirmed since, and what has proved itself, stays. A question the user has already settled cannot be undone there;
+the memory that gave way can be restored from its own page.
+
+| Key | Default | Range | Meaning |
+|---|---|---|---|
+| `reflection.enabled` | `true` | | reflect at all (only when your app calls `startReflection`) |
+| `reflection.perDay` | `10` | 1–100 | most tasks per UTC day |
+| `reflection.idleMinutes` | `10` | 1–240 | minutes without `active()` before it starts |
+| `reflection.keepDays` | `30` | 7–365 | days without use before a result is put away |
+
+**Your own loop.** An app that schedules its own background work can use the same calls: `modelApi.nextReflection`
+gives a task, `reflectionPrompt(task)` turns it into a prompt, `readAnswer(reply)` finds the JSON in the reply, and
+`modelApi.answerReflection` stores it. Give back a task you will not answer with `modelApi.releaseReflection`. One task
+is out at a time, and it expires after 15 minutes.
+
+**Try your model first.** Small models vary a lot in how useful their answers are. This makes a vault of made-up
+memories, asks your model 20 questions about it and writes every answer to `report.md`:
+
+```sh
+node scripts/reflection-trial.mjs --url http://localhost:8080/v1 --model my-model
+```
+
+It needs a server that speaks the OpenAI chat format, as llama.cpp, LM Studio and Ollama do. It refuses any address
+that is not your own computer unless you add `--allow-remote`.
 
 ### Learning settings
 
