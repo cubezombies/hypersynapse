@@ -462,6 +462,12 @@ memories are sent to the model this app uses. To ship other defaults, or to leav
 defaults: { 'reflection.enabled': false, 'reflection.perDay': 5 }
 ```
 
+**Whether lessons help.** In the same idle time your model is asked which tasks a lesson is about: a lesson and up to 20
+finished tasks, or a task and up to 20 lessons. It is not told how the tasks ended or what its answer is for. These
+questions have a limit of their own, `proof.perDay` (20), and take turns with the others. Each is up to about 2,500 tokens long, so
+at most 50,000 more a day while there is a backlog, and far fewer after that. It needs a client of protocol 1.7,
+and no change in your app.
+
 **What comes of it.** Everything is marked as coming from reflection and stays untrusted:
 
 | Answer | What HyperSynapse stores |
@@ -473,7 +479,7 @@ defaults: { 'reflection.enabled': false, 'reflection.perDay': 5 }
 | two that disagree | a question for the user. Nothing changes until it is answered |
 | nothing | nothing, and the same memories are left alone until one of them changes |
 
-A memory made this way is not used for further reflection until it is proven or the user confirms it, so the model
+A memory made this way is not used to find anything new until it is proven or the user confirms it, so the model
 never builds on its own guesses. After `reflection.keepDays` without use, it is archived, and a connection that never
 helped is removed.
 
@@ -488,6 +494,8 @@ the memory that gave way can be restored from its own page.
 | `reflection.perDay` | `10` | 1–100 | most tasks per UTC day |
 | `reflection.idleMinutes` | `10` | 1–240 | minutes without `active()` before it starts |
 | `reflection.keepDays` | `30` | 7–365 | days without use before a result is put away |
+| `proof.enabled` | `true` | | ask which tasks each lesson is about |
+| `proof.perDay` | `20` | 1–200 | most of those questions per UTC day |
 
 **Your own loop.** An app that schedules its own background work can use the same calls: `modelApi.nextReflection`
 gives a task, `reflectionPrompt(task)` turns it into a prompt, `readAnswer(reply)` finds the JSON in the reply, and

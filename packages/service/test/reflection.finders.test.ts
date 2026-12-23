@@ -1,7 +1,6 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
-import type { Finder } from '@hypersynapse/protocol';
 import { reflectVault, DAY, type ReflectVault } from './reflectHarness.js';
-import { find, fitToBudget } from '../src/reflection/finders.js';
+import { find, fitToBudget, type Look } from '../src/reflection/finders.js';
 import { fingerprint, mayAsk, recordTask } from '../src/reflection/ledger.js';
 import { labelLink } from '../src/reflection/labels.js';
 import { archiveMemory, confirmMemory, reviseMemory, setStatus } from '../src/memory/memories.js';
@@ -13,9 +12,9 @@ beforeEach(() => { v = reflectVault(); });
 afterEach(() => v.close());
 
 const ids = (group: Candidate[] | null) => (group ? new Set(group.map((m) => m.id)) : null);
-const look = (f: Finder) => ids(find(v.ctx, f));
+const look = (f: Look) => ids(find(v.ctx, f));
 let session = 0;
-const finish = (f: Finder, group: Candidate[], state: string) => {
+const finish = (f: Look, group: Candidate[], state: string) => {
   const id = recordTask(v.ctx, { finder: f, sessionId: `s${++session}`, members: group });
   v.db.prepare('UPDATE reflections SET state = ? WHERE id = ?').run(state, id);
 };

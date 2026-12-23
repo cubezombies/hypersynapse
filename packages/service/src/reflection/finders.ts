@@ -1,17 +1,20 @@
-import { MATCH_QUESTIONS, type Finder } from '@hypersynapse/protocol';
+import type { Finder } from '@hypersynapse/protocol';
 import { getSetting } from '../settings/settings.js';
 import { ON_TRIAL_SQL } from './labels.js';
 import { mayAsk } from './ledger.js';
 import { alike, loadCandidates, pool, USABLE_SQL, WELL_USED, type Candidate } from './pool.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
-export const QUESTIONS: Readonly<Record<Finder, string>> = {
+/** What reflection looks for. Matching tasks to lessons is asked in the same idle time, but finds nothing new: see proof/match.ts. */
+export const LOOKS = ['repeated_trouble', 'worked_before', 'used_together', 'unlikely_pair', 'close_call'] as const satisfies readonly Finder[];
+export type Look = (typeof LOOKS)[number];
+
+export const QUESTIONS: Readonly<Record<Look, string>> = {
   repeated_trouble: 'These attempts ran into trouble. What do they have in common, and what should be done differently next time?',
   worked_before: 'These attempts all worked. Is there one method behind them that is worth writing down?',
   used_together: 'These two memories keep being useful together. How are they related, if they are?',
   unlikely_pair: 'These two memories are of different kinds and nothing connects them yet. Does one of them help with the other?',
-  close_call: 'These two memories are nearly alike. Do they say the same thing, contradict each other, or are both true?',
-  same_kind: MATCH_QUESTIONS.lesson
+  close_call: 'These two memories are nearly alike. Do they say the same thing, contradict each other, or are both true?'
 };
 
 const GROUP = 6;
@@ -154,12 +157,11 @@ function closeCall(ctx: Ctx): Candidate[] | null {
   return firstPair(ctx, 'close_call', pairs, (a, b) => settled.get(a, b) !== undefined);
 }
 
-const LOOK: Readonly<Record<Finder, (ctx: Ctx) => Candidate[] | null>> = {
-  repeated_trouble: repeatedTrouble, worked_before: workedBefore, used_together: usedTogether, unlikely_pair: unlikelyPair, close_call: closeCall,
-  same_kind: () => null // not handed out yet
+const LOOK: Readonly<Record<Look, (ctx: Ctx) => Candidate[] | null>> = {
+  repeated_trouble: repeatedTrouble, worked_before: workedBefore, used_together: usedTogether, unlikely_pair: unlikelyPair, close_call: closeCall
 };
 
 /** A group worth asking about, or null. Bodies are whole: `fitToBudget` cuts what is sent. */
-export function find(ctx: Ctx, finder: Finder): Candidate[] | null {
+export function find(ctx: Ctx, finder: Look): Candidate[] | null {
   return LOOK[finder](ctx);
 }

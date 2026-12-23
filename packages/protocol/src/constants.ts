@@ -72,7 +72,9 @@ export const SETTING_DEFAULTS = Object.freeze({
   'reflection.perDay': 10,
   'reflection.idleMinutes': 10,
   'reflection.keepDays': 30,
-  'answers.keepDays': 90
+  'answers.keepDays': 90,
+  'proof.enabled': true,
+  'proof.perDay': 20
 } as const);
 export type RecallWeights = { similarity: number; text: number; confidence: number; recency: number };
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

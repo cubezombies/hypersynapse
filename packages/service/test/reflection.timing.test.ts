@@ -1,8 +1,7 @@
 import { test, expect } from 'vitest';
 import { appendFileSync } from 'node:fs';
-import { FINDERS } from '@hypersynapse/protocol';
 import { reflectVault } from './reflectHarness.js';
-import { find } from '../src/reflection/finders.js';
+import { find, LOOKS } from '../src/reflection/finders.js';
 import { toBlob } from '../src/embeddings/embeddings.js';
 
 const KINDS = ['episode', 'knowledge', 'lesson', 'skill', 'preference', 'entity'];
@@ -43,7 +42,7 @@ export function big(vectors: boolean, rare = false) {
 test.each([['without vectors', false, false], ['with vectors', true, false], ['when few qualify', false, true]])('50,000 memories: each finder answers within 300 ms %s', (_name, vectors, rare) => {
   const v = big(vectors, rare);
   const slow: string[] = [];
-  for (const f of FINDERS) {
+  for (const f of LOOKS) {
     find(v.ctx, f);
     for (let i = 0; i < 5; i += 1) {
       const from = performance.now();
@@ -55,7 +54,7 @@ test.each([['without vectors', false, false], ['with vectors', true, false], ['w
   }
   // The worst a call for a task can do is to ask all five.
   const from = performance.now();
-  for (const f of FINDERS) find(v.ctx, f);
+  for (const f of LOOKS) find(v.ctx, f);
   const all = performance.now() - from;
   if (process.env.SHOW) appendFileSync(process.env.SHOW, `${_name} all ${Math.round(all)}\n`);
   if (all > 300) slow.push(`all five ${Math.round(all)} ms`);

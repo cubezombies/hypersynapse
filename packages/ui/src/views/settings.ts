@@ -216,7 +216,12 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     number('reflection.perDay', 'Most questions to the model per day', 1, 100),
     reflection ? el('p', { class: 'muted' }, `${reflection.today} of ${reflection.perDay} today`) : null,
     number('reflection.idleMinutes', 'Minutes you must be away before it starts', 1, 240),
-    number('reflection.keepDays', 'Days to keep a result nobody uses', 7, 365)) : null;
+    number('reflection.keepDays', 'Days to keep a result nobody uses', 7, 365),
+    // A service older than 1.7 does not know these.
+    ...(current.has('proof.enabled') ? [
+      checkbox('proof.enabled', 'Check whether lessons help'),
+      el('p', { class: 'muted' }, 'The model is asked which past tasks a lesson is about. It is not told how they ended.'),
+      number('proof.perDay', 'Most of these questions per day', 1, 200)] : [])) : null;
 
   const answers = current.has('answers.keepDays') ? el('section', { 'aria-labelledby': 'answers-title' },
     el('h2', { id: 'answers-title' }, 'Answers'),

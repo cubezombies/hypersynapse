@@ -221,7 +221,7 @@ export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
         at TEXT NOT NULL,
         PRIMARY KEY (lesson_id, task_id)
       );
-      CREATE INDEX task_matches_task ON task_matches(task_id);
+      CREATE INDEX task_matches_task ON task_matches(task_id, lesson_id);
       CREATE TABLE wrong_marks (
         memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
         at TEXT NOT NULL,

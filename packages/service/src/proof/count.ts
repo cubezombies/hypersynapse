@@ -38,6 +38,8 @@ export function verdict(before: Tally, since: Tally): Verdict {
 /** A new lesson is held against this many of the newest tasks. */
 export const NEWEST_TASKS = 200;
 const TASKS_SHOWN = 500;
+/** SQL: the ids of the newest tasks. */
+export const RECENT_SQL = `SELECT m.id FROM experiences x JOIN memories m ON m.id = x.memory_id ORDER BY m.created_at DESC, m.id DESC LIMIT ${NEWEST_TASKS}`;
 
 /**
  * `lessons` are the ones asked about, `done` every finished task with whether it had trouble, `taught` the task each lesson
@@ -53,7 +55,10 @@ const WITH = (which: string) => `WITH
     SELECT s.id AS lesson_id, d.id AS task_id, row_number() OVER (PARTITION BY s.id ORDER BY l.created_at <= s.soon DESC, CASE WHEN l.created_at <= s.soon THEN d.at END DESC, l.rowid) AS nth
     FROM (SELECT id, strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+10 seconds') AS soon FROM lessons) s
     JOIN links l ON l.from_id = s.id AND l.type IN ('learned_from', 'derived_from') JOIN done d ON d.id = l.to_id) WHERE nth = 1),
-  recent AS MATERIALIZED (SELECT m.id FROM experiences x JOIN memories m ON m.id = x.memory_id ORDER BY m.created_at DESC, m.id DESC LIMIT ${NEWEST_TASKS})`;
+  recent AS MATERIALIZED (${RECENT_SQL})`;
+
+/** The task each lesson in use came from. */
+export const taughtBy = (db: Db) => db.prepare(`${WITH("m.status = 'active'")} SELECT lesson_id, task_id FROM taught`).all() as Array<{ lesson_id: string; task_id: string }>;
 
 type Counts = Omit<Proof, 'tasks'> & { title: string; proven: boolean; trusted: boolean };
 

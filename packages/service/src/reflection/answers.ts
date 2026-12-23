@@ -1,6 +1,7 @@
 import { REFLECTION_ACCEPTS, ReflectionAnswerSchema, type Memory, type ParamsOf, type ReflectionAnswer, type ResultOf } from '@hypersynapse/protocol';
 import { appendEvent } from '../events/events.js';
 import { isProven } from '../learning/state.js';
+import { storeMatches } from '../proof/match.js';
 import { addLink, findNearMatches } from '../memory/links.js';
 import { findMemory, requireMemory, writeMemory } from '../memory/memories.js';
 import { scanSecrets } from '../safety/secrets.js';
@@ -35,7 +36,7 @@ const idsOf = (a: ReflectionAnswer): string[] => {
     case 'connection': return [a.from, a.to];
     case 'same': return [a.keep, a.drop];
     case 'contradiction': return [a.a, a.b];
-    case 'matches': return [...new Set(a.ids)];
+    case 'matches': return []; // its names are not ids: see proof/match.ts
     default: return [...new Set(a.sources)];
   }
 };
@@ -46,7 +47,8 @@ export function revisedByUser(db: Db, id: string): boolean {
     (json_extract(changes_json, '$.title') IS NOT NULL OR json_extract(changes_json, '$.body') IS NOT NULL OR json_extract(changes_json, '$.tags') IS NOT NULL) LIMIT 1`).get(id) !== undefined;
 }
 
-function check(ctx: Ctx, task: TaskRow, raw: unknown): { answer: ReflectionAnswer; members: Memory[] } {
+/** One of the answer forms, and one that this question takes. */
+function read(task: TaskRow, raw: unknown): ReflectionAnswer {
   const parsed = ReflectionAnswerSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -54,6 +56,10 @@ function check(ctx: Ctx, task: TaskRow, raw: unknown): { answer: ReflectionAnswe
   }
   const answer = parsed.data;
   if (!REFLECTION_ACCEPTS[task.finder].includes(answer.type)) throw new Refusal(`this question does not take the answer "${answer.type}"`);
+  return answer;
+}
+
+function check(ctx: Ctx, task: TaskRow, answer: ReflectionAnswer): Memory[] {
   const ids = idsOf(answer);
   if (answer.type !== 'nothing' && new Set(ids).size < 2) throw new Refusal('it must name two different memories');
   const belongs = ctx.db.prepare('SELECT 1 FROM reflection_members WHERE reflection_id = ? AND memory_id = ?');
@@ -68,14 +74,13 @@ function check(ctx: Ctx, task: TaskRow, raw: unknown): { answer: ReflectionAnswe
   const text = [('title' in answer && answer.title), ('body' in answer && answer.body), ('reason' in answer && answer.reason)].filter(Boolean).join('\n');
   const secret = scanSecrets(text);
   if (secret) throw new Refusal(`it contains a credential (${secret.type})`);
-  return { answer, members: members as Memory[] };
+  return members as Memory[];
 }
 
 /** Put what passed the checks into the vault, labelled. Links here are no use of a memory. */
-function store(ctx: Ctx, task: TaskRow, answer: ReflectionAnswer, members: Memory[], embedding?: Embedding): Result & { type: string; ids: string[] } {
+function store(ctx: Ctx, task: TaskRow, answer: Exclude<ReflectionAnswer, { type: 'matches' }>, members: Memory[], embedding?: Embedding): Result & { type: string; ids: string[] } {
   const { db } = ctx;
   if (answer.type === 'nothing') return { stored: 'nothing', type: 'nothing', ids: [] };
-  if (answer.type === 'matches') throw new Refusal('nothing asked which of these belong together'); // no such question is handed out yet
   const ids = idsOf(answer);
   const label = { reflectionId: task.id, reason: answer.reason, at: ctx.now().toISOString() };
   const link = (from: string, to: string, type: Parameters<typeof addLink>[1]['type']) => {
@@ -145,9 +150,16 @@ export function answerTask(ctx: Ctx, p: ParamsOf<'reflection.answer'>): Result {
   if (!task) return { stored: 'refused', why: 'this task is no longer open' };
   try {
     return tx(db, () => {
-      const { answer, members } = check(ctx, task, p.answer);
-      const { type, ids, ...result } = store(ctx, task, answer, members, fitting(db, p.embedding));
+      const answer = read(task, p.answer);
       const now = ctx.now();
+      if (answer.type === 'matches' || task.finder === 'same_kind') {
+        const judged = storeMatches(ctx, task.id, answer.type === 'matches' ? answer.ids : []);
+        if (judged.stored === 'refused') throw new Refusal(judged.why);
+        // No event: it is no news. What the counts then say is.
+        db.prepare("UPDATE reflections SET state = ?, type = 'matches', answered_at = ? WHERE id = ?").run(judged.stored === 'matched' ? 'done' : 'nothing', now.toISOString(), task.id);
+        return judged;
+      }
+      const { type, ids, ...result } = store(ctx, task, answer, check(ctx, task, answer), fitting(db, p.embedding));
       const state = result.stored === 'nothing' || result.stored === 'waiting' ? result.stored : 'done';
       db.prepare('UPDATE reflections SET state = ?, type = ?, answer_json = ?, reason = ?, answered_at = ? WHERE id = ?')
         .run(state, type, JSON.stringify({ answer, ids }), 'reason' in answer ? answer.reason : null, now.toISOString(), task.id);

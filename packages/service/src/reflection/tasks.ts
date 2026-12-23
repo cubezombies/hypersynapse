@@ -1,10 +1,12 @@
-import { FINDERS, REFLECTION_ACCEPTS, type ParamsOf, type ResultOf } from '@hypersynapse/protocol';
+import { MATCH_QUESTIONS, REFLECTION_ACCEPTS, type Finder, type ParamsOf, type ResultOf } from '@hypersynapse/protocol';
+import { alias, mayMatch, nextMatch } from '../proof/match.js';
 import { getSetting } from '../settings/settings.js';
 import { newId } from '../ids.js';
 import { readMeta, tx, writeMeta } from '../store/db.js';
 import { answerTask, mayOfferRule } from './answers.js';
-import { find, fitToBudget, QUESTIONS } from './finders.js';
+import { find, fitToBudget, LOOKS, QUESTIONS } from './finders.js';
 import { expireOld, latestTask, recordTask, takeFromDay, TASK_MS, todayCount } from './ledger.js';
+import type { Candidate } from './pool.js';
 import { resolveReflection, undoReflection } from './settle.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
@@ -21,40 +23,59 @@ export function nextTask(ctx: Ctx, p: ParamsOf<'reflection.next'>): Next {
     const { db } = ctx;
     expireOld(ctx);
     const session = p.sessionId
-      ? db.prepare('SELECT count(*) AS tasks, max(session_ended) AS ended FROM reflections WHERE session_id = ?').get(p.sessionId) as { tasks: number; ended: number | null }
-      : { tasks: 0, ended: null };
+      ? db.prepare('SELECT count(*) AS tasks, sum(finder = \'same_kind\') AS matches, max(session_ended) AS ended FROM reflections WHERE session_id = ?').get(p.sessionId) as { tasks: number; matches: number; ended: number | null }
+      : { tasks: 0, matches: 0, ended: null };
     const known = session.tasks ? p.sessionId! : null;
     if (session.ended) return none('stopped', known);
     if (db.prepare("SELECT 1 FROM reflections WHERE state = 'out'").get()) return none('busy', known);
-    const perDay = getSetting(db, 'reflection.perDay');
-    // The day is looked at first, so that a clock set back is noticed even when nothing is left.
-    if (session.tasks >= perDay || todayCount(ctx) >= perDay) {
-      takeFromDay(ctx, 'reflection.tasks', 0);
-      return none('limit', known);
-    }
-
-    const last = Number(readMeta(db, TURN) ?? -1);
-    for (let i = 1; i <= FINDERS.length; i += 1) {
-      const turn = (last + i) % FINDERS.length;
-      const finder = FINDERS[turn];
-      const group = find(ctx, finder);
-      if (!group) continue;
-      takeFromDay(ctx, 'reflection.tasks', perDay);
-      writeMeta(db, TURN, String(turn));
-      const members = fitToBudget(group);
+    let limited = false;
+    /** Finding new things and proving old ones have a day's limit each, so that they do not compete. */
+    const room = (key: 'reflection.tasks' | 'reflection.matches', perDay: number, asked: number) => {
+      if (asked < perDay && todayCount(ctx, key) < perDay) return true;
+      takeFromDay(ctx, key, 0); // so that a clock set back is noticed even when nothing is left
+      limited = true;
+      return false;
+    };
+    const handOut = (finder: Finder, question: string, members: Candidate[], name: (m: Candidate, n: number) => string): Next => {
       const sessionId = known ?? newId();
       const id = recordTask(ctx, { finder, sessionId, members });
-      const accepts = REFLECTION_ACCEPTS[finder].filter((t) => t !== 'rule' || mayOfferRule(ctx, members.map((m) => m.id)));
       return {
         sessionId,
         task: {
-          id, sessionId, finder, question: QUESTIONS[finder], accepts,
+          id, sessionId, finder, question, accepts: REFLECTION_ACCEPTS[finder].filter((t) => t !== 'rule' || mayOfferRule(ctx, members.map((m) => m.id))),
           expiresAt: new Date(ctx.now().getTime() + TASK_MS).toISOString(),
-          memories: members.map((m) => ({ id: m.id, kind: m.kind, title: m.title, body: m.body, ...(m.outcome && { outcome: m.outcome }) }))
+          memories: members.map((m, n) => ({ id: name(m, n), kind: m.kind, title: m.title, body: m.body, ...(m.outcome && { outcome: m.outcome }) }))
         }
       };
-    }
-    return none('nothing', known);
+    };
+
+    const look = (): Next | null => {
+      const perDay = getSetting(db, 'reflection.perDay');
+      if (!room('reflection.tasks', perDay, session.tasks - (session.matches ?? 0))) return null;
+      const last = Number(readMeta(db, TURN) ?? -1);
+      for (let i = 1; i <= LOOKS.length; i += 1) {
+        const turn = (last + i) % LOOKS.length;
+        const group = find(ctx, LOOKS[turn]);
+        if (!group) continue;
+        takeFromDay(ctx, 'reflection.tasks', perDay);
+        writeMeta(db, TURN, String(turn));
+        return handOut(LOOKS[turn], QUESTIONS[LOOKS[turn]], fitToBudget(group), (m) => m.id);
+      }
+      return null;
+    };
+    const match = (): Next | null => {
+      if (!mayMatch(ctx)) return null;
+      const perDay = getSetting(db, 'proof.perDay');
+      if (!room('reflection.matches', perDay, session.matches ?? 0)) return null;
+      const group = nextMatch(ctx);
+      if (!group) return null;
+      takeFromDay(ctx, 'reflection.matches', perDay);
+      return handOut('same_kind', MATCH_QUESTIONS[group.subject], group.members, (_m, n) => alias(n));
+    };
+    // By turns, while both have something to ask.
+    const last = latestTask(ctx);
+    const task = last && last.finder !== 'same_kind' ? match() ?? look() : look() ?? match();
+    return task ?? none(limited ? 'limit' : 'nothing', known);
   });
 }
 

@@ -20,6 +20,7 @@ test('a month with a model that always answers "lesson" feeds on nothing of its 
   for (let day = 0; day < 30; day += 1) {
     for (let i = 0; i < 3; i += 1) v.exp(`task ${day % 6} of the garden planner went wrong at step ${i} on day ${day}`);
     let today = 0;
+    let matches = 0;
     for (let s = 0; s < 2; s += 1) {
       sessions += 1;
       let sessionId: string | undefined;
@@ -27,8 +28,9 @@ test('a month with a model that always answers "lesson" feeds on nothing of its 
         const r = nextTask(v.ctx, sessionId ? { sessionId } : {});
         if (!r.task) break;
         sessionId = r.sessionId!;
-        today += 1;
-        for (const m of r.task.memories) expect(isUnprovenReflection(v.db, m.id), `task on day ${day} holds ${m.title}`).toBe(false);
+        if (r.task.finder === 'same_kind') matches += 1; else today += 1;
+        // Asking which tasks a lesson is about makes nothing new, so those may be asked about.
+        if (r.task.finder !== 'same_kind') for (const m of r.task.memories) expect(isUnprovenReflection(v.db, m.id), `task on day ${day} holds ${m.title}`).toBe(false);
         const sources = r.task.memories.map((m) => m.id);
         // Alike on purpose: what reflection makes would be good food for a close call or a repeated trouble.
         const a = answerTask(v.ctx, { taskId: r.task.id, answer: { type: 'lesson', title: `garden planner idea${made}`, body: ['a', 'b', 'c', 'd', 'e'].map((x) => `${x}word${made}`).join(' ') + ` special${made % 20}`, sources, reason: 'r' } });
@@ -39,6 +41,7 @@ test('a month with a model that always answers "lesson" feeds on nothing of its 
       v.pass(6 * 3_600_000);
     }
     expect(today).toBeLessThanOrEqual(10);
+    expect(matches).toBeLessThanOrEqual(20);
     v.at(new Date(Date.parse('2026-12-22T10:00:00.000Z') + (day + 1) * DAY).toISOString());
     expect((await runHousekeeping(v.ctx, v.ctx.now(), { force: true })).warnings).toEqual([]);
   }

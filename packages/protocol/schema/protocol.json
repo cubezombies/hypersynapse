@@ -156,7 +156,9 @@
                     "reflection.perDay",
                     "reflection.idleMinutes",
                     "reflection.keepDays",
-                    "answers.keepDays"
+                    "answers.keepDays",
+                    "proof.enabled",
+                    "proof.perDay"
                   ]
                 },
                 "value": {},
@@ -390,6 +392,14 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 3650
+              },
+              "proof.enabled": {
+                "type": "boolean"
+              },
+              "proof.perDay": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
               }
             },
             "additionalProperties": false
@@ -429,7 +439,9 @@
                 "reflection.perDay",
                 "reflection.idleMinutes",
                 "reflection.keepDays",
-                "answers.keepDays"
+                "answers.keepDays",
+                "proof.enabled",
+                "proof.perDay"
               ]
             }
           }
@@ -480,7 +492,9 @@
                     "reflection.perDay",
                     "reflection.idleMinutes",
                     "reflection.keepDays",
-                    "answers.keepDays"
+                    "answers.keepDays",
+                    "proof.enabled",
+                    "proof.perDay"
                   ]
                 },
                 "value": {},
@@ -714,6 +728,14 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 3650
+              },
+              "proof.enabled": {
+                "type": "boolean"
+              },
+              "proof.perDay": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
               }
             },
             "additionalProperties": false
@@ -765,7 +787,9 @@
                     "reflection.perDay",
                     "reflection.idleMinutes",
                     "reflection.keepDays",
-                    "answers.keepDays"
+                    "answers.keepDays",
+                    "proof.enabled",
+                    "proof.perDay"
                   ]
                 },
                 "value": {},
@@ -9724,6 +9748,7 @@
               "known",
               "merged",
               "waiting",
+              "matched",
               "refused"
             ]
           },

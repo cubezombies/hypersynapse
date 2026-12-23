@@ -221,7 +221,9 @@ export const SETTING_SCHEMAS = {
   'reflection.idleMinutes': Count(1, 240),
   'reflection.keepDays': Count(7, 365),
   // How long to remember which memories each answer was given. 0 remembers none.
-  'answers.keepDays': Count(0, 3650)
+  'answers.keepDays': Count(0, 3650),
+  'proof.enabled': z.boolean(),
+  'proof.perDay': Count(1, 200)
 } as const;
 export const SettingValuesSchema = z.object(
   Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTING_SCHEMAS[k].optional()])) as { [K in keyof typeof SETTING_SCHEMAS]: z.ZodOptional<(typeof SETTING_SCHEMAS)[K]> }
@@ -719,7 +721,7 @@ export const METHODS = {
     // Any JSON: an answer in no known form is counted as refused, not returned as an error.
     params: z.object({ taskId: Id, answer: z.unknown(), embedding: Embedding.optional() }),
     result: z.object({
-      stored: z.enum(['nothing', 'connection', 'lesson', 'skill', 'rule', 'known', 'merged', 'waiting', 'refused']),
+      stored: z.enum(['nothing', 'connection', 'lesson', 'skill', 'rule', 'known', 'merged', 'waiting', 'matched', 'refused']),
       why: z.string().optional(),
       memoryId: Id.optional()
     })

@@ -13,8 +13,8 @@ type Why = Undone['kept'][number]['why'];
 
 /** What the task came to, and the memories it concerns: a new one first, then the two of a pair or the sources. */
 const idsOf = (row: Row) => (JSON.parse(row.answer_json) as { ids: string[] }).ids;
-/** The user decided about it, so it is theirs and no longer something to undo. */
-const settled = (row: Row) => row.state === 'done' && (row.type === 'contradiction' || row.type === 'same');
+/** The user decided about it, so it is theirs and no longer something to undo. Which task a lesson is about is corrected at the lesson. */
+const settled = (row: Row) => row.finder === 'same_kind' || row.state === 'done' && (row.type === 'contradiction' || row.type === 'same');
 
 /** Why a memory reflection wrote is no longer reflection's to take back. */
 function ownedBecause(ctx: Ctx, memoryId: string): Why | null {

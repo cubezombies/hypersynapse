@@ -35,4 +35,5 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (req.method === 'ping') send({ jsonrpc: '2.0', id: req.id, result: { run: n } });
   else if (req.method === 'boom') process.exit(1);
 });
-setInterval(() => {}, 1 << 30);
+// It outlives its app, as a service that hangs would, but not for good: nobody may be there to stop it.
+setTimeout(() => process.exit(4), 120_000);

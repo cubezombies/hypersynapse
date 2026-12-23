@@ -205,6 +205,16 @@ test('how long answers are remembered, and never asked of an older service', asy
   expect(field('answers.keepDays')).toBeFalsy();
 });
 
+test('checking lessons: a switch and a limit, only where the service knows them', async () => {
+  mockBridge(table({ 'settings.get': settings({ 'reflection.enabled': { value: true, source: 'builtin' }, 'proof.enabled': { value: true, source: 'builtin' }, 'proof.perDay': { value: 20, source: 'builtin' } }) }));
+  await renderSettings(root);
+  expect(field('proof.enabled').checked).toBe(true);
+  expect([field('proof.perDay').min, field('proof.perDay').max, field('proof.perDay').value]).toEqual(['1', '200', '20']);
+  mockBridge(table({ 'settings.get': settings({ 'reflection.enabled': { value: true, source: 'builtin' } }) }));
+  await renderSettings(root);
+  expect(field('proof.enabled')).toBeFalsy();
+});
+
 const REFLECTION = { 'reflection.enabled': { value: true, source: 'builtin' }, 'reflection.perDay': { value: 10, source: 'builtin' }, 'reflection.idleMinutes': { value: 10, source: 'host' }, 'reflection.keepDays': { value: 30, source: 'builtin' } };
 
 test('reflection: a switch, three numbers with their ranges, and today', async () => {

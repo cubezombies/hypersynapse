@@ -37,12 +37,15 @@ export function mayAsk(ctx: Ctx, finder: Finder, members: readonly Member[]): bo
       WHERE g.memory_id = ? AND g.content_hash = ? AND r.finder = ? AND r.state IN ${FINISHED} LIMIT 1`);
     if (members.every((m) => known.get(m.id, m.hash, finder))) return false;
   }
-  const tries = db.prepare(`SELECT at FROM reflections WHERE fingerprint = ? AND state IN ${IN_VAIN} ORDER BY rowid DESC`).all(print) as Array<{ at: string }>;
-  if (tries.length && tries.length % TRIES === 0) {
-    const age = ctx.now().getTime() - Date.parse(tries[0].at);
-    if (age >= 0 && age < REST_DAYS * DAY_MS) return false;
-  }
-  return true;
+  return !resting(ctx, members);
+}
+
+/** Whether this group was tried in vain so often, and so lately, that it is left alone for now. */
+export function resting(ctx: Ctx, members: readonly Member[]): boolean {
+  const tries = ctx.db.prepare(`SELECT at FROM reflections WHERE fingerprint = ? AND state IN ${IN_VAIN} ORDER BY rowid DESC`).all(fingerprint(members)) as Array<{ at: string }>;
+  if (!tries.length || tries.length % TRIES !== 0) return false;
+  const age = ctx.now().getTime() - Date.parse(tries[0].at);
+  return age >= 0 && age < REST_DAYS * DAY_MS;
 }
 
 /** Write down that this group is out for an answer. Returns the task's id. */
@@ -66,15 +69,16 @@ function onDay(ctx: Ctx, key: string): { count: number; save(count: number): voi
   return { count: stored.day < today ? 0 : stored.count, save: (count) => writeMeta(ctx.db, key, JSON.stringify({ day: today, count })) };
 }
 
+export type DayKey = 'reflection.tasks' | 'reflection.matches' | 'reflection.rules';
 /** Count one more today, unless `most` are counted already. */
-export function takeFromDay(ctx: Ctx, key: 'reflection.tasks' | 'reflection.rules', most: number): boolean {
+export function takeFromDay(ctx: Ctx, key: DayKey, most: number): boolean {
   const day = onDay(ctx, key);
   const free = day.count < most;
   day.save(free ? day.count + 1 : day.count);
   return free;
 }
 
-export function todayCount(ctx: Ctx, key: 'reflection.tasks' | 'reflection.rules' = 'reflection.tasks'): number {
+export function todayCount(ctx: Ctx, key: DayKey = 'reflection.tasks'): number {
   return onDay(ctx, key).count;
 }
 

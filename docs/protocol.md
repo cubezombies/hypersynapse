@@ -241,7 +241,9 @@ Result:
               "reflection.perDay",
               "reflection.idleMinutes",
               "reflection.keepDays",
-              "answers.keepDays"
+              "answers.keepDays",
+              "proof.enabled",
+              "proof.perDay"
             ]
           },
           "value": {},
@@ -481,6 +483,14 @@ Params:
           "type": "integer",
           "minimum": 0,
           "maximum": 3650
+        },
+        "proof.enabled": {
+          "type": "boolean"
+        },
+        "proof.perDay": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
         }
       },
       "additionalProperties": false
@@ -520,7 +530,9 @@ Params:
           "reflection.perDay",
           "reflection.idleMinutes",
           "reflection.keepDays",
-          "answers.keepDays"
+          "answers.keepDays",
+          "proof.enabled",
+          "proof.perDay"
         ]
       }
     }
@@ -576,7 +588,9 @@ Result:
               "reflection.perDay",
               "reflection.idleMinutes",
               "reflection.keepDays",
-              "answers.keepDays"
+              "answers.keepDays",
+              "proof.enabled",
+              "proof.perDay"
             ]
           },
           "value": {},
@@ -816,6 +830,14 @@ Params:
           "type": "integer",
           "minimum": 0,
           "maximum": 3650
+        },
+        "proof.enabled": {
+          "type": "boolean"
+        },
+        "proof.perDay": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
         }
       },
       "additionalProperties": false
@@ -872,7 +894,9 @@ Result:
               "reflection.perDay",
               "reflection.idleMinutes",
               "reflection.keepDays",
-              "answers.keepDays"
+              "answers.keepDays",
+              "proof.enabled",
+              "proof.perDay"
             ]
           },
           "value": {},
@@ -10414,6 +10438,7 @@ Result:
         "known",
         "merged",
         "waiting",
+        "matched",
         "refused"
       ]
     },

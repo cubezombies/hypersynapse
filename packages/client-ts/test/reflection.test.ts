@@ -297,7 +297,8 @@ test('two failures become a labelled lesson; one reflection at a time; close() s
   }, { tickMs: 20 });
   await vi.waitFor(async () => expect((await vault.userApi.catchUp({})).sections.some((s) => s.id === 'reflected')).toBe(true), { timeout: 10_000 });
   await session.stop();
-  expect(asked).toHaveLength(1);
+  // What it is asked after that is which tasks the new lesson is about.
+  expect(asked.filter((p) => !p.includes('<memory id="s"'))).toHaveLength(1);
   const item = (await vault.userApi.catchUp({})).sections.find((s) => s.id === 'reflected')!.items[0];
   expect(await vault.userApi.get({ id: item.memoryIds[0] })).toMatchObject({ kind: 'lesson', fromReflection: true, confidence: 0.3 });
   expect(await vault.userApi.undoReflection({ reflectionId: item.reflection!.id })).toEqual({ undone: 1, kept: [] });
