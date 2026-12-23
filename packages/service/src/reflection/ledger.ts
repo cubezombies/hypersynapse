@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Finder } from '@engram/protocol';
 import { newId } from '../ids.js';
+import { readMeta, writeMeta } from '../store/db.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
 const DAY_MS = 86_400_000;
@@ -53,4 +54,38 @@ export function recordTask(ctx: Ctx, t: { finder: Finder; sessionId: string; mem
   const member = ctx.db.prepare('INSERT INTO reflection_members(reflection_id, memory_id, content_hash) VALUES(?, ?, ?)');
   for (const m of t.members) member.run(id, m.id, m.hash);
   return id;
+}
+
+/**
+ * Something counted per UTC day. A later day starts from zero. An earlier one, a clock set back, keeps the count
+ * and takes over the date: setting it back wins nothing, and one that ran ahead for years blocks nothing.
+ */
+function onDay(ctx: Ctx, key: string): { count: number; save(count: number): void } {
+  const today = ctx.now().toISOString().slice(0, 10);
+  const stored = JSON.parse(readMeta(ctx.db, key) ?? '{"day":"","count":0}') as { day: string; count: number };
+  return { count: stored.day < today ? 0 : stored.count, save: (count) => writeMeta(ctx.db, key, JSON.stringify({ day: today, count })) };
+}
+
+/** Count one more today, unless `most` are counted already. */
+export function takeFromDay(ctx: Ctx, key: 'reflection.tasks' | 'reflection.rules', most: number): boolean {
+  const day = onDay(ctx, key);
+  const free = day.count < most;
+  day.save(free ? day.count + 1 : day.count);
+  return free;
+}
+
+export function todayCount(ctx: Ctx): number {
+  return onDay(ctx, 'reflection.tasks').count;
+}
+
+/** End the task that is out when its time is up, or when the clock says it has not begun yet. */
+export function expireOld(ctx: Ctx): void {
+  const now = ctx.now().toISOString();
+  ctx.db.prepare("UPDATE reflections SET state = 'expired' WHERE state = 'out' AND (expires_at < ? OR at > ?)").run(now, now);
+}
+
+export interface TaskRow { id: string; session_id: string; at: string; expires_at: string; finder: Finder; state: string; session_ended: number }
+
+export function latestTask(ctx: Ctx): TaskRow | undefined {
+  return ctx.db.prepare('SELECT * FROM reflections ORDER BY rowid DESC LIMIT 1').get() as TaskRow | undefined;
 }

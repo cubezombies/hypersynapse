@@ -117,7 +117,7 @@ function initialConfidence(p: ParamsOf<'memory.write'>): number {
   return p.origin === 'user' ? 0.9 : 0.6;
 }
 
-export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
+export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>, opts: { confidence?: number } = {}) {
   const tags = p.tags ?? [];
   assertNoSecrets(p.title, p.body, tags);
   // The model cannot vouch for itself: whatever it writes is untrusted until the user approves or confirms it.
@@ -127,7 +127,7 @@ export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>) {
     throw new VaultError(ERROR_CODES.UNTRUSTED_RULE, 'a rule cannot come from untrusted content');
   }
   const status = p.kind === 'rule' && p.origin === 'model' ? 'proposed' : 'active';
-  const confidence = initialConfidence(p);
+  const confidence = opts.confidence ?? initialConfidence(p);
   const now = ctx.now().toISOString();
   const id = newId();
 

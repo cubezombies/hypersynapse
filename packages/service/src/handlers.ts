@@ -15,6 +15,7 @@ import { backupHandlers } from './backup/backups.js';
 import { housekeepingHandlers } from './housekeeping/housekeeping.js';
 import { experienceHandlers } from './learning/experiences.js';
 import { lessonHandlers } from './learning/lessons.js';
+import { reflectionHandlers } from './reflection/tasks.js';
 import { consolidateHandlers } from './retention/consolidate.js';
 
 /** Every vault method handler beyond hello/shutdown. */
@@ -36,6 +37,7 @@ export function registerHandlers(): Handlers {
     ...housekeepingHandlers(),
     ...consolidateHandlers(),
     ...lessonHandlers(),
-    ...experienceHandlers()
+    ...experienceHandlers(),
+    ...reflectionHandlers()
   };
 }

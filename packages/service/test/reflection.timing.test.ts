@@ -53,6 +53,11 @@ test.each([['without vectors', false, false], ['with vectors', true, false], ['w
       if (ms > 300) slow.push(`${f} ${Math.round(ms)} ms`);
     }
   }
+  // The worst a call for a task can do is to ask all five.
+  const from = performance.now();
+  for (const f of FINDERS) find(v.ctx, f);
+  const all = performance.now() - from;
+  if (all > 300) slow.push(`all five ${Math.round(all)} ms`);
   expect(slow).toEqual([]);
   v.close();
 }, 180_000);

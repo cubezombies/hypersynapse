@@ -29,8 +29,8 @@ export function errorResponse(id: JsonRpcId, code: number, message: string, data
   return { jsonrpc: '2.0', id, error };
 }
 
-// Shutdown changes no data, so a read-only vault still accepts it.
-const GATED = new Set<string>(WRITE_METHODS.filter((name) => name !== 'shutdown'));
+// Shutdown changes no data, so a read-only vault still accepts it; reflection.next answers `read_only` itself.
+const GATED = new Set<string>(WRITE_METHODS.filter((name) => name !== 'shutdown' && name !== 'reflection.next'));
 
 function readId(req: any): JsonRpcId {
   const id = req?.id;

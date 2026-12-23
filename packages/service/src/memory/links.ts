@@ -11,30 +11,39 @@ interface LinkRow { id: string; from_id: string; to_id: string; type: string; cr
 
 const toLink = (r: LinkRow): Link => ({ id: r.id, from: r.from_id, to: r.to_id, type: r.type as LinkType, createdAt: r.created_at });
 
-export function addLink(ctx: Ctx, { from, to, type }: { from: string; to: string; type: LinkType }): { link: Link } {
+export interface AddLinkOptions {
+  /** False: the link is no use of either memory. */
+  touch?: false;
+  /** Who made it, when that is not the author of `from`. */
+  actor?: 'user' | 'model';
+  /** The user decided this very thing, so nothing is protected from it. */
+  byUser?: true;
+}
+
+export function addLink(ctx: Ctx, { from, to, type }: { from: string; to: string; type: LinkType }, opts: AddLinkOptions = {}): { link: Link; created: boolean } {
   if (from === to) throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'a memory cannot link to itself', { from, to });
   return tx(ctx.db, () => {
     const source = requireMemory(ctx.db, from);
     const target = requireMemory(ctx.db, to);
     // Superseding switches the target off. Only a trusted user memory may do that to a rule or a trusted memory,
     // so neither the model nor learned content can unbind what the user set.
-    if (type === 'supersedes' && (target.kind === 'rule' || target.trust === 'trusted') && !(source.origin === 'user' && source.trust === 'trusted')) {
+    if (type === 'supersedes' && !opts.byUser && (target.kind === 'rule' || target.trust === 'trusted') && !(source.origin === 'user' && source.trust === 'trusted')) {
       throw new VaultError(ERROR_CODES.NOT_ALLOWED, 'only a trusted user memory may supersede a rule or a trusted memory', { from, to });
     }
     const existing = ctx.db.prepare('SELECT id, from_id, to_id, type, created_at FROM links WHERE from_id = ? AND to_id = ? AND type = ?')
       .get(from, to, type) as LinkRow | undefined;
-    if (existing) return { link: toLink(existing) };
+    if (existing) return { link: toLink(existing), created: false };
 
     const now = ctx.now();
     const id = newId();
     ctx.db.prepare('INSERT INTO links(id, from_id, to_id, type, created_at) VALUES(?, ?, ?, ?, ?)').run(id, from, to, type, now.toISOString());
     if (type === 'supersedes') {
       // The superseding memory's author is the actor of the status change.
-      setStatus(ctx, to, 'superseded', { actor: source.origin, reason: `superseded by ${from}`, event: 'revised' });
+      setStatus(ctx, to, 'superseded', { actor: opts.actor ?? source.origin, reason: `superseded by ${from}`, event: 'revised' });
     }
-    markUsed(ctx.db, [from, to], now);
+    if (opts.touch !== false) markUsed(ctx.db, [from, to], now);
     appendEvent(ctx.db, { type: 'linked', memoryId: from, data: { linkId: id, from, to, type }, at: now });
-    return { link: { id, from, to, type, createdAt: now.toISOString() } };
+    return { link: { id, from, to, type, createdAt: now.toISOString() }, created: true };
   });
 }
 
@@ -122,7 +131,7 @@ setMemoryHooks({
 
 export function linkHandlers(): Handlers {
   return {
-    'links.add': (p, ctx) => addLink(ctx, p),
+    'links.add': (p, ctx) => ({ link: addLink(ctx, p).link }),
     'links.remove': (p, ctx) => removeLink(ctx, p),
     'links.list': (p, ctx) => listLinks(ctx, p)
   };
