@@ -7,6 +7,8 @@ import { housekeepingIdle } from '../housekeeping/flight.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
 import { appendEvent } from '../events/events.js';
 import { getSetting } from '../settings/settings.js';
+import { isDamage } from '../repair/damage.js';
+import { damagedDir, freshPath, swapIn } from '../repair/swap.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 const DAY_MS = 86_400_000;
@@ -48,7 +50,9 @@ function copyTo(ctx: Ctx, target: string): number {
     ctx.db.prepare('VACUUM INTO ?').run(target);
     return statSync(target).size;
   } catch (error) {
-    throw new VaultError(ERROR_CODES.INTERNAL, `the backup could not be written: ${(error as Error).message}`, { reason: 'backup failed' });
+    const failed = new VaultError(ERROR_CODES.INTERNAL, `the backup could not be written: ${(error as Error).message}`, { reason: 'backup failed' });
+    failed.cause = error;
+    throw failed;
   }
 }
 
@@ -137,8 +141,9 @@ function checkBackup(path: string, appId: string, key: Key | undefined): void {
 }
 
 /**
- * User action: replace the vault with one of its backups. The live vault is first saved as a before-restore
- * copy; the connection is then closed, the file replaced and the vault reopened (migrating an older backup).
+ * User action: replace the vault with one of its backups. The current vault is kept: as a before-restore copy among the
+ * backups, or, when it is too damaged to copy, as the file itself in `damaged/`. The backup is copied, opened and
+ * migrated beside the vault first, so a backup that cannot be used changes nothing.
  * Runs as one synchronous step, so no other call can see a half-restored vault, and only once no housekeeping
  * run is in flight (the handler waits), so a run never sees the vault swapped under it.
  */
@@ -150,33 +155,48 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   const source = join(backupDir(vault.path), file);
   checkBackup(source, ctx.appId, vault.key);
 
-  const savedCurrentAs = freeName(vault.path, `${baseName(vault.path)}-before-restore`, now);
-  const saved = join(backupDir(vault.path), savedCurrentAs);
-  copyTo(ctx, saved);
+  const fresh = freshPath(vault.path);
+  const dropFresh = () => { for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(fresh + suffix, { force: true }); };
+  dropFresh();
+  let saved: string | null = freeName(vault.path, `${baseName(vault.path)}-before-restore`, now);
+  try {
+    copyFileSync(source, fresh);
+    openVault(fresh, ctx.appId, { heldLock: () => {}, key: vault.key }).close();
+    try {
+      copyTo(ctx, join(backupDir(vault.path), saved));
+    } catch (error) {
+      if (!isDamage(error)) throw error;
+      rmSync(join(backupDir(vault.path), saved), { force: true });
+      saved = null;
+    }
+  } catch (error) {
+    dropFresh();
+    throw error;
+  }
 
   // The lock is held from close to reopen, so no other process can take the vault in between.
   const release = vault.closeKeepingLock();
-  const swapIn = (from: string): OpenVault => {
-    for (const suffix of ['-wal', '-shm']) rmSync(vault.path + suffix, { force: true });
-    copyFileSync(from, vault.path);
-    return openVault(vault.path, ctx.appId, { heldLock: release, key: vault.key });
-  };
-  let fresh: OpenVault;
+  let failure: unknown = null;
+  let aside: string | null = null;
   try {
-    fresh = swapIn(source);
+    aside = swapIn(vault.path, fresh, now).damagedFile;
   } catch (error) {
-    try {
-      fresh = swapIn(saved); // put the vault back as it was, then report the failure
-    } catch (rollback) {
-      release();
-      throw rollback;
-    }
-    Object.assign(vault, fresh);
-    Object.assign(ctx, { db: fresh.db, readOnly: fresh.readOnly, formatVersion: fresh.formatVersion });
-    throw error;
+    failure = error; // the swap has put the vault back
+    dropFresh();
   }
-  Object.assign(vault, fresh);
-  Object.assign(ctx, { db: fresh.db, readOnly: fresh.readOnly, formatVersion: fresh.formatVersion });
+  let reopened: OpenVault;
+  try {
+    reopened = openVault(vault.path, ctx.appId, { heldLock: release, key: vault.key });
+  } catch (error) {
+    release();
+    throw failure ?? error;
+  }
+  Object.assign(vault, reopened);
+  Object.assign(ctx, { db: reopened.db, readOnly: reopened.readOnly, formatVersion: reopened.formatVersion });
+  if (failure) throw failure;
+  // The before-restore copy already holds everything the moved file did.
+  if (saved) for (const suffix of ['', '-wal']) try { rmSync(join(damagedDir(vault.path), aside! + suffix), { force: true }); } catch { /* held: housekeeping clears it later */ }
+  const savedCurrentAs = saved ?? aside!;
   appendEvent(ctx.db, { type: 'restored', data: { from: file, savedCurrentAs }, at: now });
   return { restoredFrom: file, savedCurrentAs };
 }

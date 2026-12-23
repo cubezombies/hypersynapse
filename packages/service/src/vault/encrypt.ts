@@ -1,3 +1,4 @@
+import { damagedDir, damagedFiles } from '../repair/swap.js';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -81,6 +82,7 @@ function plainCopies(vaultPath: string, appId: string): Array<{ path: string; ou
   try { beside = readdirSync(dir); } catch { /* nothing to list */ }
   const candidates = [
     ...backupFiles(vaultPath).map((b) => join(backupDir(vaultPath), b.file)),
+    ...damagedFiles(vaultPath).map((d) => join(damagedDir(vaultPath), d.file)),
     ...beside.filter((f) => f.startsWith(upgrade) && /^\d+-\d{14}$/.test(f.slice(upgrade.length))).map((f) => join(dir, f))
   ];
   const out: Array<{ path: string; ours: boolean }> = [];

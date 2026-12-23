@@ -204,3 +204,13 @@ test('an old backup that cannot be read does not turn a finished encryption into
   expect(existsSync(locked)).toBe(true);
   open(path, KEY).vault.close();
 });
+
+test('a plain vault file set aside earlier is listed among the plain copies', () => {
+  const dir = freshDir('encaside');
+  const path = join(dir, 'vault.db');
+  open(path).vault.close();
+  mkdirSync(join(dir, 'damaged'));
+  const aside = join(dir, 'damaged', 'vault-20260101000000.db');
+  copyFileSync(path, aside);
+  expect(encryptVault(path, 'vy', KEY).plainBackups).toEqual([aside]);
+});

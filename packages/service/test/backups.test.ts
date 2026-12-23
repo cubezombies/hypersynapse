@@ -10,6 +10,9 @@ import { openVault } from '../src/store/db.js';
 import { backupDir, takeBackup, backupDue, rotateBackups, listBackups, restoreBackup } from '../src/backup/backups.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
+import { freshDir } from './helpers.js';
+import { damagedFiles } from '../src/repair/swap.js';
+import { APP, count, ctxOf, DAMAGE_KEY, hurt, seeded } from './damage.js';
 
 const HOUR = 3_600_000;
 let vault: OpenVault;
@@ -169,3 +172,23 @@ test('two backups in the same second both succeed, and so does a restore after t
   const saved = [restoreBackup(ctx, first, NOW).savedCurrentAs, restoreBackup(ctx, second, NOW).savedCurrentAs];
   expect(new Set(saved).size).toBe(2);
 });
+
+for (const kind of ['tablePage', 'indexPage', 'pages20'] as const) {
+  for (const key of [undefined, DAMAGE_KEY]) {
+    test(`a backup can be restored over a vault with damage (${kind}${key ? ', encrypted' : ''})`, () => {
+      const s = seeded(freshDir('hurt'), 2000, { key });
+      const before = openVault(s.path, APP, { key });
+      const { file } = takeBackup(ctxOf(before), NOW);
+      before.close();
+      hurt[kind](s);
+      const v = openVault(s.path, APP, { key });
+      const c = ctxOf(v);
+      const r = restoreBackup(c, file, new Date(NOW.getTime() + HOUR));
+      expect(r).toEqual({ restoredFrom: file, savedCurrentAs: 'vault-20260601130000.db' });
+      expect(damagedFiles(s.path).map((d) => d.file)).toEqual([r.savedCurrentAs]);
+      expect(count(c.db)).toBe(2000);
+      expect(c.db.prepare('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }]);
+      c.vault!.close();
+    });
+  }
+}

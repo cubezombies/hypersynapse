@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { acquireLock } from './lock.js';
 import { MIGRATIONS, CURRENT_FORMAT } from './migrations.js';
+import { finishSwap } from '../repair/swap.js';
 
 if (CURRENT_FORMAT !== FORMAT_VERSION) {
   throw new Error(`migrations reach format ${CURRENT_FORMAT} but the protocol says ${FORMAT_VERSION}`);
@@ -138,6 +139,7 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
   let db: Db | null = null;
 
   try {
+    finishSwap(full);
     const isNew = !existsSync(full);
     if (!isNew) checkKey(full, opts.key);
     db = connect(full, { key: opts.key });
