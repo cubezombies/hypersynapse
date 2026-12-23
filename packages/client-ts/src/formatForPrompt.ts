@@ -3,7 +3,8 @@ import type { ResultOf } from '@engram/protocol';
 export type RecallResult = ResultOf<'recall'>;
 
 // Content may not open or close a memory block of its own, nor start a line that reads as a section heading.
-const unheading = (text: string) => text.replace(/^(\s*)#/gm, '$1\\#');
+// Spaces of the same line only: every line start is tried, so taking in the lines after it would be slow.
+const unheading = (text: string) => text.replace(/^([^\S\n\r\u2028\u2029]*)#/gm, '$1\\#');
 export const quarantine = (text: string) => unheading(text).replace(/<(\/?memory)/gi, '&lt;$1');
 export const attr = (text: string) => text.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]!);
 

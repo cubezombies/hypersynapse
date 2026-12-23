@@ -12,6 +12,8 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "test:py": "python -m unittest discover -s packages/client-py -t packages/client-py",
+    "test:all": "npm test && npm run test:py",
     "schema": "tsx packages/protocol/scripts/emit-schema.ts",
     "typecheck": "tsc -p tsconfig.base.json --noEmit",
     "build:service": "node packages/service/scripts/build-sea.mjs",
