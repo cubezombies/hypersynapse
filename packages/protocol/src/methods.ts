@@ -111,6 +111,32 @@ export const RecallRecordItemSchema = z.object({
 });
 export type RecallRecordItem = z.infer<typeof RecallRecordItemSchema>;
 
+/** `less`: so few would have trouble by chance at most once in ten. `no_help`: ten or more since, with no less trouble than before. */
+export const VerdictSchema = z.enum(['too_early', 'less', 'unclear', 'no_help']);
+export type Verdict = z.infer<typeof VerdictSchema>;
+const TallySchema = z.object({ tasks: z.number().int(), trouble: z.number().int() });
+export type Tally = z.infer<typeof TallySchema>;
+export const ProofSchema = z.object({
+  lessonId: Id,
+  verdict: VerdictSchema,
+  // Without the task that taught the lesson.
+  before: TallySchema,
+  since: TallySchema,
+  // Tasks since that are known not to have been given the lesson. They are not in `since`.
+  notGiven: TallySchema,
+  // Whether the app says which answers a task used, for at least one task since.
+  givenKnown: z.boolean(),
+  votes: z.object({ helpful: z.number().int(), unhelpful: z.number().int() }),
+  // Recent tasks nobody has judged yet.
+  waiting: z.number().int(),
+  // The newest 500.
+  tasks: z.array(z.object({
+    id: Id, title: z.string(), at: Iso, when: z.enum(['before', 'since', 'taught']), given: z.boolean().nullable(),
+    outcome: ExperienceSchema.shape.outcome, triedInVain: z.number().int(), trouble: z.boolean(), by: z.enum(['model', 'user'])
+  }))
+});
+export type Proof = z.infer<typeof ProofSchema>;
+
 export const EventSchema = z.object({
   id: Id,
   at: Iso,
@@ -508,6 +534,20 @@ export const METHODS = {
   'wrong.undo': { scope: 'user', params: ById, result: z.object({ released: z.number().int(), restored: z.boolean() }) },
   // Keep or archive what was built on something wrong. `causeId`: only what this one wrong memory held up.
   'wrong.resolve': { scope: 'user', params: z.object({ id: Id, causeId: Id.optional(), keep: z.boolean() }), result: Ok },
+  // What happened with a lesson's kind of task before it and since. Which tasks are of its kind is judged by the app's own
+  // model, which is not told how they ended; how they ended comes from the recorded experiences. Since 1.7.0.
+  'lessons.proof': { scope: 'user', params: ById, result: ProofSchema },
+  'lessons.overview': {
+    scope: 'user',
+    params: z.object({}),
+    result: z.object({
+      items: z.array(ProofSchema.omit({ tasks: true }).extend({ title: z.string(), proven: z.boolean(), trusted: z.boolean() })),
+      counts: z.record(VerdictSchema, z.number().int()),
+      /** What there must be before anything can be counted. */
+      missing: z.array(z.enum(['tasks', 'reflection', 'lessons']))
+    })
+  },
+  'lessons.setMatch': { scope: 'user', params: z.object({ lessonId: Id, taskId: Id, belongs: z.boolean() }), result: Ok },
   'lessons.demote': { scope: 'user', params: ById, result: MemoryResult },
 
   'recall.feedback': {
@@ -745,7 +785,7 @@ export const MODEL_METHODS = METHOD_NAMES.filter((name) => METHODS[name].scope =
 
 // Methods that change the vault; everything else may run on a read-only vault.
 const READ_METHODS: readonly MethodName[] = [
-  'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'health.status', 'health.check', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'recall.explain', 'rules.list',
+  'hello', 'settings.get', 'retention.candidates', 'housekeeping.previewDeletion', 'housekeeping.status', 'backup.now', 'backup.list', 'health.status', 'health.check', 'memory.get', 'memory.list', 'memory.history', 'links.list', 'recall', 'recall.explain', 'lessons.proof', 'lessons.overview', 'rules.list',
   'embeddings.missing', 'events.list', 'graph.snapshot', 'graph.expand', 'vault.export',
   'brain.page', 'brain.titles', 'brain.connections', 'brain.match', 'catchup.get', 'reflection.status'
 ];

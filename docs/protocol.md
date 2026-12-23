@@ -6777,6 +6777,474 @@ Result:
 }
 ```
 
+### `lessons.proof`
+
+Scope: **user**
+
+Params:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+Result:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "lessonId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "too_early",
+        "less",
+        "unclear",
+        "no_help"
+      ]
+    },
+    "before": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "trouble": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "tasks",
+        "trouble"
+      ],
+      "additionalProperties": false
+    },
+    "since": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "trouble": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "tasks",
+        "trouble"
+      ],
+      "additionalProperties": false
+    },
+    "notGiven": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "trouble": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "tasks",
+        "trouble"
+      ],
+      "additionalProperties": false
+    },
+    "givenKnown": {
+      "type": "boolean"
+    },
+    "votes": {
+      "type": "object",
+      "properties": {
+        "helpful": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "unhelpful": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "helpful",
+        "unhelpful"
+      ],
+      "additionalProperties": false
+    },
+    "waiting": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "when": {
+            "type": "string",
+            "enum": [
+              "before",
+              "since",
+              "taught"
+            ]
+          },
+          "given": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "partial",
+              "failure"
+            ]
+          },
+          "triedInVain": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "trouble": {
+            "type": "boolean"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "model",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "at",
+          "when",
+          "given",
+          "outcome",
+          "triedInVain",
+          "trouble",
+          "by"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "lessonId",
+    "verdict",
+    "before",
+    "since",
+    "notGiven",
+    "givenKnown",
+    "votes",
+    "waiting",
+    "tasks"
+  ],
+  "additionalProperties": false
+}
+```
+
+### `lessons.overview`
+
+Scope: **user**
+
+Params:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {}
+}
+```
+
+Result:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "lessonId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "too_early",
+              "less",
+              "unclear",
+              "no_help"
+            ]
+          },
+          "before": {
+            "type": "object",
+            "properties": {
+              "tasks": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "trouble": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "tasks",
+              "trouble"
+            ],
+            "additionalProperties": false
+          },
+          "since": {
+            "type": "object",
+            "properties": {
+              "tasks": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "trouble": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "tasks",
+              "trouble"
+            ],
+            "additionalProperties": false
+          },
+          "notGiven": {
+            "type": "object",
+            "properties": {
+              "tasks": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "trouble": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "tasks",
+              "trouble"
+            ],
+            "additionalProperties": false
+          },
+          "givenKnown": {
+            "type": "boolean"
+          },
+          "votes": {
+            "type": "object",
+            "properties": {
+              "helpful": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unhelpful": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "helpful",
+              "unhelpful"
+            ],
+            "additionalProperties": false
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "title": {
+            "type": "string"
+          },
+          "proven": {
+            "type": "boolean"
+          },
+          "trusted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lessonId",
+          "verdict",
+          "before",
+          "since",
+          "notGiven",
+          "givenKnown",
+          "votes",
+          "waiting",
+          "title",
+          "proven",
+          "trusted"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "counts": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "too_early",
+          "less",
+          "unclear",
+          "no_help"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "required": [
+        "too_early",
+        "less",
+        "unclear",
+        "no_help"
+      ]
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "tasks",
+          "reflection",
+          "lessons"
+        ]
+      }
+    }
+  },
+  "required": [
+    "items",
+    "counts",
+    "missing"
+  ],
+  "additionalProperties": false
+}
+```
+
+### `lessons.setMatch`
+
+Scope: **user**
+
+Params:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "lessonId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "taskId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "belongs": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "lessonId",
+    "taskId",
+    "belongs"
+  ]
+}
+```
+
+Result:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "required": [
+    "ok"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### `lessons.demote`
 
 Scope: **user**
