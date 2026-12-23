@@ -1,5 +1,5 @@
-export const PROTOCOL_VERSION = '1.5.0';
-export const FORMAT_VERSION = 4;
+export const PROTOCOL_VERSION = '1.6.0';
+export const FORMAT_VERSION = 5;
 
 export const KINDS = ['rule', 'preference', 'knowledge', 'skill', 'episode', 'lesson', 'goal', 'entity', 'source'] as const;
 export const STATUSES = ['active', 'proposed', 'superseded', 'archived'] as const;
@@ -13,7 +13,7 @@ export const LINK_TYPES = ['about', 'learned_from', 'supersedes', 'contradicts',
 export const EVENT_TYPES = [
   'written', 'revised', 'archived', 'deleted', 'recalled',
   'rule_approved', 'rule_rejected', 'linked', 'unlinked', 'imported',
-  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted', 'reflected'
+  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted', 'reflected', 'repaired'
 ] as const;
 
 /** Bits of a memory's `flags` in `brain.page`. */

@@ -2,6 +2,7 @@ import type { Db } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
+import { memoryHash } from './hash.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { experienceOf, lessonState } from '../learning/state.js';
@@ -14,7 +15,12 @@ interface MemoryRow {
   id: string; kind: string; title: string; body: string; tags: string; status: string; origin: string; trust: string;
   confidence: number; priority: number | null; created_at: string; updated_at: string; app_id: string;
   recall_count: number; last_recalled_at: string | null; helpful_count: number; unhelpful_count: number;
-  reflected?: number;
+  reflected?: number; damaged?: number;
+}
+
+/** Tags whose stored text was damaged cannot be read; the memory still can. */
+function readTags(text: string): string[] {
+  try { return JSON.parse(text); } catch { return []; }
 }
 
 export function rowToMemory(r: MemoryRow): Memory {
@@ -23,7 +29,7 @@ export function rowToMemory(r: MemoryRow): Memory {
     kind: r.kind as Memory['kind'],
     title: r.title,
     body: r.body,
-    tags: JSON.parse(r.tags),
+    tags: readTags(r.tags),
     status: r.status as Memory['status'],
     origin: r.origin as Memory['origin'],
     trust: r.trust as Memory['trust'],
@@ -36,14 +42,15 @@ export function rowToMemory(r: MemoryRow): Memory {
     lastRecalledAt: r.last_recalled_at,
     helpfulCount: r.helpful_count,
     unhelpfulCount: r.unhelpful_count,
-    ...(r.reflected ? { fromReflection: true as const } : {})
+    ...(r.reflected ? { fromReflection: true as const } : {}),
+    ...(r.damaged ? { damaged: true as const } : {})
   };
 }
 
 export const MEMORY_COLUMNS =
   'id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, recall_count, last_recalled_at, helpful_count, unhelpful_count';
 /** The columns to read a memory with: the stored ones, and whether it came from reflection. */
-export const MEMORY_SELECT = `${MEMORY_COLUMNS}, EXISTS (SELECT 1 FROM reflected_memories x WHERE x.memory_id = memories.id) AS reflected`;
+export const MEMORY_SELECT = `${MEMORY_COLUMNS}, EXISTS (SELECT 1 FROM reflected_memories x WHERE x.memory_id = memories.id) AS reflected, damaged`;
 
 export function findMemory(db: Db, id: string): Memory | null {
   const row = db.prepare(`SELECT ${MEMORY_SELECT} FROM memories WHERE id = ?`).get(id) as MemoryRow | undefined;
@@ -54,6 +61,24 @@ export function requireMemory(db: Db, id: string): Memory {
   const m = findMemory(db, id);
   if (!m) throw new VaultError(ERROR_CODES.NOT_FOUND, `no memory with id ${id}`, { id });
   return m;
+}
+
+interface HashedRow { kind: string; title: string; body: string; tags: string; content_hash: string; damaged: number }
+const hashedRow = (db: Db, id: string) => db.prepare('SELECT kind, title, body, tags, content_hash, damaged FROM memories WHERE id = ?').get(id) as HashedRow;
+
+/** Whether the stored text is not what was written, as far as the fingerprint can tell. */
+export function textIsDamaged(db: Db, id: string): boolean {
+  const r = hashedRow(db, id);
+  return r.damaged === 1 || (r.content_hash !== '' && r.content_hash !== memoryHash(r));
+}
+
+/**
+ * After an edit: a new fingerprint. Text that was damaged before the edit keeps its mark, or the new fingerprint would
+ * vouch for it. The user changing the text settles it: they have seen what it says.
+ */
+function renewHash(db: Db, id: string, wasDamaged: boolean, byUser: boolean): void {
+  if (wasDamaged && !byUser) db.prepare('UPDATE memories SET damaged = 1 WHERE id = ?').run(id);
+  else db.prepare('UPDATE memories SET content_hash = ?, damaged = 0 WHERE id = ?').run(memoryHash(hashedRow(db, id)), id);
 }
 
 export function assertNoSecrets(title: string, body: string, tags: string[]): void {
@@ -132,9 +157,10 @@ export function writeMemory(ctx: Ctx, p: ParamsOf<'memory.write'>, opts: { confi
   const id = newId();
 
   return tx(ctx.db, () => {
-    ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id)
-      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, p.kind, p.title, p.body, JSON.stringify(tags), status, p.origin, p.trust, confidence, p.priority ?? null, now, now, ctx.appId);
+    ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, priority, created_at, updated_at, app_id, content_hash)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, p.kind, p.title, p.body, JSON.stringify(tags), status, p.origin, p.trust, confidence, p.priority ?? null, now, now, ctx.appId,
+        memoryHash({ kind: p.kind, title: p.title, body: p.body, tags: JSON.stringify(tags) }));
     markUsed(ctx.db, [id], new Date(now));
     if (p.embedding && hooks.putEmbedding) hooks.putEmbedding(ctx.db, id, p.embedding.modelId, p.embedding.vector);
     for (const link of p.links ?? []) hooks.addLink(ctx, { from: id, to: link.to, type: link.type });
@@ -204,8 +230,10 @@ export function reviseMemory(ctx: Ctx, p: ParamsOf<'memory.revise'>) {
     if (Object.keys(changes).length === 0) return { memory: before };
 
     const now = ctx.now();
+    const wasDamaged = textIsDamaged(ctx.db, p.id);
     ctx.db.prepare('UPDATE memories SET title = ?, body = ?, tags = ?, priority = ?, updated_at = ? WHERE id = ?')
       .run(after.title, after.body, JSON.stringify(after.tags), after.priority, now.toISOString(), p.id);
+    renewHash(ctx.db, p.id, wasDamaged, p.actor === 'user' && Boolean(changes.title || changes.body || changes.tags));
     // The fields described the old text.
     if (changes.body) ctx.db.prepare('DELETE FROM experiences WHERE memory_id = ?').run(p.id);
     recordRevision(ctx.db, p.id, now, p.actor, changes, p.reason);

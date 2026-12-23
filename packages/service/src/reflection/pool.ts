@@ -28,7 +28,7 @@ export interface Candidate {
 }
 
 /** SQL: memory `m` may be thought about. Proposals and what nobody has borne out yet never are. */
-const FIT_SQL = `m.kind != 'rule' AND NOT ${UNPROVEN_REFLECTION_SQL}`;
+const FIT_SQL = `m.damaged = 0 AND m.kind != 'rule' AND NOT ${UNPROVEN_REFLECTION_SQL}`;
 export const USABLE_SQL = `m.status = 'active' AND ${FIT_SQL}`;
 
 const wordsOf = (text: string) => new Set(wordTokens(text.slice(0, COMPARED)).filter((w) => w.length > 2));

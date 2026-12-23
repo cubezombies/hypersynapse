@@ -7,7 +7,7 @@ afterEach(() => h?.close());
 
 test('hello returns versions', async () => {
   h = harness();
-  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: PROTOCOL_VERSION, formatVersion: 4, appId: 'test', readOnly: false });
+  expect(await h.call('hello', { clientProtocol: '1.0.0' })).toMatchObject({ protocolVersion: PROTOCOL_VERSION, formatVersion: 5, appId: 'test', readOnly: false });
 });
 
 test('a 1.0.0 client passes hello against protocol 1.1', async () => {

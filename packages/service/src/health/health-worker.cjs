@@ -1,4 +1,5 @@
 // Runs in a worker thread: reads a whole vault file through a connection of its own (see check.ts).
+const { createHash } = require('node:crypto');
 const { createRequire } = require('node:module');
 const { parentPort, workerData } = require('node:worker_threads');
 const Engine = require('better-sqlite3-multiple-ciphers');
@@ -6,6 +7,9 @@ const Engine = require('better-sqlite3-multiple-ciphers');
 const { path, engineFile, key } = workerData;
 const DAMAGE = /^SQLITE_(CORRUPT|NOTADB|IOERR_SHORT_READ)/;
 const MOST = 20;
+
+/** The same as memoryHash in memory/hash.ts, on text that comes from the database. */
+const hashOf = (m) => createHash('sha256').update(JSON.stringify([m.kind, m.title, m.body, m.tags])).digest('hex');
 
 let db;
 const problems = [];
@@ -27,6 +31,12 @@ try {
     }
     db.pragma('busy_timeout=5000');
     for (const row of db.pragma(`integrity_check(${MOST})`)) if (row.integrity_check !== 'ok') problems.push(String(row.integrity_check).split('\n').slice(0, 3).join(' '));
+  });
+  // A backup made before format 5 has no fingerprints.
+  if (db) look(() => {
+    if (!db.pragma('table_info(memories)').some((c) => c.name === 'content_hash')) return;
+    const rows = db.prepare("SELECT id, kind, title, body, tags, content_hash AS hash FROM memories WHERE content_hash != ''");
+    for (const r of rows.iterate()) if (hashOf(r) !== r.hash) badText.push(r.id);
   });
 } catch (error) {
   failure = error.message;

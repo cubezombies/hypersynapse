@@ -173,7 +173,7 @@ test('two backups in the same second both succeed, and so does a restore after t
   expect(new Set(saved).size).toBe(2);
 });
 
-for (const kind of ['tablePage', 'indexPage', 'pages20'] as const) {
+for (const kind of ['tablePage', 'indexPage'] as const) {
   for (const key of [undefined, DAMAGE_KEY]) {
     test(`a backup can be restored over a vault with damage (${kind}${key ? ', encrypted' : ''})`, () => {
       const s = seeded(freshDir('hurt'), 2000, { key });

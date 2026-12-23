@@ -56,5 +56,5 @@ test('only the adapter loads the engine', () => {
   const loads = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(ts|cjs)$/.test(f))
     .filter((f) => /from '(node:sqlite|better-sqlite3[^']*)'|require\('(node:sqlite|better-sqlite3[^']*)'\)/.test(readFileSync(join(src, f), 'utf8')))
     .map((f) => f.replace(/\\/g, '/')).sort();
-  expect(loads).toEqual(['store/checkpoint-worker.cjs', 'store/sqlite.ts']);
+  expect(loads).toEqual(['health/health-worker.cjs', 'store/checkpoint-worker.cjs', 'store/sqlite.ts']);
 });

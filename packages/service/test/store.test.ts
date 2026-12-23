@@ -15,7 +15,7 @@ beforeEach(() => {
 
 test('creates v1 vault with appId', () => {
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(4);
+  expect(v.formatVersion).toBe(5);
   expect(v.readOnly).toBe(false);
   expect(v.db.prepare("SELECT value FROM meta WHERE key='appId'").get()).toEqual({ value: 'vy' });
   v.close();
@@ -66,7 +66,7 @@ test('a SQLite file with other tables and no meta is refused, not migrated', () 
 test('an existing empty file becomes a new vault', () => {
   writeFileSync(p, '');
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(4);
+  expect(v.formatVersion).toBe(5);
   v.close();
 });
 
@@ -86,7 +86,7 @@ test('older format is backed up before migrating', () => {
   raw.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('formatVersion','0')");
   raw.close();
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(4);
+  expect(v.formatVersion).toBe(5);
   v.close();
   expect(readdirSync(dir).some((f) => /\.bak-0-\d{14}$/.test(f))).toBe(true);
 });
@@ -150,7 +150,7 @@ test('a format-1 vault migrates to the current format with a backup and last_use
     VALUES('01A', 'episode', 't', 'b', '[]', 'active', 'model', 'untrusted', 0.4, NULL, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'vy', 1, '2026-03-01T00:00:00.000Z', 0, 0)`).run();
   raw.close();
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(4);
+  expect(v.formatVersion).toBe(5);
   expect(v.db.prepare("SELECT last_used_at AS u FROM memories WHERE id = '01A'").get()).toEqual({ u: '2026-03-01T00:00:00.000Z' });
   const tables = (v.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((t) => t.name);
   expect(tables).toEqual(expect.arrayContaining(['settings', 'sweeps']));
@@ -216,7 +216,7 @@ test('a format-2 vault migrates to 3 and seeds lesson state', () => {
   ins.run('01K', 'knowledge');
   raw.close();
   const v = openVault(p, 'vy');
-  expect(v.formatVersion).toBe(4);
+  expect(v.formatVersion).toBe(5);
   expect(v.db.prepare('SELECT memory_id, net, proven FROM lesson_state').all()).toEqual([{ memory_id: '01L', net: 3, proven: 0 }]);
   const tables = (v.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((t) => t.name);
   expect(tables).toEqual(expect.arrayContaining(['experiences', 'associations']));
@@ -224,7 +224,7 @@ test('a format-2 vault migrates to 3 and seeds lesson state', () => {
   expect(readdirSync(dir).some((f) => /\.bak-2-\d{14}$/.test(f))).toBe(true);
 });
 
-test.each([['plain', undefined], ['encrypted', 'c3'.repeat(32)]])('a format-3 vault migrates to 4 with a backup and keeps its memories and links (%s)', (_name, key) => {
+test.each([['plain', undefined], ['encrypted', 'c3'.repeat(32)]])('a format-3 vault migrates to the current format with a backup and keeps its memories and links (%s)', (_name, key) => {
   const raw = connect(p, { key });
   raw.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   for (const m of MIGRATIONS.slice(0, 3)) m(raw);
@@ -237,8 +237,8 @@ test.each([['plain', undefined], ['encrypted', 'c3'.repeat(32)]])('a format-3 va
   const before = raw.prepare('SELECT * FROM memories ORDER BY id').all();
   raw.close();
   const v = openVault(p, 'vy', { key });
-  expect(v.formatVersion).toBe(4);
-  expect(v.db.prepare('SELECT * FROM memories ORDER BY id').all()).toEqual(before);
+  expect(v.formatVersion).toBe(5);
+  expect(v.db.prepare('SELECT * FROM memories ORDER BY id').all()).toMatchObject(before as object[]);
   expect(v.db.prepare('SELECT id, type FROM links').all()).toEqual([{ id: '01X', type: 'related' }]);
   for (const table of ['reflections', 'reflection_members', 'reflected_memories', 'reflected_links']) expect(v.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
   v.close();

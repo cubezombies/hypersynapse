@@ -24,7 +24,7 @@ export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>, 
 
   const fadeDays = getSetting(db, 'associations.fadeDays');
   const now = ctx.now();
-  const usableRow = db.prepare(`SELECT 1 FROM memories WHERE id = ? AND status = 'active' AND kind != 'rule'
+  const usableRow = db.prepare(`SELECT 1 FROM memories WHERE id = ? AND status = 'active' AND kind != 'rule' AND damaged = 0
     ${kinds.length ? `AND kind IN (${kinds.map(() => '?').join(', ')})` : ''}`);
   const usable = (id: string) => usableRow.get(id, ...kinds) !== undefined;
   const outgoing = db.prepare(`SELECT l.to_id AS id, ${ON_TRIAL_SQL} AS trial FROM links l WHERE l.from_id = ? AND l.type = ? ORDER BY l.rowid DESC LIMIT ?`);

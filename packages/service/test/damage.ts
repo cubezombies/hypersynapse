@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { openVault } from '../src/store/db.js';
 import { Db, type Key } from '../src/store/sqlite.js';
 import { appendEvent } from '../src/events/events.js';
+import { memoryHash } from '../src/memory/hash.js';
 import { newId } from '../src/ids.js';
 import { freshDir } from './helpers.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
@@ -23,12 +24,13 @@ export const ctxOf = (v: ReturnType<typeof openVault>, now = () => new Date()): 
 export function fill(ctx: Ctx, n: number, from = 0): string[] {
   const ids: string[] = [];
   const at = ctx.now().toISOString();
-  const memory = ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, created_at, updated_at, app_id, last_used_at)
-    VALUES(?, 'knowledge', ?, ?, '[]', 'active', 'user', 'trusted', 1, ?, ?, ?, ?)`);
+  const memory = ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, created_at, updated_at, app_id, last_used_at, content_hash)
+    VALUES(?, 'knowledge', ?, ?, '[]', 'active', 'user', 'trusted', 1, ?, ?, ?, ?, ?)`);
   ctx.db.exec('BEGIN IMMEDIATE');
   for (let i = from; i < from + n; i += 1) {
     const id = newId();
-    memory.run(id, `memory number ${i}`, `body ${i} ${randomBytes(150).toString('hex')}`, at, at, APP, at);
+    const m = { kind: 'knowledge', title: `memory number ${i}`, body: `body ${i} ${randomBytes(150).toString('hex')}`, tags: '[]' };
+    memory.run(id, m.title, m.body, at, at, APP, at, memoryHash(m));
     appendEvent(ctx.db, { type: 'written', memoryId: id, data: { kind: 'knowledge' }, at: ctx.now() });
     ids.push(id);
   }

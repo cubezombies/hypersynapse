@@ -46,14 +46,14 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   const tokenBudget = p.tokenBudget ?? getSetting(db, 'recall.tokenBudget');
 
   const ruleRows = db.prepare(`SELECT id, kind, title, body, trust, confidence, updated_at, priority FROM memories
-    WHERE kind = 'rule' AND status = 'active' ORDER BY priority IS NULL, priority, created_at, id`).all() as unknown as Row[];
+    WHERE kind = 'rule' AND status = 'active' AND damaged = 0 ORDER BY priority IS NULL, priority, created_at, id`).all() as unknown as Row[];
   const rules = ruleRows.map((r) => toItem(r));
   const rulesTokenEstimate = ruleRows.reduce((sum, r) => sum + tokenEstimate(r, charsPerToken), 0);
 
   // Candidates: active, not rules, in the requested kinds.
   const kindFilter = p.kinds?.length ? `AND m.kind IN (${p.kinds.map(() => '?').join(', ')})` : '';
   const kindArgs = p.kinds ?? [];
-  const base = `m.status = 'active' AND m.kind != 'rule' ${kindFilter}`;
+  const base = `m.status = 'active' AND m.kind != 'rule' AND m.damaged = 0 ${kindFilter}`;
 
   // Text term: bm25 over FTS hits, min-max normalised to 0..1 (bm25 is lower-is-better).
   const text = new Map<string, number>();

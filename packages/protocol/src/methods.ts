@@ -55,6 +55,8 @@ export const MemorySchema = z.object({
   experience: ExperienceSchema.optional(),
   // Set only when the app's model made it while the user was away.
   fromReflection: z.literal(true).optional(),
+  // Set when the stored text is not what was written. Such a memory is never recalled. Since 1.6.0.
+  damaged: z.literal(true).optional(),
   // Only memory.get and exports fill this: which reflection, when and why. `id` is null after an import.
   reflection: z.object({ id: Id.nullable(), at: Iso, reason: z.string() }).optional()
 });

@@ -1,3 +1,4 @@
+import { memoryHash } from '../memory/hash.js';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
@@ -105,7 +106,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
   return tx(ctx.db, () => {
     const db = ctx.db;
     const exists = db.prepare('SELECT 1 FROM memories WHERE id = ?');
-    const insert = db.prepare(`INSERT INTO memories(${MEMORY_COLUMNS}) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const insert = db.prepare(`INSERT INTO memories(${MEMORY_COLUMNS}, content_hash, damaged) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const insLesson = db.prepare('INSERT INTO lesson_state(memory_id, net) VALUES(?, ?)');
     const added = new Set<string>();
     let skipped = 0;
@@ -116,7 +117,8 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       // an untrusted one from anywhere, comes in as a proposal for this vault's user to approve.
       const status = m.kind === 'rule' && m.status === 'active' && (foreign || m.trust !== 'trusted') ? 'proposed' : m.status;
       insert.run(m.id, m.kind, m.title, m.body, JSON.stringify(m.tags), status, m.origin, m.trust, m.confidence, m.priority,
-        m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount);
+        m.createdAt, m.updatedAt, m.appId, m.recallCount, m.lastRecalledAt, m.helpfulCount, m.unhelpfulCount,
+        memoryHash({ kind: m.kind, title: m.title, body: m.body, tags: JSON.stringify(m.tags) }), m.damaged ? 1 : 0);
       // The app's own lessons keep their progress but earn their place here; another app's start from nothing.
       if (m.kind === 'lesson' && !foreign) insLesson.run(m.id, m.helpfulCount - m.unhelpfulCount);
       if (m.kind === 'episode' && m.experience) saveExperience(db, m.id, m.experience);

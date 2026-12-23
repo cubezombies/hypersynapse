@@ -5,7 +5,7 @@ import type { Experience } from '@hypersynapse/protocol';
 export interface LessonState { proven: boolean; net: number; unhelpfulStreak: number; reinforced: number }
 
 /** SQL: active lesson `m` (joined to lesson_state `s`) is proven. A lesson the user confirmed always is. */
-const PROVEN_SQL = "m.kind = 'lesson' AND m.status = 'active' AND (m.trust = 'trusted' OR s.proven = 1)";
+const PROVEN_SQL = "m.kind = 'lesson' AND m.status = 'active' AND m.damaged = 0 AND (m.trust = 'trusted' OR s.proven = 1)";
 
 export function lessonState(db: Db, id: string): LessonState {
   const r = db.prepare(`SELECT m.trust, s.proven, s.net, s.unhelpful_streak AS streak, s.reinforced_count AS reinforced

@@ -1,3 +1,4 @@
+import { memoryHash } from '../memory/hash.js';
 import type { Db } from './sqlite.js';
 
 /** MIGRATIONS[v] takes a vault from format v to v + 1. Format 0 is a file holding only `meta`. */
@@ -179,7 +180,32 @@ export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
       CREATE INDEX reflected_links_reflection ON reflected_links(reflection_id);
       CREATE INDEX memories_most_used ON memories(status, recall_count);
     `);
+  },
+  // Format 5: self-repair. A fingerprint of each memory's text, whether the text is known to be damaged, and what each
+  // repair did.
+  (db) => {
+    db.exec(`
+      ALTER TABLE memories ADD COLUMN content_hash TEXT NOT NULL DEFAULT '';
+      ALTER TABLE memories ADD COLUMN damaged INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE repairs (
+        id TEXT PRIMARY KEY,
+        at TEXT NOT NULL,
+        summary_json TEXT NOT NULL,
+        dismissed_at TEXT
+      );
+    `);
+    fillHashes(db);
   }
 ];
+
+/** Give every memory without a fingerprint one, from its text as it is now. */
+export function fillHashes(db: Db): void {
+  const next = db.prepare("SELECT seq, kind, title, body, tags FROM memories WHERE seq > ? AND content_hash = '' ORDER BY seq LIMIT 1000");
+  const save = db.prepare('UPDATE memories SET content_hash = ? WHERE seq = ?');
+  type Row = { seq: number; kind: string; title: string; body: string; tags: string };
+  for (let rows = next.all(-1) as Row[]; rows.length; rows = next.all(rows.at(-1)!.seq) as Row[]) {
+    for (const r of rows) save.run(memoryHash(r), r.seq);
+  }
+}
 
 export const CURRENT_FORMAT = MIGRATIONS.length;

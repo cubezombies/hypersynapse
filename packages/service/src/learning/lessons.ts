@@ -68,7 +68,7 @@ export function promoteWaiting(ctx: Ctx): number {
     const left = promotionsLeft(ctx);
     if (left <= 0) return 0;
     const waiting = ctx.db.prepare(`SELECT m.id, s.net FROM lesson_state s JOIN memories m ON m.id = s.memory_id
-      WHERE s.proven = 0 AND s.net >= ? AND s.unhelpful_streak < ? AND m.kind = 'lesson' AND m.status = 'active' AND m.trust != 'trusted'
+      WHERE s.proven = 0 AND s.net >= ? AND s.unhelpful_streak < ? AND m.kind = 'lesson' AND m.status = 'active' AND m.damaged = 0 AND m.trust != 'trusted'
       ORDER BY s.net DESC, m.id LIMIT ?`).all(getSetting(ctx.db, 'lessons.promoteAfter'), getSetting(ctx.db, 'lessons.demoteAfterUnhelpful'), left) as Array<{ id: string; net: number }>;
     for (const w of waiting) promote(ctx, w.id, w.net, 'housekeeping');
     return waiting.length;
