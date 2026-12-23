@@ -12,7 +12,7 @@ test('a month with a model that always answers "lesson" feeds on nothing of its 
   const mine = Array.from({ length: 5 }, (_, i) => v.mem(`my own lesson ${i}`, { kind: 'lesson', origin: 'user', trust: 'trusted', body: `the user wrote number ${i}` }));
   const own = () => v.db.prepare(`SELECT id, kind, title, body, tags, status, trust, confidence, updated_at, helpful_count FROM memories WHERE origin = 'user' ORDER BY id`).all();
   const before = own();
-  const associates = Array.from({ length: 20 }, (_, i) => v.mem(`fact ${i}`, { kind: i % 2 ? 'knowledge' : 'skill', tags: [`t${i % 5}`] }));
+  const associates = Array.from({ length: 20 }, (_, i) => v.mem(`fact special${i}`, { kind: i % 2 ? 'knowledge' : 'skill', tags: [`t${i % 5}`] }));
   associates.forEach((id) => v.recalled(id, 4));
 
   let made = 0;
@@ -31,8 +31,9 @@ test('a month with a model that always answers "lesson" feeds on nothing of its 
         for (const m of r.task.memories) expect(isUnprovenReflection(v.db, m.id), `task on day ${day} holds ${m.title}`).toBe(false);
         const sources = r.task.memories.map((m) => m.id);
         // Alike on purpose: what reflection makes would be good food for a close call or a repeated trouble.
-        const a = answerTask(v.ctx, { taskId: r.task.id, answer: { type: 'lesson', title: `garden planner idea${made}`, body: ['a', 'b', 'c', 'd', 'e'].map((x) => `${x}word${made}`).join(' '), sources, reason: 'r' } });
-        if (a.stored === 'lesson') made += 1;
+        const a = answerTask(v.ctx, { taskId: r.task.id, answer: { type: 'lesson', title: `garden planner idea${made}`, body: ['a', 'b', 'c', 'd', 'e'].map((x) => `${x}word${made}`).join(' ') + ` special${made % 20}`, sources, reason: 'r' } });
+        // Often recalled and sharing a rare word with a fact: exactly what a finder would love to pick up again.
+        if (a.stored === 'lesson') { made += 1; v.recalled(a.memoryId!, 9); }
         v.pass(30_000);
       }
       v.pass(6 * 3_600_000);
