@@ -228,8 +228,8 @@ export const RepairSummarySchema = z.object({
   maybeDeletedCount: z.number().int(),
   /** The backup used, by file name. */
   backup: z.string().nullable(),
-  /** The damaged file, in `damaged/` beside the vault. */
-  damagedFile: z.string(),
+  /** The damaged file, in `damaged/` beside the vault, or null once it has been removed. It holds memories. */
+  damagedFile: z.string().nullable(),
   dismissed: z.boolean()
 });
 const MemoryResult = z.object({ memory: MemorySchema });
@@ -276,7 +276,9 @@ export const METHODS = {
       appId: z.string(),
       readOnly: z.boolean(),
       // Absent before 1.3.0.
-      encrypted: z.boolean().optional()
+      encrypted: z.boolean().optional(),
+      // The last repair the user has not dismissed. Absent before 1.6.0.
+      repaired: z.object({ at: Iso, kept: z.number().int(), lost: z.number().int() }).nullable().optional()
     })
   },
   shutdown: { scope: 'user', params: z.object({}), result: Ok },
@@ -301,11 +303,12 @@ export const METHODS = {
       // Memories whose text is damaged and could not be put back.
       damaged: z.array(Id),
       repairs: z.array(RepairSummarySchema),
+      damagedFolder: z.string(),
       blocked: z.enum(['repeated_damage']).nullable()
     })
   },
   'health.check': { scope: 'user', params: z.object({}), result: HealthCheckSchema },
-  'health.dismiss': { scope: 'user', params: z.object({ id: Id }), result: Ok },
+  'health.dismiss': { scope: 'user', params: z.object({ id: Id, deleteFile: z.boolean().optional() }), result: Ok },
 
   'housekeeping.run': { scope: 'user', params: z.object({}), result: HousekeepingResultSchema },
   'housekeeping.status': {

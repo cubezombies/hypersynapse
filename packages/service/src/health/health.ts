@@ -5,10 +5,13 @@ import { appendEvent } from '../events/events.js';
 import { housekeepingIdle, serialized } from '../housekeeping/flight.js';
 import { memoryHash } from '../memory/hash.js';
 import { rebuildSearch, recordRevision, textIsDamaged } from '../memory/memories.js';
+import { isDamage } from '../repair/damage.js';
 import { keepHead } from '../repair/head.js';
+import { damagedDir, damagedFiles } from '../repair/swap.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 import { readMeta, tx, writeMeta } from '../store/db.js';
 import { Db } from '../store/sqlite.js';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkFile } from './check.js';
 
@@ -86,18 +89,36 @@ export async function runCheck(ctx: Ctx, now: Date): Promise<HealthCheck> {
   return result;
 }
 
-export function listRepairs(db: Db): RepairSummary[] {
+export function listRepairs(ctx: Ctx): RepairSummary[] {
+  return readable(ctx, () => readRepairs(ctx), []);
+}
+
+function readRepairs(ctx: Ctx): RepairSummary[] {
+  const { db } = ctx;
+  const there = new Set(ctx.vault ? damagedFiles(ctx.vault.path).map((d) => d.file) : []);
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'repairs'").get()) return []; // read-only, from an older version
   return (db.prepare('SELECT id, summary_json, dismissed_at FROM repairs ORDER BY rowid DESC LIMIT ?').all(REPAIRS_SHOWN) as Array<{ id: string; summary_json: string; dismissed_at: string | null }>)
-    .map((r) => ({ ...JSON.parse(r.summary_json), id: r.id, dismissed: r.dismissed_at !== null }));
+    .map((r) => {
+      const s = JSON.parse(r.summary_json) as RepairSummary;
+      return { ...s, id: r.id, damagedFile: s.damagedFile && there.has(s.damagedFile) ? s.damagedFile : null, dismissed: r.dismissed_at !== null };
+    });
+}
+
+/** A vault that is no longer repaired must still say so: what cannot be read is left out. */
+function readable<T>(ctx: Ctx, read: () => T, otherwise: T): T {
+  try { return read(); } catch (error) {
+    if (ctx.readOnly && isDamage(error)) return otherwise;
+    throw error;
+  }
 }
 
 export function healthStatus(ctx: Ctx): ResultOf<'health.status'> {
-  const last = readMeta(ctx.db, LAST);
+  const last = readable(ctx, () => readMeta(ctx.db, LAST), null);
   return {
     lastCheck: last ? JSON.parse(last) : null,
-    damaged: (ctx.db.prepare('SELECT id FROM memories WHERE damaged = 1 ORDER BY seq LIMIT ?').all(MOST_IDS) as Array<{ id: string }>).map((r) => r.id),
-    repairs: listRepairs(ctx.db),
+    damaged: readable(ctx, () => (ctx.db.prepare('SELECT id FROM memories WHERE damaged = 1 ORDER BY seq LIMIT ?').all(MOST_IDS) as Array<{ id: string }>).map((r) => r.id), []),
+    repairs: listRepairs(ctx),
+    damagedFolder: ctx.vault ? damagedDir(ctx.vault.path) : '',
     blocked: ctx.readOnlyReason === 'repeated_damage' ? 'repeated_damage' : null
   };
 }
@@ -105,9 +126,16 @@ export function healthStatus(ctx: Ctx): ResultOf<'health.status'> {
 export function healthHandlers(): Handlers {
   return {
     'health.status': (_p, ctx) => healthStatus(ctx),
-    'health.check': (_p, ctx) => serialized(ctx, () => runCheck(ctx, ctx.now())),
-    'health.dismiss': async ({ id }: { id: string }, ctx) => {
+    'health.check': async (_p, ctx) => {
+      const first = await serialized(ctx, () => runCheck(ctx, ctx.now()));
+      if (!first.problems.length || !ctx.repair || ctx.readOnly) return first;
+      await ctx.repair();
+      return serialized(ctx, () => runCheck(ctx, ctx.now()));
+    },
+    'health.dismiss': async ({ id, deleteFile }: { id: string; deleteFile?: boolean }, ctx) => {
       await housekeepingIdle(ctx);
+      const repair = listRepairs(ctx).find((r) => r.id === id);
+      if (deleteFile && repair?.damagedFile) for (const suffix of ['', '-wal']) rmSync(join(damagedDir(ctx.vault!.path), repair.damagedFile + suffix), { force: true });
       if (!ctx.db.prepare('UPDATE repairs SET dismissed_at = coalesce(dismissed_at, ?) WHERE id = ?').run(ctx.now().toISOString(), id).changes) {
         throw new VaultError(ERROR_CODES.NOT_FOUND, `no repair with id ${id}`, { id });
       }

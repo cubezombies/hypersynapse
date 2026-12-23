@@ -4,6 +4,8 @@ import { basename, dirname, join } from 'node:path';
 
 /** The file that waits to take the vault's place. One found without a note is a leftover. */
 export const freshPath = (vaultPath: string) => `${vaultPath}.fresh`;
+/** Where a repair works. Nothing in it outlives the repair. */
+export const workDir = (vaultPath: string) => `${vaultPath}.repairing`;
 const notePath = (vaultPath: string) => `${vaultPath}.swap.json`;
 export const damagedDir = (vaultPath: string) => join(dirname(vaultPath), 'damaged');
 const baseName = (vaultPath: string) => basename(vaultPath).replace(/\.db$/i, '');
@@ -132,6 +134,7 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
 
 /** Complete a swap that a crash cut short, and clear what an unfinished one left. True if there was one to complete. */
 export function finishSwap(vaultPath: string): boolean {
+  rmSync(workDir(vaultPath), { recursive: true, force: true });
   const note = notePath(vaultPath);
   const fresh = freshPath(vaultPath);
   let damagedFile: string | null = null;

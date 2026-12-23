@@ -1,5 +1,5 @@
 import { Db, type Key } from './sqlite.js';
-import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { acquireLock } from './lock.js';
@@ -14,6 +14,7 @@ if (CURRENT_FORMAT !== FORMAT_VERSION) {
 export interface OpenVault {
   db: Db;
   readOnly: boolean;
+  readOnlyReason?: 'newer_format' | 'repeated_damage';
   formatVersion: number;
   path: string;
   /** Set for an encrypted vault. Not enumerable, so it never lands in a log or in JSON. */
@@ -90,6 +91,20 @@ export function tx<T>(db: Db, fn: () => T): T {
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch { /* the transaction may already be gone */ }
     throw error;
+  }
+}
+
+/** Open a vault only to read it, changing nothing; null if it cannot be. For one too damaged to trust with new memories. */
+export function openReadOnly(path: string, appId: string, { heldLock, key }: { heldLock: () => void; key?: Key }): OpenVault | null {
+  let db: Db | null = null;
+  try {
+    db = connect(path, { readOnly: true, key });
+    applyPragmas(db, true);
+    if (readMeta(db, 'appId') !== appId || Number(readMeta(db, 'formatVersion')) !== CURRENT_FORMAT) throw new Error('not readable as it is');
+    return withKey({ db, readOnly: true, readOnlyReason: 'repeated_damage' as const, formatVersion: CURRENT_FORMAT, path, ...closer(db, heldLock) }, key);
+  } catch {
+    try { db?.close(); } catch { /* nothing to save */ }
+    return null;
   }
 }
 
@@ -177,13 +192,13 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
         db = connect(full, { readOnly: true, key: opts.key });
         applyPragmas(db, true);
         const handle = db;
-        return withKey({ db: handle, readOnly: true, formatVersion: version, path: full, ...closer(handle, release) }, opts.key);
+        return withKey({ db: handle, readOnly: true, readOnlyReason: 'newer_format' as const, formatVersion: version, path: full, ...closer(handle, release) }, opts.key);
       }
       if (version < CURRENT_FORMAT) {
         if (!opts.temporary) {
           const backup = `${full}.bak-${version}-${stamp(new Date())}`;
           db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-          db.prepare('VACUUM INTO ?').run(backup);
+          try { db.prepare('VACUUM INTO ?').run(backup); } catch (error) { rmSync(backup, { force: true }); throw error; }
         }
         migrate(db, version);
       }

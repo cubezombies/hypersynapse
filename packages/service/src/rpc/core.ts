@@ -1,10 +1,17 @@
+import { listRepairs } from '../health/health.js';
 import { PROTOCOL_VERSION, ERROR_CODES, VaultError } from '@hypersynapse/protocol';
-import type { Handlers } from './dispatch.js';
+import type { Ctx, Handlers } from './dispatch.js';
 
 export const SERVICE_VERSION = '0.8.0';
 
 function major(version: string): string {
   return version.split('.')[0] ?? '';
+}
+
+/** The newest repair the user has not dismissed. Counts only: a model's code may read this. */
+function lastRepair(ctx: Ctx): { at: string; kept: number; lost: number } | null {
+  const r = listRepairs(ctx).find((x) => !x.dismissed);
+  return r ? { at: r.at, kept: r.kept, lost: r.lost } : null;
 }
 
 /** hello and shutdown. `requestShutdown` runs after the shutdown response has been written. */
@@ -24,7 +31,8 @@ export function createCoreHandlers({ requestShutdown }: { requestShutdown: () =>
         formatVersion: ctx.formatVersion,
         appId: ctx.appId,
         readOnly: ctx.readOnly,
-        encrypted: ctx.vault?.key !== undefined
+        encrypted: ctx.vault?.key !== undefined,
+        repaired: lastRepair(ctx)
       };
     },
     shutdown: () => {

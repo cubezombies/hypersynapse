@@ -27,7 +27,7 @@ const scramble = (ctx: ReturnType<typeof ctxOf>, id: string) => ctx.db.prepare("
 
 test('housekeeping checks first, and a healthy vault says so', async () => {
   const { v, ctx } = open();
-  expect(healthStatus(ctx)).toEqual({ lastCheck: null, damaged: [], repairs: [], blocked: null });
+  expect(healthStatus(ctx)).toEqual({ lastCheck: null, damaged: [], repairs: [], damagedFolder: expect.stringMatching(/damaged$/), blocked: null });
   expect((await runHousekeeping(ctx, NOW)).warnings).toEqual([]);
   expect(healthStatus(ctx).lastCheck).toEqual({ at: NOW.toISOString(), ok: true, problems: [] });
   v.close();
@@ -133,9 +133,9 @@ test('dismissing a repair keeps it in the list, and an unknown one is refused', 
   const { v, ctx } = open(5);
   const summary = { id: '01R', at: NOW.toISOString(), kept: 5, lost: 0, lostAtLeast: false, fromBackup: [], fromBackupCount: 0, maybeDeleted: [], maybeDeletedCount: 0, backup: null, damagedFile: 'vault-1.db' };
   ctx.db.prepare('INSERT INTO repairs(id, at, summary_json) VALUES(?, ?, ?)').run('01R', summary.at, JSON.stringify(summary));
-  expect(healthStatus(ctx).repairs).toEqual([{ ...summary, dismissed: false }]);
+  expect(healthStatus(ctx).repairs).toEqual([{ ...summary, damagedFile: null, dismissed: false }]);
   await healthHandlers()['health.dismiss']!({ id: '01R' }, ctx);
-  expect(healthStatus(ctx).repairs).toEqual([{ ...summary, dismissed: true }]);
+  expect(healthStatus(ctx).repairs).toEqual([{ ...summary, damagedFile: null, dismissed: true }]);
   await expect(healthHandlers()['health.dismiss']!({ id: '01X' }, ctx)).rejects.toMatchObject({ code: 1003 });
   v.close();
 });

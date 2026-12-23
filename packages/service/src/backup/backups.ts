@@ -252,7 +252,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
     throw failure ?? error;
   }
   Object.assign(vault, reopened);
-  Object.assign(ctx, { db: reopened.db, readOnly: reopened.readOnly, formatVersion: reopened.formatVersion });
+  Object.assign(ctx, { db: reopened.db, readOnly: reopened.readOnly, readOnlyReason: reopened.readOnlyReason, formatVersion: reopened.formatVersion });
   if (failure) throw failure;
   // The before-restore copy already holds everything the moved file did.
   if (saved) for (const suffix of ['', '-wal']) try { rmSync(join(damagedDir(vault.path), aside! + suffix), { force: true }); } catch { /* held: housekeeping clears it later */ }

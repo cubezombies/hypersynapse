@@ -78,3 +78,17 @@ test.skipIf(!existsSync(EXE))('the packaged program checks the backups it makes'
   expect((await v.userApi.listBackups({})).items.map((b) => [b.file, b.checked])).toEqual([[file, true]]);
   await v.close();
 }, 60000);
+
+test.skipIf(!existsSync(EXE))('the packaged program repairs a vault whose start was wiped', async () => {
+  const dir = folder(EXE, ENGINE);
+  const first = await start(dir);
+  const { memory } = await first.userApi.write({ kind: 'knowledge', title: 'still here', body: 'after the damage' });
+  await first.close();
+  const path = join(dir, 'data', 'vault.db');
+  const bytes = readFileSync(path);
+  writeFileSync(path, bytes.fill(0, 0, 4096));
+  const v = await start(dir);
+  expect(v.info.repaired).toMatchObject({ kept: 1, lost: 0 });
+  expect((await v.userApi.get({ id: memory.id })).body).toBe('after the damage');
+  await v.close();
+}, 60000);

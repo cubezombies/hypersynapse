@@ -1,5 +1,6 @@
 import type { Db } from '../store/sqlite.js';
 import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type MethodName } from '@hypersynapse/protocol';
+import { isDamage } from '../repair/damage.js';
 import type { OpenVault } from '../store/db.js';
 
 export interface Ctx {
@@ -9,6 +10,10 @@ export interface Ctx {
   readOnlyReason?: 'newer_format' | 'repeated_damage';
   appId: string;
   formatVersion: number;
+  /** Repair the vault, once however many ask, after which `db` is another one. Set by the running service. */
+  repair?: () => Promise<void>;
+  /** Set while a repair is going: calls wait for it. */
+  repairing?: Promise<void>;
   now(): Date;
   /** The open vault behind `db`, for housekeeping that needs its file (backups, restore). */
   vault?: OpenVault;
@@ -55,18 +60,35 @@ export function createDispatcher(handlers: Handlers, ctx: Ctx): (req: unknown) =
       const issues = parsed.error.issues.map((i) => ({ path: i.path.map(String), code: i.code, message: i.message }));
       return errorResponse(id, ERROR_CODES.INVALID_PARAMS, 'invalid params', { issues });
     }
-    if (ctx.readOnly && GATED.has(method)) {
-      return errorResponse(id, ERROR_CODES.VAULT_READ_ONLY, 'the vault is read-only (written by a newer format)');
-    }
     const handler = handlers[method];
-    if (!handler) {
-      return errorResponse(id, ERROR_CODES.METHOD_NOT_FOUND, `method not available: ${method}`);
-    }
 
-    try {
+    const run = async (): Promise<JsonRpcResponse> => {
+      if (ctx.readOnly && GATED.has(method)) {
+        const again = ctx.readOnlyReason === 'repeated_damage';
+        // Putting a backup in place is the way out of a vault that keeps getting damaged.
+        if (!(again && method === 'backup.restore')) {
+          return errorResponse(id, ERROR_CODES.VAULT_READ_ONLY, again
+            ? 'the vault is read-only: it was damaged again after two repairs in a week'
+            : 'the vault is read-only (written by a newer format)', { reason: ctx.readOnlyReason ?? 'newer_format' });
+        }
+      }
+      if (!handler) return errorResponse(id, ERROR_CODES.METHOD_NOT_FOUND, `method not available: ${method}`);
       const result = await handler(parsed.data, ctx);
       return { jsonrpc: '2.0', id, result: result ?? null };
+    };
+    try {
+      await ctx.repairing?.catch(() => { /* told to the call that started it */ });
+      try {
+        return await run();
+      } catch (error) {
+        if (!isDamage(error) || !ctx.repair || ctx.readOnly) throw error;
+        await ctx.repair();
+        return await run();
+      }
     } catch (error) {
+      if (isDamage(error) && !(error instanceof VaultError)) {
+        return errorResponse(id, ERROR_CODES.INTERNAL, 'the vault file is damaged', { reason: 'damaged' });
+      }
       if (error instanceof VaultError) return errorResponse(id, error.code, error.message, error.data);
       process.stderr.write(`[hypersynapse] internal error in ${method}: ${(error as Error)?.message ?? error}\n`);
       return errorResponse(id, ERROR_CODES.INTERNAL, 'internal error');

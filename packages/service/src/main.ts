@@ -1,15 +1,18 @@
 import { LIMITS, ERROR_CODES, VaultError } from '@hypersynapse/protocol';
-import { openVault, type OpenVault } from './store/db.js';
+import type { OpenVault } from './store/db.js';
 import { encryptVault } from './vault/encrypt.js';
 import { readKeyLine } from './rpc/keyline.js';
 import { createDispatcher, type Ctx, type Handlers } from './rpc/dispatch.js';
 import { serveStdio } from './rpc/server.js';
 import { createCoreHandlers } from './rpc/core.js';
 import { registerHandlers } from './handlers.js';
+import { housekeepingIdle } from './housekeeping/flight.js';
+import { openOrRepair, repairOpen, VaultGone } from './repair/repair.js';
 import { runHousekeeping, HOUSEKEEPING_INTERVAL_MS } from './housekeeping/housekeeping.js';
 
 /** After hello, how long a quiet host waits before the first housekeeping run. */
 const HOUSEKEEPING_START_DELAY_MS = 3000;
+const REPAIR_RETRY_MS = 10 * 60_000;
 
 // Runtime warnings would pollute stderr, which carries only the service's own log lines.
 process.removeAllListeners('warning');
@@ -53,12 +56,19 @@ async function start(args: Args): Promise<void> {
       process.stdout.write(JSON.stringify(result) + '\n', () => process.exit(0));
       return;
     }
-    opened = openVault(args.vault, args.app, { key });
+    opened = await openOrRepair(args.vault, args.app, { key, now: new Date(), notice });
   } catch (error) {
     reportFatal(error);
     return;
   }
   serve(opened, args);
+}
+
+/** A line that is no answer to a call: the client stops its clocks until the repair is over. */
+function notice(state: 'started' | 'finished'): Promise<void> {
+  return new Promise((done) => {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'repair', params: { state } }) + '\n', () => done());
+  });
 }
 
 /** One fatal line for the client; exit once it is flushed, with nothing else left to run. */
@@ -72,6 +82,22 @@ function reportFatal(error: unknown): void {
 
 function serve(vault: OpenVault, args: Args): void {
   const ctx: Ctx = { db: vault.db, readOnly: vault.readOnly, appId: args.app, formatVersion: vault.formatVersion, now: () => new Date(), vault };
+  if (vault.readOnlyReason) ctx.readOnlyReason = vault.readOnlyReason;
+  // A repair that did not work is not tried again for a while: every call would start one.
+  let failed: { at: number; error: unknown } | null = null;
+  ctx.repair = () => {
+    if (failed && Date.now() - failed.at < REPAIR_RETRY_MS) return Promise.reject(failed.error);
+    ctx.repairing ??= housekeepingIdle(ctx)
+      .then(() => repairOpen(ctx, { now: ctx.now(), notice }))
+      .catch((error) => {
+        failed = { at: Date.now(), error };
+        log(`the vault is damaged and was not repaired: ${(error as Error).message}`);
+        if (error instanceof VaultGone) finish(1);
+        throw error;
+      })
+      .finally(() => { ctx.repairing = undefined; });
+    return ctx.repairing;
+  };
   let closed = false;
   const finish = (code: number) => {
     if (!closed) {

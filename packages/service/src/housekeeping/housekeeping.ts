@@ -1,3 +1,4 @@
+import { clearDamaged } from '../repair/repair.js';
 import { runCheck } from '../health/health.js';
 import { readMeta, writeMeta } from '../store/db.js';
 import { tidyReflections } from '../reflection/tidy.js';
@@ -40,8 +41,21 @@ function lastRun(ctx: Ctx): HousekeepingResult | null {
  * last 24 h, unless forced. Each step's failure is a warning, never fatal. A read-only vault is only backed up.
  */
 export function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
-  return serialized(ctx, () => runOnce(ctx, now, opts));
+  return repairing(ctx, () => serialized(ctx, () => runOnce(ctx, now, opts)), () => serialized(ctx, () => runOnce(ctx, now, { force: true })));
 }
+
+/** A run that finds the file damaged stops there. The repair waits for no run, so it comes after; then all is done again. */
+async function repairing(ctx: Ctx, run: () => Promise<HousekeepingResult>, again: () => Promise<HousekeepingResult>): Promise<HousekeepingResult> {
+  const result = await run();
+  if (!damaged.has(result) || !ctx.repair || ctx.readOnly) return result;
+  try { await ctx.repair(); } catch (error) {
+    result.warnings.push(`repair: ${(error as Error).message}`);
+    return result;
+  }
+  return again();
+}
+
+const damaged = new WeakSet<HousekeepingResult>();
 
 async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<HousekeepingResult> {
   const previous = lastRun(ctx);
@@ -59,7 +73,11 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
   // Checked before the backup: a damaged vault must not push out good ones.
   let sound = true;
   if (ctx.vault) await step('check', async () => { sound = !(await runCheck(ctx, now)).problems.length; });
-  if (!sound) result.warnings.push('check: the vault file is damaged');
+  if (!sound) {
+    result.warnings.push('check: the vault file is damaged');
+    damaged.add(result);
+    if (ctx.repair && !ctx.readOnly) return result;
+  }
 
   if (sound && ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
     try {
@@ -77,6 +95,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
       await step('reflection', async () => { result.reflections = await tidyReflections(ctx, now); });
       await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
       await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
+      if (ctx.vault) await step('damaged files', () => clearDamaged(ctx.vault!.path, now));
       await step('learning', () => { result.promoted = promoteWaiting(ctx); pruneAssociations(ctx); });
     } finally {
       await checkpointer?.stop();
