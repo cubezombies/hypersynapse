@@ -10,6 +10,7 @@ import { serialized } from './flight.js';
 import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
 import { startCheckpointer } from '../store/checkpointer.js';
 import { pruneAssociations } from '../learning/associations.js';
+import { settleAllProof } from '../proof/act.js';
 import { promoteWaiting } from '../learning/lessons.js';
 import { compactRecalls } from '../retention/compact.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
@@ -103,7 +104,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
       await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
       await step('answers', () => expireAnswers(ctx, now));
       if (ctx.vault) await step('damaged files', () => clearDamaged(ctx.vault!.path, now));
-      await step('learning', () => { result.promoted = promoteWaiting(ctx); pruneAssociations(ctx); });
+      await step('learning', () => { settleAllProof(ctx); result.promoted = promoteWaiting(ctx); pruneAssociations(ctx); });
     } finally {
       await checkpointer?.stop();
     }

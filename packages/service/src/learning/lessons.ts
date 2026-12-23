@@ -3,10 +3,11 @@ import { tx } from '../store/db.js';
 import { appendEvent } from '../events/events.js';
 import { requireMemory } from '../memory/memories.js';
 import { getSetting } from '../settings/settings.js';
+import { verdictsOf } from '../proof/count.js';
 import { lessonState } from './state.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
-type By = 'feedback' | 'housekeeping' | 'user';
+type By = 'feedback' | 'housekeeping' | 'user' | 'proof';
 
 /** Promotions still allowed today (UTC). Ones that came with an import happened in another vault. */
 function promotionsLeft(ctx: Ctx): number {
@@ -15,6 +16,9 @@ function promotionsLeft(ctx: Ctx): number {
   return getSetting(ctx.db, 'lessons.promotePerDay') - c;
 }
 
+/** Which of these lessons don't help, by the counts. Votes cannot bring them back while that stands. */
+const unhelpful = (ctx: Ctx, ids: string[]) => new Set(verdictsOf(ctx.db, ids).filter((v) => v.verdict === 'no_help').map((v) => v.lessonId));
+
 function promote(ctx: Ctx, id: string, net: number, by: By): void {
   const at = ctx.now();
   ctx.db.prepare('UPDATE lesson_state SET proven = 1, unhelpful_streak = 0, changed_at = ? WHERE memory_id = ?').run(at.toISOString(), id);
@@ -22,7 +26,7 @@ function promote(ctx: Ctx, id: string, net: number, by: By): void {
 }
 
 /** Back to an ordinary memory; the count restarts, so it cannot flap straight back. */
-function demote(ctx: Ctx, id: string, net: number, by: By): void {
+export function demote(ctx: Ctx, id: string, net: number, by: By): void {
   const at = ctx.now();
   ctx.db.prepare('UPDATE lesson_state SET proven = 0, net = 0, unhelpful_streak = 0, changed_at = ? WHERE memory_id = ?').run(at.toISOString(), id);
   appendEvent(ctx.db, { type: 'lesson_demoted', memoryId: id, data: { net, by }, at });
@@ -42,7 +46,7 @@ export function creditLesson(ctx: Ctx, id: string, delta: 1 | -1): void {
   const s = lessonState(ctx.db, id);
   if (s.proven) {
     if (s.unhelpfulStreak >= getSetting(ctx.db, 'lessons.demoteAfterUnhelpful')) demote(ctx, id, s.net, 'feedback');
-  } else if (delta > 0 && s.net >= getSetting(ctx.db, 'lessons.promoteAfter') && promotionsLeft(ctx) > 0) {
+  } else if (delta > 0 && s.net >= getSetting(ctx.db, 'lessons.promoteAfter') && promotionsLeft(ctx) > 0 && !unhelpful(ctx, [id]).size) {
     promote(ctx, id, s.net, 'feedback');
   }
 }
@@ -69,9 +73,11 @@ export function promoteWaiting(ctx: Ctx): number {
     if (left <= 0) return 0;
     const waiting = ctx.db.prepare(`SELECT m.id, s.net FROM lesson_state s JOIN memories m ON m.id = s.memory_id
       WHERE s.proven = 0 AND s.net >= ? AND s.unhelpful_streak < ? AND m.kind = 'lesson' AND m.status = 'active' AND m.damaged = 0 AND m.trust != 'trusted'
-      ORDER BY s.net DESC, m.id LIMIT ?`).all(getSetting(ctx.db, 'lessons.promoteAfter'), getSetting(ctx.db, 'lessons.demoteAfterUnhelpful'), left) as Array<{ id: string; net: number }>;
-    for (const w of waiting) promote(ctx, w.id, w.net, 'housekeeping');
-    return waiting.length;
+      ORDER BY s.net DESC, m.id`).all(getSetting(ctx.db, 'lessons.promoteAfter'), getSetting(ctx.db, 'lessons.demoteAfterUnhelpful')) as Array<{ id: string; net: number }>;
+    const not = unhelpful(ctx, waiting.map((w) => w.id));
+    const ready = waiting.filter((w) => !not.has(w.id)).slice(0, left);
+    for (const w of ready) promote(ctx, w.id, w.net, 'housekeeping');
+    return ready.length;
   });
 }
 

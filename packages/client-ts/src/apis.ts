@@ -59,8 +59,9 @@ export interface UserApi {
   demoteLesson: Fn<'lessons.demote'>;
   /** What happened with a lesson's kind of task before it and since. */
   lessonProof: Fn<'lessons.proof'>;
-  lessonOverview: Fn<'lessons.overview'>;
-  setLessonMatch: Fn<'lessons.setMatch'>;
+  learningOverview: Fn<'lessons.overview'>;
+  setTaskMatch: Fn<'lessons.setMatch'>;
+  keepLesson: Fn<'lessons.keep'>;
   /** Correct or archive a wrong memory, and hold back what was learned from it. */
   markWrong: Fn<'wrong.mark'>;
   undoWrong: Fn<'wrong.undo'>;
@@ -167,8 +168,9 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     rejectRule: bind('rules.reject'),
     demoteLesson: bind('lessons.demote'),
     lessonProof: bind('lessons.proof'),
-    lessonOverview: bind('lessons.overview'),
-    setLessonMatch: bind('lessons.setMatch'),
+    learningOverview: bind('lessons.overview'),
+    setTaskMatch: bind('lessons.setMatch'),
+    keepLesson: bind('lessons.keep'),
     markWrong: bind('wrong.mark'),
     undoWrong: bind('wrong.undo'),
     resolveWrong: bind('wrong.resolve'),

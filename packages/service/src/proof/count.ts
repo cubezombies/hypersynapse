@@ -1,9 +1,7 @@
-import { ERROR_CODES, VaultError, type Experience, type ParamsOf, type Proof, type ResultOf, type Tally, type Verdict } from '@hypersynapse/protocol';
+import { ERROR_CODES, VaultError, type Experience, type Proof, type ResultOf, type Tally, type Verdict } from '@hypersynapse/protocol';
 import { requireMemory } from '../memory/memories.js';
 import { getSetting } from '../settings/settings.js';
-import { tx } from '../store/db.js';
 import type { Db } from '../store/sqlite.js';
-import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 // ---- the rules -----------------------------------------------------------------------------------
 
@@ -12,7 +10,7 @@ const LEAST_SINCE = 5;
 /** By chance at most once in ten. */
 const UNLIKELY = 0.1;
 /** Only after this many tasks may a lesson be said not to help. */
-const ENOUGH_SINCE = 10;
+export const ENOUGH_SINCE = 10;
 
 /** How likely it is that so few tasks since, or fewer, had trouble if nothing had changed: Fisher's exact test, one-sided. */
 export function chance(before: Tally, since: Tally): number {
@@ -87,7 +85,7 @@ function countsOf(db: Db, which: string, ...args: string[]): Counts[] {
 /** Counts and verdicts of these lessons, without their tasks. */
 export const verdictsOf = (db: Db, ids: readonly string[]): Counts[] => (ids.length ? countsOf(db, 'm.id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)) : []);
 
-function requireLesson(db: Db, id: string): void {
+export function requireLesson(db: Db, id: string): void {
   if (requireMemory(db, id).kind !== 'lesson') throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'only a lesson can be proven', { id });
 }
 
@@ -123,24 +121,4 @@ export function overview(db: Db): ResultOf<'lessons.overview'> {
   if (!getSetting(db, 'reflection.enabled') || !any('reflections')) missing.push('reflection');
   if (!items.length) missing.push('lessons');
   return { items, counts, missing };
-}
-
-/** The user says whether a task is of the kind a lesson is about. That stays, whatever is judged later. */
-export function setMatch(ctx: Ctx, p: ParamsOf<'lessons.setMatch'>) {
-  return tx(ctx.db, () => {
-    requireLesson(ctx.db, p.lessonId);
-    requireMemory(ctx.db, p.taskId);
-    if (!ctx.db.prepare('SELECT 1 FROM experiences WHERE memory_id = ?').get(p.taskId)) throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'only a finished task can belong to a lesson', { id: p.taskId });
-    ctx.db.prepare(`INSERT INTO task_matches(lesson_id, task_id, belongs, by, at) VALUES(?, ?, ?, 'user', ?)
-      ON CONFLICT(lesson_id, task_id) DO UPDATE SET belongs = excluded.belongs, by = excluded.by, at = excluded.at`).run(p.lessonId, p.taskId, p.belongs ? 1 : 0, ctx.now().toISOString());
-    return { ok: true as const };
-  });
-}
-
-export function proofHandlers(): Handlers {
-  return {
-    'lessons.proof': (p, ctx) => proofOf(ctx.db, p.id),
-    'lessons.overview': (_p, ctx) => overview(ctx.db),
-    'lessons.setMatch': (p, ctx) => setMatch(ctx, p)
-  };
 }

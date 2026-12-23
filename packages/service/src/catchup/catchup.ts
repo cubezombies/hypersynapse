@@ -2,6 +2,7 @@ import type { ParamsOf, ResultOf } from '@hypersynapse/protocol';
 import { readMeta, writeMeta } from '../store/db.js';
 import { reflectedNews, waitingForUser } from '../reflection/settle.js';
 import { HELD_SQL } from '../wrong/held.js';
+import { doubtfulLessons } from '../proof/act.js';
 import { builtOnWrong } from '../wrong/wrong.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
@@ -18,10 +19,11 @@ type Item = Section['items'][number];
 /** What was built on something wrong, proposed rules, contradictions and suggested merges wait for the user however old they are. */
 function needsYou(ctx: Ctx): Section {
   const wrong = builtOnWrong(ctx, SHOWN);
+  const doubtful = doubtfulLessons(ctx);
   const rows = ctx.db.prepare(`SELECT id, created_at FROM memories WHERE kind = 'rule' AND status = 'proposed' AND NOT ${HELD_SQL('memories')} ORDER BY seq DESC`).all() as Array<{ id: string; created_at: string }>;
   const rules = rows.slice(0, SHOWN - wrong.items.length).map((r): Item => ({ type: 'rule_proposed', at: r.created_at, memoryIds: [r.id], count: 1 }));
   const asked = waitingForUser(ctx, SHOWN - wrong.items.length - rules.length);
-  return { id: 'needs_you', total: wrong.total + rows.length + asked.total, items: [...wrong.items, ...rules, ...asked.items] };
+  return { id: 'needs_you', total: wrong.total + rows.length + asked.total + doubtful.length, items: [...wrong.items, ...rules, ...asked.items, ...doubtful].slice(0, SHOWN) };
 }
 
 function reflected(ctx: Ctx, since: string, until: string): Section {
@@ -35,7 +37,7 @@ function learned(ctx: Ctx, since: string, until: string): Section {
       OR (e.type = 'written' AND NOT EXISTS (SELECT 1 FROM reflected_memories r WHERE r.memory_id = m.id AND r.reflection_id IS NOT NULL) AND (m.kind IN ('lesson', 'knowledge', 'skill')
         OR (m.kind = 'episode' AND EXISTS (SELECT 1 FROM experiences x WHERE x.memory_id = m.id)))))`;
   const total = (ctx.db.prepare(`SELECT count(*) AS n ${from}`).get(since, until) as { n: number }).n;
-  const rows = ctx.db.prepare(`SELECT e.type, e.at, e.memory_id ${from} ORDER BY e.id DESC LIMIT ${SHOWN}`).all(since, until) as Array<{ type: string; at: string; memory_id: string }>;
+  const rows = ctx.db.prepare(`SELECT CASE WHEN e.type = 'lesson_demoted' AND json_extract(e.data_json, '$.by') = 'proof' THEN 'lesson_no_help' ELSE e.type END AS type, e.at, e.memory_id ${from} ORDER BY e.id DESC LIMIT ${SHOWN}`).all(since, until) as Array<{ type: string; at: string; memory_id: string }>;
   return { id: 'learned', total, items: rows.map((r) => ({ type: r.type, at: r.at, memoryIds: [r.memory_id], count: 1 })) };
 }
 

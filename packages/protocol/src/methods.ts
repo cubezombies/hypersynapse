@@ -547,6 +547,8 @@ export const METHODS = {
       missing: z.array(z.enum(['tasks', 'reflection', 'lessons']))
     })
   },
+  // The user keeps a lesson of their own that doesn't seem to help. Asked again only after ten more tasks.
+  'lessons.keep': { scope: 'user', params: ById, result: Ok },
   'lessons.setMatch': { scope: 'user', params: z.object({ lessonId: Id, taskId: Id, belongs: z.boolean() }), result: Ok },
   'lessons.demote': { scope: 'user', params: ById, result: MemoryResult },
 
