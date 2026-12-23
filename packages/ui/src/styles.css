@@ -233,6 +233,10 @@ button.catch-item:hover { background: var(--muted-bg); }
 
 /* What was behind an answer */
 .answer-how { display: block; margin-top: 2px; font-size: 13px; color: var(--fg-muted); overflow-wrap: anywhere; }
+.answer .actions { margin: 0 var(--s2) var(--s1); }
+.wrong:not(:empty) { margin: var(--s2); }
+.wrong > p { margin: 0 0 var(--s2); }
+.banner > p { margin: 0 0 var(--s2); }
 .answer .badge { margin: var(--s1) var(--s1) 0 0; }
 
 /* The state of the vault file: repairs, damaged text */

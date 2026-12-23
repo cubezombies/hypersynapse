@@ -2,10 +2,13 @@ import type { RecallRecordItem } from '@hypersynapse/protocol';
 import { SETTING_DEFAULTS } from '@hypersynapse/protocol/constants';
 import { api } from '../bridge.js';
 import { KIND_WORD } from '../brain/kinds.js';
+import { wrongControl } from './wrong.js';
 import { alertBox, button, el, errorText, fmtDate } from '../text.js';
 
 export interface AnswerActions {
   open(id: string): void;
+  /** A memory was called wrong, or that was taken back. */
+  changed(): void;
   close(): void;
 }
 
@@ -47,7 +50,8 @@ export async function renderAnswer(container: HTMLElement, recallId: string, on:
       if (i.title === null) return el('li', {}, el('div', { class: 'catch-item muted' }, 'A deleted memory', about));
       const row = button('', () => on.open(i.id), 'catch-item');
       row.append(el('span', { dir: 'auto' }, i.title), about, ...notes);
-      return el('li', {}, row);
+      const wrong = wrongControl(i.id, { changed: on.changed, stays: true, label: `This is wrong: ${i.title}` });
+      return el('li', {}, row, el('div', { class: 'actions' }, wrong.open), wrong.place);
     })));
   return { ids: found.items.flatMap((i) => (i.title === null ? [] : [i.id])) };
 }

@@ -49,6 +49,8 @@ export async function boot(): Promise<() => void> {
   let catchUp: CatchUp | null = null;
   let notice = '';
   let only: Kind | null = null;
+  /** Whether the service keeps what answers were given, and lets a memory be called wrong. */
+  let explains = false;
   let panel: 'catchup' | 'hits' | 'crowd' | 'memory' | 'answer' | 'none' = 'none';
   /** The answer the window was opened for: its recall id, and the memories it was given. */
   let answer: { id: string; ids: string[] } | null = null;
@@ -105,7 +107,7 @@ export async function boot(): Promise<() => void> {
     panel = 'answer';
     const box = rightBox();
     brain?.highlight(answer?.ids ?? []);
-    const found = await renderAnswer(box, id, { open: (m) => { brain?.flyTo([m]); openMemory(m); }, close: () => { showCatchUp(false); if (narrow()) slide(detail, false); } });
+    const found = await renderAnswer(box, id, { open: (m) => { brain?.flyTo([m]); openMemory(m); }, changed: nudge, close: () => { showCatchUp(false); if (narrow()) slide(detail, false); } });
     if (answer?.id !== id) return;
     answer.ids = found?.ids ?? [];
     if (panel === 'answer') brain?.highlight(answer.ids);
@@ -139,7 +141,7 @@ export async function boot(): Promise<() => void> {
     box.append(inner);
     brain?.select(id);
     const again = () => { nudge(); if (current !== 'brain') void show(current); };
-    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again });
+    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again, wrong: explains });
   }
   async function showList(what: 'hits' | 'crowd', heading: string, ids: string[], note: string, ...extra: HTMLElement[]): Promise<void> {
     panel = what;
@@ -272,7 +274,6 @@ export async function boot(): Promise<() => void> {
   let known = false;
   let reflecting = false;
   let repairs = false;
-  let explains = false;
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
     title.textContent = `HyperSynapse · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;

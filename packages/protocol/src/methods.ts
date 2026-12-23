@@ -57,6 +57,11 @@ export const MemorySchema = z.object({
   fromReflection: z.literal(true).optional(),
   // Set when the stored text is not what was written. Such a memory is never recalled. Since 1.6.0.
   damaged: z.literal(true).optional(),
+  // Only memory.get fills these two. The user said it was wrong, and so many memories learned from it wait for a look
+  // (held: not recalled meanwhile; listed: confirmed by the user, so still in use). Since 1.7.0.
+  wrong: z.object({ at: Iso, held: z.number().int(), listed: z.number().int() }).optional(),
+  // It was learned from something wrong, and is not recalled until the user has looked. Since 1.7.0.
+  heldBack: z.literal(true).optional(),
   // Only memory.get and exports fill this: which reflection, when and why. `id` is null after an import.
   reflection: z.object({ id: Id.nullable(), at: Iso, reason: z.string() }).optional()
 });
@@ -491,6 +496,18 @@ export const METHODS = {
       items: z.array(RecallRecordItemSchema.extend({ title: z.string().nullable(), kind: KindSchema.nullable(), status: StatusSchema.nullable(), changedSince: z.boolean() }))
     })
   },
+  // The user says a memory is wrong: it is corrected or archived, and what was learned from it, through any number of
+  // steps, is not recalled until the user has looked at it. What the user confirmed stays in use and is only listed.
+  'wrong.mark': {
+    scope: 'user',
+    params: z.object({ id: Id, title: Title.optional(), body: Body.optional(), archive: z.literal(true).optional() })
+      .refine((p) => (p.title !== undefined || p.body !== undefined) !== (p.archive === true), 'give either the corrected text or `archive`'),
+    result: z.object({ held: z.number().int(), listed: z.number().int() })
+  },
+  // `restored` is false when the memory was changed since: then it stays as it is.
+  'wrong.undo': { scope: 'user', params: ById, result: z.object({ released: z.number().int(), restored: z.boolean() }) },
+  // Keep or archive what was built on something wrong. `causeId`: only what this one wrong memory held up.
+  'wrong.resolve': { scope: 'user', params: z.object({ id: Id, causeId: Id.optional(), keep: z.boolean() }), result: Ok },
   'lessons.demote': { scope: 'user', params: ById, result: MemoryResult },
 
   'recall.feedback': {
@@ -504,6 +521,8 @@ export const METHODS = {
     params: z.object({ status: z.enum(['active', 'proposed']).optional() }),
     result: z.object({
       items: z.array(MemorySchema.extend({
+        // Built on something the user marked wrong. Since 1.7.0.
+        heldBack: z.literal(true).optional(),
         motivatedBy: z.array(z.object({ id: Id, title: z.string(), kind: KindSchema }))
       }))
     })

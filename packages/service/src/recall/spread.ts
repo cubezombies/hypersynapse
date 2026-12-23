@@ -1,6 +1,7 @@
 import { associationsOf, fadedStrength } from '../learning/associations.js';
 import { ON_TRIAL_SQL } from '../reflection/labels.js';
 import { getSetting } from '../settings/settings.js';
+import { HELD_SQL } from '../wrong/held.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
 /** Links that say "this belongs with that", the most telling first. Never `contradicts` or `supersedes`. */
@@ -24,7 +25,7 @@ export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>, 
 
   const fadeDays = getSetting(db, 'associations.fadeDays');
   const now = ctx.now();
-  const usableRow = db.prepare(`SELECT 1 FROM memories WHERE id = ? AND status = 'active' AND kind != 'rule' AND damaged = 0
+  const usableRow = db.prepare(`SELECT 1 FROM memories WHERE id = ? AND status = 'active' AND kind != 'rule' AND damaged = 0 AND NOT ${HELD_SQL('memories')}
     ${kinds.length ? `AND kind IN (${kinds.map(() => '?').join(', ')})` : ''}`);
   const usable = (id: string) => usableRow.get(id, ...kinds) !== undefined;
   const outgoing = db.prepare(`SELECT l.to_id AS id, ${ON_TRIAL_SQL} AS trial FROM links l WHERE l.from_id = ? AND l.type = ? ORDER BY l.rowid DESC LIMIT ?`);

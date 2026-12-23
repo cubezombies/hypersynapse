@@ -13,7 +13,8 @@ export const LINK_TYPES = ['about', 'learned_from', 'supersedes', 'contradicts',
 export const EVENT_TYPES = [
   'written', 'revised', 'archived', 'deleted', 'recalled',
   'rule_approved', 'rule_rejected', 'linked', 'unlinked', 'imported',
-  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted', 'reflected', 'repaired'
+  'swept', 'recalls_compacted', 'restored', 'lesson_promoted', 'lesson_demoted', 'reflected', 'repaired',
+  'wrong_marked', 'wrong_undone', 'wrong_resolved'
 ] as const;
 
 /** Bits of a memory's `flags` in `brain.page`. */

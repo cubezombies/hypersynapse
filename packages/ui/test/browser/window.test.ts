@@ -140,6 +140,10 @@ describe.skipIf(!browser)('in a real browser', () => {
       }
       expect(await page.eval('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
       if (pictures) await page.screenshot(join(pictures, `answer-${theme}.png`));
+      await page.eval(`document.querySelector('.answer .actions button').click()`);
+      await page.until(`document.querySelector('.wrong textarea')?.value.startsWith('Body number')`);
+      expect(await page.eval('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+      if (pictures) await page.screenshot(join(pictures, `wrong-${theme}.png`));
       if (theme === 'dark') await page.close();
     }
   }, 30_000);

@@ -53,6 +53,7 @@ export function sentence(item: Item, title: (id: string) => string | undefined, 
   const kind = id ? kindOf(id) : undefined;
   switch (item.type) {
     case 'rule_proposed': return `Proposed rule: ${name}`;
+    case 'built_on_wrong': return `Built on something wrong: ${name}, learned from ${other}`;
     case 'written': return `New ${kind ? KIND_WORD[kind] : 'memory'}: ${name}`;
     case 'lesson_promoted': return `Proved itself: ${name}`;
     case 'lesson_demoted': return `No longer a proven lesson: ${name}`;
@@ -288,7 +289,7 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
   }
 
   /** Memories an item lists by name, so that each can be opened: the most used ones, or both of a pair. */
-  const named = (i: Item) => (i.type === 'recalls' || (i.reflection && i.memoryIds.length > 1) ? i.memoryIds.slice(0, NAMED) : []);
+  const named = (i: Item) => (i.type === 'recalls' || i.type === 'built_on_wrong' || (i.reflection && i.memoryIds.length > 1) ? i.memoryIds.slice(0, NAMED) : []);
 
   /** Whether a click on it leads anywhere: a group only when the brain shows some of it. */
   const leads = (i: Item) => i.memoryIds.length === 1 || i.memoryIds.some((id) => o.kindOf(id) !== undefined);
@@ -311,6 +312,10 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
     if (item.type === 'rule_proposed') {
       act('Approve', () => api.approveRule({ id: ids[0] }), 'primary');
       act('Reject', () => api.rejectRule({ id: ids[0] }));
+    }
+    if (item.type === 'built_on_wrong') {
+      act('Keep', () => api.resolveWrong({ id: ids[0], causeId: ids[1], keep: true }));
+      act('Archive', () => api.resolveWrong({ id: ids[0], keep: false }));
     }
     const sweep = item.undo;
     if (sweep) act('Undo', () => api.undoSweep({ sweepId: sweep.sweepId }));

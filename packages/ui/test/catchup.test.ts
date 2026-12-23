@@ -56,6 +56,7 @@ test('every kind of item has its sentence', () => {
   expect(say('reflected_connection', two)).toBe('Connected: “Cache first” and “Ask”');
   expect(say('reflected_known')).toBe('More support for: “Cache first”');
   expect(say('reflected_merged', two)).toBe('Merged “Ask” into “Cache first”, which says the same');
+  expect(say('built_on_wrong', two)).toBe('Built on something wrong: “Cache first”, learned from “Ask”');
   expect(say('contradiction', two)).toBe('These two disagree: “Cache first” and “Ask”');
   expect(say('merge_suggested', two)).toBe('Do these say the same? “Cache first” and “Ask”');
 });
@@ -69,6 +70,16 @@ test('it shows what happened, in order, and counts what needs you', async () => 
   expect(text()).not.toContain('Title f');
   expect(text()).toMatch(/Since \S+ \d{1,2}[:.]\d{2}/);
   expect(opts.onCount).toHaveBeenLastCalledWith(1);
+});
+
+test('what was built on something wrong is kept or archived', async () => {
+  await open([section('needs_you', [item('built_on_wrong', { memoryIds: ['a', 'b'] })])], {}, { 'wrong.resolve': { ok: true } });
+  expect(text()).toContain('Built on something wrong: “Title a”, learned from “Title b”');
+  await press('Keep');
+  await press('Archive');
+  expect(calls('wrong.resolve')).toEqual([{ id: 'a', causeId: 'b', keep: true }, { id: 'a', keep: false }]);
+  await press('Title b');
+  expect(opts.onOpen).toHaveBeenCalledWith('b');
 });
 
 test('nothing new says so', async () => {

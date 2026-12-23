@@ -175,3 +175,25 @@ test('a connection from reflection says so and why, on a memory of any origin', 
   expect(row.textContent).toContain('They share a cause');
   expect(byText(root, '.badge', 'From reflection')).toBeNull(); // the memory itself is not
 });
+
+test('a memory called wrong says what waits because of it, and can be put back', async () => {
+  const undone: any[] = [];
+  mockCall('memory.get', { ...mem, wrong: { at: '2026-12-02T10:00:00.000Z', held: 1, listed: 0 } }, { 'wrong.undo': (p: any) => { undone.push(p); return { released: 1, restored: true }; } });
+  await renderDetail(root, mem.id, { wrong: true });
+  expect(root.textContent).toContain('1 thing was learned from this.');
+  byText(root, 'button', 'Undo')!.click();
+  await flush();
+  expect(undone).toEqual([{ id: mem.id }]);
+});
+
+test('what is held back can be kept, and only a service that knows it offers "This is wrong"', async () => {
+  const kept: any[] = [];
+  mockCall('memory.get', { ...mem, heldBack: true }, { 'wrong.resolve': (p: any) => { kept.push(p); return { ok: true }; } });
+  await renderDetail(root, mem.id);
+  expect(byText(root, 'button', 'This is wrong')).toBeNull();
+  await renderDetail(root, mem.id, { wrong: true });
+  expect(byText(root, 'button', 'This is wrong')).not.toBeNull();
+  byText(root, 'button', 'Keep')!.click();
+  await flush();
+  expect(kept).toEqual([{ id: mem.id, keep: true }]);
+});

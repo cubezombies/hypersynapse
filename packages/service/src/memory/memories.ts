@@ -7,6 +7,7 @@ import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { experienceOf, lessonState } from '../learning/state.js';
 import { memoryLabel } from '../reflection/labels.js';
+import { isHeld, letGo, wrongMark } from '../wrong/held.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 // ---- rows ----------------------------------------------------------------------------------------
@@ -182,6 +183,9 @@ export function getMemory(ctx: Ctx, { id }: { id: string }): Memory {
   const memory = requireMemory(ctx.db, id);
   if (memory.kind === 'lesson') memory.lesson = lessonState(ctx.db, id);
   if (memory.kind === 'episode') memory.experience = experienceOf(ctx.db, id);
+  if (isHeld(ctx.db, id)) memory.heldBack = true;
+  const wrong = wrongMark(ctx.db, id);
+  if (wrong) memory.wrong = wrong;
   if (memory.fromReflection) {
     const { reflectionId, at, reason } = memoryLabel(ctx.db, id)!;
     memory.reflection = { id: reflectionId, at, reason };
@@ -305,6 +309,7 @@ export function confirmMemory(ctx: Ctx, { id }: { id: string }) {
   return tx(ctx.db, () => {
     const m = requireMemory(ctx.db, id);
     if (m.kind === 'rule') throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'a rule is confirmed by approving it (rules.approve)', { id });
+    letGo(ctx.db, id);
     return { memory: setStatus(ctx, id, m.status, { actor: 'user', reason: 'confirmed by the user', event: 'revised', extra: { trust: 'trusted' } }) };
   });
 }

@@ -12,7 +12,7 @@ const BATCH = 200;
 const POLL_MS = 2000;
 const POLL_LIMIT = 1000;
 const RELOAD = new Set<string>(['swept', 'restored', 'imported']);
-const TOUCHES = new Set<string>(['written', 'revised', 'archived', 'rule_approved', 'rule_rejected', 'lesson_promoted', 'lesson_demoted']);
+const TOUCHES = new Set<string>(['written', 'revised', 'archived', 'rule_approved', 'rule_rejected', 'lesson_promoted', 'lesson_demoted', 'wrong_marked', 'wrong_undone', 'wrong_resolved']);
 
 /** The vault as columns, one slot per memory. A slot is never reused: an index stays valid until `cleared` or `reloaded`. */
 export interface BrainData extends Dots {

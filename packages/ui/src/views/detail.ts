@@ -1,11 +1,14 @@
 import type { Memory } from '@hypersynapse/protocol';
 import { api } from '../bridge.js';
+import { heldWords, wrongControl } from './wrong.js';
 import { el, clear, button, fmtDate, alertBox } from '../text.js';
 
 export interface DetailOptions {
   onNavigate?: (id: string) => void;
   onDeleted?: () => void;
-  onChanged?: (memory: Memory) => void;
+  onChanged?: (memory?: Memory) => void;
+  /** Whether the service lets a memory be called wrong. */
+  wrong?: boolean;
 }
 
 type History = Awaited<ReturnType<typeof api.history>>['items'];
@@ -107,6 +110,8 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
     confirm.focus();
   };
 
+  const changed = () => { opts.onChanged?.(); void rerender(); };
+  const wrong = opts.wrong && memory.status !== 'archived' ? wrongControl(memory.id, { changed }) : null;
   const { lesson, experience } = memory;
   const proven = !!lesson?.proven && memory.status === 'active';
 
@@ -118,6 +123,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       ? button('Restore', () => void run(() => api.restore({ id: memory.id }), rerender)) : null,
     memory.trust === 'untrusted' && memory.kind !== 'rule'
       ? button('Confirm as trusted', () => void run(() => api.confirm({ id: memory.id }), rerender)) : null,
+    wrong?.open ?? null,
     memory.status !== 'archived' ? button('Archive', () => void run(() => api.archive({ id: memory.id }), rerender)) : null,
     button('Delete', del, 'danger-quiet')
   );
@@ -166,6 +172,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
         memory.fromReflection ? badge('From reflection') : null,
         experience ? badge(experience.outcome, OUTCOME_TONE[experience.outcome]) : null)),
     actions,
+    ...(wrong ? [wrong.place] : []),
     status,
     work,
     el('dl', { class: 'fields' },
@@ -176,6 +183,10 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       field('Tags', memory.tags.length ? memory.tags.join(', ') : '—'),
       field('Usage', `Recalled ${memory.recallCount} · helpful ${memory.helpfulCount} · unhelpful ${memory.unhelpfulCount} · last ${fmtDate(memory.lastRecalledAt)}`),
       lesson ? field('Lesson', `Net helpful: ${lesson.net} · reinforced ${lesson.reinforced} ${lesson.reinforced === 1 ? 'time' : 'times'}`) : null),
+    memory.wrong ? el('div', { class: 'banner' }, el('p', {}, `You said on ${fmtDate(memory.wrong.at)} that this was wrong. ${heldWords(memory.wrong.held, memory.wrong.listed)}`),
+      button('Undo', () => void run(() => api.undoWrong({ id: memory.id }), changed))) : '',
+    memory.heldBack ? el('div', { class: 'banner' }, el('p', {}, 'This was learned from something wrong. The app leaves it out until you have looked at it.'),
+      button('Keep', () => void run(() => api.resolveWrong({ id: memory.id, keep: true }), changed))) : '',
     memory.damaged ? el('p', { class: 'banner' }, 'The text of this memory is damaged, so the app doesn’t use it. Edit it to put it right.') : '',
     el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
     ...(reflected ? [reflected] : []),

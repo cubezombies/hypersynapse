@@ -26,6 +26,7 @@ const strings = (data: unknown, key: string): string[] => {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 };
 /** What a reflection stored, in words; a newer service may store more. */
+const WRONG: Record<string, string> = { wrong_marked: 'Called wrong', wrong_undone: 'Not wrong after all', wrong_resolved: 'Looked at, because it was built on something wrong' };
 const REFLECTED: Record<string, string> = {
   lesson: 'new lesson', skill: 'new skill', rule: 'proposed rule', connection: 'connected two memories', known: 'more support', merged: 'merged two memories', waiting: 'a question for you'
 };
@@ -115,7 +116,7 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
     }
     const kind = m?.kind ?? dataKind(ev.data);
     const did = ev.type === 'reflected' ? REFLECTED[(ev.data as { stored?: string } | null)?.stored ?? ''] : undefined;
-    const text = ev.type === 'reflected' ? `Reflection${did ? `: ${did}` : ''}` : kind ? `${ev.type} · ${kind}` : ev.type;
+    const text = ev.type === 'reflected' ? `Reflection${did ? `: ${did}` : ''}` : WRONG[ev.type] ?? (kind ? `${ev.type} · ${kind}` : ev.type);
     const time = el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at));
     if (m) {
       const b = button(text, () => opts.onOpenMemory(m.id), 'link');

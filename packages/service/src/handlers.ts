@@ -3,6 +3,7 @@ import { memoryHandlers } from './memory/memories.js';
 import { linkHandlers } from './memory/links.js';
 import { embeddingHandlers } from './embeddings/embeddings.js';
 import { recallHandlers } from './recall/recall.js';
+import { wrongHandlers } from './wrong/wrong.js';
 import { answerHandlers } from './answers/answers.js';
 import { ruleHandlers } from './rules/rules.js';
 import { graphHandlers } from './graph/graph.js';
@@ -28,6 +29,7 @@ export function registerHandlers(): Handlers {
     ...embeddingHandlers(),
     ...recallHandlers(),
     ...answerHandlers(),
+    ...wrongHandlers(),
     ...ruleHandlers(),
     ...graphHandlers(),
     ...brainHandlers(),

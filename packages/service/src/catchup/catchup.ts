@@ -1,6 +1,8 @@
 import type { ParamsOf, ResultOf } from '@hypersynapse/protocol';
 import { readMeta, writeMeta } from '../store/db.js';
 import { reflectedNews, waitingForUser } from '../reflection/settle.js';
+import { HELD_SQL } from '../wrong/held.js';
+import { builtOnWrong } from '../wrong/wrong.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 const SEEN_KEY = 'catchup_seen_at';
@@ -13,12 +15,13 @@ const WEIGHED = 20_000;
 type Section = ResultOf<'catchup.get'>['sections'][number];
 type Item = Section['items'][number];
 
-/** Proposed rules, contradictions and suggested merges wait for the user however old they are. */
+/** What was built on something wrong, proposed rules, contradictions and suggested merges wait for the user however old they are. */
 function needsYou(ctx: Ctx): Section {
-  const rows = ctx.db.prepare("SELECT id, created_at FROM memories WHERE kind = 'rule' AND status = 'proposed' ORDER BY seq DESC").all() as Array<{ id: string; created_at: string }>;
-  const rules = rows.slice(0, SHOWN).map((r): Item => ({ type: 'rule_proposed', at: r.created_at, memoryIds: [r.id], count: 1 }));
-  const asked = waitingForUser(ctx, SHOWN - rules.length);
-  return { id: 'needs_you', total: rows.length + asked.total, items: [...rules, ...asked.items] };
+  const wrong = builtOnWrong(ctx, SHOWN);
+  const rows = ctx.db.prepare(`SELECT id, created_at FROM memories WHERE kind = 'rule' AND status = 'proposed' AND NOT ${HELD_SQL('memories')} ORDER BY seq DESC`).all() as Array<{ id: string; created_at: string }>;
+  const rules = rows.slice(0, SHOWN - wrong.items.length).map((r): Item => ({ type: 'rule_proposed', at: r.created_at, memoryIds: [r.id], count: 1 }));
+  const asked = waitingForUser(ctx, SHOWN - wrong.items.length - rules.length);
+  return { id: 'needs_you', total: wrong.total + rows.length + asked.total, items: [...wrong.items, ...rules, ...asked.items] };
 }
 
 function reflected(ctx: Ctx, since: string, until: string): Section {

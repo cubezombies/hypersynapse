@@ -12,6 +12,7 @@ import { provenLessons } from '../learning/state.js';
 import { reflectedAmong } from '../reflection/labels.js';
 import { settleTrials } from '../reflection/tidy.js';
 import { getSetting } from '../settings/settings.js';
+import { HELD_SQL } from '../wrong/held.js';
 import { spread } from './spread.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
 
@@ -54,7 +55,7 @@ export function recall(ctx: Ctx, p: ParamsOf<'recall'>) {
   // Candidates: active, not rules, in the requested kinds.
   const kindFilter = p.kinds?.length ? `AND m.kind IN (${p.kinds.map(() => '?').join(', ')})` : '';
   const kindArgs = p.kinds ?? [];
-  const base = `m.status = 'active' AND m.kind != 'rule' AND m.damaged = 0 ${kindFilter}`;
+  const base = `m.status = 'active' AND m.kind != 'rule' AND m.damaged = 0 AND NOT ${HELD_SQL('m')} ${kindFilter}`;
 
   // Text term: bm25 over FTS hits, min-max normalised to 0..1 (bm25 is lower-is-better).
   const text = new Map<string, number>();

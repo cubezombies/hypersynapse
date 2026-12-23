@@ -49,7 +49,7 @@ export async function renderRules(container: HTMLElement, opts: RulesOptions = {
           reason.focus();
         };
         return el('li', {},
-          el('div', { class: 'rule-title' }, nav(r.id, r.title), el('span', { class: 'badge' }, r.origin)),
+          el('div', { class: 'rule-title' }, nav(r.id, r.title), el('span', { class: 'badge' }, r.origin), r.heldBack ? el('span', { class: 'badge warn' }, 'built on something wrong') : null),
           el('div', { class: 'body-text' }, r.body),
           r.motivatedBy.length
             ? el('div', { class: 'motivated' }, el('span', { class: 'muted' }, 'Learned from: '), ...r.motivatedBy.map((m) => nav(m.id, m.title)))
