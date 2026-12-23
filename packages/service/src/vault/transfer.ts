@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, MEMORY_SELECT, rowToMemory, markUsed } from '../memory/memories.js';
-import { experienceOf, saveExperience } from '../learning/state.js';
+import { experienceOf, saveExperience, saveGivenLessons } from '../learning/state.js';
 import { labelLink, labelMemory, memoryLabel } from '../reflection/labels.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
@@ -36,7 +36,7 @@ export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: Param
 
   const doc: Record<string, unknown> = {
     format: FORMAT, formatVersion: FORMAT_VERSION, appId: ctx.appId, exportedAt: ctx.now().toISOString(),
-    memories, revisions, links, events
+    memories, revisions, links, events, proof: exportProof(ctx)
   };
   const counts: Record<string, number> = { memories: memories.length, revisions: revisions.length, links: links.length, events: events.length };
   if (includeEmbeddings) {
@@ -59,6 +59,51 @@ export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: Param
   return { path: full, counts };
 }
 
+/** What stands behind the proof of a lesson, and what is marked wrong. What answers were given stays behind: it is about this vault's answers. */
+function exportProof(ctx: Ctx): z.input<typeof ProofPart> {
+  const all = <T>(sql: string) => ctx.db.prepare(sql).all() as T[];
+  return {
+    matches: all<{ lessonId: string; taskId: string; belongs: number; by: 'model' | 'user'; at: string }>('SELECT lesson_id AS lessonId, task_id AS taskId, belongs, by, at FROM task_matches ORDER BY lesson_id, task_id')
+      .map((m) => ({ ...m, belongs: m.belongs === 1 })),
+    given: all<{ taskId: string; whole: number; lessonIds: string }>(`SELECT x.memory_id AS taskId, x.recalls_known AS whole, json_group_array(l.lesson_id) FILTER (WHERE l.lesson_id IS NOT NULL) AS lessonIds
+      FROM experiences x LEFT JOIN task_lessons l ON l.task_id = x.memory_id GROUP BY x.memory_id HAVING whole OR count(l.lesson_id) ORDER BY x.memory_id`)
+      .map((g) => ({ taskId: g.taskId, whole: g.whole === 1, lessonIds: JSON.parse(g.lessonIds) as string[] })),
+    kept: all<{ lessonId: string; at: string }>('SELECT memory_id AS lessonId, doubt_kept_at AS at FROM lesson_state WHERE doubt_kept_at IS NOT NULL ORDER BY memory_id'),
+    wrong: all<{ memoryId: string; at: string; undo: string }>('SELECT memory_id AS memoryId, at, undo_json AS undo FROM wrong_marks ORDER BY memory_id'),
+    held: all<{ memoryId: string; causeId: string; at: string; state: 'held' | 'listed' }>('SELECT memory_id AS memoryId, cause_id AS causeId, at, state FROM held ORDER BY memory_id, cause_id')
+  };
+}
+
+const JsonText = z.string().refine((s) => { try { JSON.parse(s); return true; } catch { return false; } }, 'must be JSON');
+const Id = z.string().min(1).max(128);
+/** Exports before 0.10.0 have none of this. */
+const ProofPart = z.object({
+  matches: z.array(z.object({ lessonId: Id, taskId: Id, belongs: z.boolean(), by: z.enum(['model', 'user']), at: Iso })),
+  given: z.array(z.object({ taskId: Id, whole: z.boolean(), lessonIds: z.array(Id) })),
+  kept: z.array(z.object({ lessonId: Id, at: Iso })),
+  wrong: z.array(z.object({ memoryId: Id, at: Iso, undo: JsonText })),
+  held: z.array(z.object({ memoryId: Id, causeId: Id, at: Iso, state: z.enum(['held', 'listed']) }))
+});
+
+/** Only what is about memories that came with it: this vault's own judgements stay as they are. */
+function importProof(ctx: Ctx, part: z.output<typeof ProofPart>, added: ReadonlySet<string>): void {
+  const { db } = ctx;
+  const kindOf = db.prepare('SELECT kind FROM memories WHERE id = ?');
+  const task = db.prepare('SELECT 1 FROM experiences WHERE memory_id = ?');
+  const isLesson = (id: string) => (kindOf.get(id) as { kind: string } | undefined)?.kind === 'lesson';
+  const isTask = (id: string) => task.get(id) !== undefined;
+  const utc = (at: string) => new Date(at).toISOString();
+  const match = db.prepare('INSERT OR IGNORE INTO task_matches(lesson_id, task_id, belongs, by, at) VALUES(?, ?, ?, ?, ?)');
+  for (const m of part.matches) if ((added.has(m.lessonId) || added.has(m.taskId)) && isLesson(m.lessonId) && isTask(m.taskId)) match.run(m.lessonId, m.taskId, m.belongs ? 1 : 0, m.by, utc(m.at));
+  for (const g of part.given) if (added.has(g.taskId) && isTask(g.taskId)) saveGivenLessons(db, g.taskId, { ids: g.lessonIds.filter(isLesson), whole: g.whole });
+  const kept = db.prepare('INSERT INTO lesson_state(memory_id, doubt_kept_at) VALUES(?, ?) ON CONFLICT(memory_id) DO UPDATE SET doubt_kept_at = excluded.doubt_kept_at');
+  for (const k of part.kept) if (added.has(k.lessonId) && isLesson(k.lessonId)) kept.run(k.lessonId, utc(k.at));
+  const wrong = db.prepare('INSERT OR IGNORE INTO wrong_marks(memory_id, at, undo_json) VALUES(?, ?, ?)');
+  for (const w of part.wrong) if (added.has(w.memoryId)) wrong.run(w.memoryId, utc(w.at), w.undo);
+  const held = db.prepare('INSERT OR IGNORE INTO held(memory_id, cause_id, at, state) VALUES(?, ?, ?, ?)');
+  for (const h of part.held) if (added.has(h.memoryId) && kindOf.get(h.causeId)) held.run(h.memoryId, h.causeId, utc(h.at), h.state);
+}
+
 const ExportFile = z.object({
   format: z.literal([FORMAT, OLD_FORMAT]),
   formatVersion: z.number().int().min(0).max(FORMAT_VERSION),
@@ -68,7 +113,8 @@ const ExportFile = z.object({
   // A link reflection made says when, why, and whether it has borne out yet.
   links: z.array(LinkSchema.extend({ reflection: z.object({ at: Iso, reason: z.string().max(500), trial: z.boolean() }).optional() })).default([]),
   events: z.array(EventSchema).default([]),
-  embeddings: z.array(z.object({ memoryId: z.string(), modelId: z.string().min(1), vector: z.array(z.number()).min(1) })).optional()
+  embeddings: z.array(z.object({ memoryId: z.string(), modelId: z.string().min(1), vector: z.array(z.number()).min(1) })).optional(),
+  proof: ProofPart.optional()
 });
 
 const experienceText = (e: Memory['experience']) =>
@@ -100,6 +146,11 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
   for (const l of file.links) {
     const hit = l.reflection && scanSecrets(l.reflection.reason);
     if (hit) invalid(`link ${l.id} contains a credential (${hit.type}); nothing was imported`, { linkId: l.id, type: hit.type });
+  }
+
+  for (const w of file.proof?.wrong ?? []) {
+    const hit = scanSecrets(w.undo);
+    if (hit) invalid(`memory ${w.memoryId} contained a credential before it was corrected (${hit.type}); nothing was imported`, { memoryId: w.memoryId, type: hit.type });
   }
 
   const foreign = file.appId !== ctx.appId;
@@ -154,6 +205,8 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       const data = e.type === 'lesson_promoted' ? { ...(e.data as object), imported: true } : e.data ?? {};
       if (e.memoryId && added.has(e.memoryId)) events += Number(insEvent.run(e.id, e.at, e.type, e.memoryId, JSON.stringify(data)).changes);
     }
+
+    if (file.proof) importProof(ctx, file.proof, added);
 
     let embeddings = 0;
     for (const e of file.embeddings ?? []) {

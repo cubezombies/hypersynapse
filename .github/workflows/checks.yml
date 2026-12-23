@@ -31,8 +31,8 @@ jobs:
       - name: Generated files are up to date
         shell: bash
         run: npm run schema && npm run docs && node scripts/notices.mjs --check && git diff --exit-code
-      # The limits for 50,000 and more memories are measured on a real computer: shared ones are too uneven.
-      - run: npx vitest run -t "^(?!.*(50,000|100,000)).*$"
+      # The limits for big vaults (50,000 memories, 10,000 tasks) are measured on a real computer: shared ones are too uneven.
+      - run: npx vitest run -t "^(?!.*(50,000|100,000|10,000 tasks)).*$"
         shell: bash
       # A disk of 16 MB that really runs full, in the middle of writes, backups, restores and repairs.
       - if: runner.os == 'Linux'

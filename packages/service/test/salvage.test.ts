@@ -1,4 +1,5 @@
 import { test, expect } from 'vitest';
+import { FORMAT_VERSION } from '@hypersynapse/protocol';
 import { copyFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { freshDir } from './helpers.js';
@@ -53,7 +54,7 @@ function read(s: Seeded) {
 for (const key of [undefined, DAMAGE_KEY]) {
   const how = key ? 'encrypted' : 'plain';
   test(`a whole vault reads whole (${how})`, () => {
-    expect(read(vault(key))).toEqual({ found: N, extra: 0, complete: true, format: 5, appId: 'vy', live: true });
+    expect(read(vault(key))).toEqual({ found: N, extra: 0, complete: true, format: FORMAT_VERSION, appId: 'vy', live: true });
   });
   test(`one bad page loses only the rows on it (${how})`, () => {
     const s = vault(key);

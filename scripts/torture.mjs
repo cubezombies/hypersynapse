@@ -17,6 +17,9 @@ import { runHousekeeping } from '../packages/service/src/housekeeping/housekeepi
 import { healthStatus, runCheck } from '../packages/service/src/health/health.ts';
 import { restoreBackup, takeCheckedBackup } from '../packages/service/src/backup/backups.ts';
 import { deleteMemory, reviseMemory, writeMemory } from '../packages/service/src/memory/memories.ts';
+import { writeExperience } from '../packages/service/src/learning/experiences.ts';
+import { setMatch } from '../packages/service/src/proof/act.ts';
+import { markWrong } from '../packages/service/src/wrong/wrong.ts';
 import { openOrRepair, repairOpen } from '../packages/service/src/repair/repair.ts';
 import { damagedDir } from '../packages/service/src/repair/swap.ts';
 import { Db } from '../packages/service/src/store/sqlite.ts';
@@ -52,6 +55,14 @@ function contents(db) {
   const rows = db.prepare('SELECT id, title, body, damaged FROM memories').all();
   if (args.inject === 'lost') rows.pop(); // to see that a loss would be noticed
   return new Map(rows.map((m) => [m.id, m]));
+}
+/** What the user decided about memories that are still there: which task is not of a lesson's kind, and what is wrong. */
+function decisionsKept(db, s, has, fail) {
+  const out = db.prepare("SELECT 1 FROM task_matches WHERE lesson_id = ? AND task_id = ? AND belongs = 0 AND by = 'user'");
+  const wrong = db.prepare('SELECT 1 FROM wrong_marks WHERE memory_id = ?');
+  const lose = args.inject === 'decision'; // to see that a loss would be noticed
+  for (const [lesson, task] of s.takenOut) if (has.has(lesson) && has.has(task) && (lose || !out.get(lesson, task))) fail(`the user took ${task} out of ${lesson}, and that is gone`);
+  for (const id of s.wrong) if (has.has(id) && (lose || !wrong.get(id))) fail(`the user called ${id} wrong, and that is gone`);
 }
 const same = (a, b) => a.title === b.title && a.body === b.body;
 
@@ -220,6 +231,7 @@ const rounds = {
       const expected = restored ? s.inBackup : new Set(s.live.keys());
       if (step !== 'housekeeping') for (const id of expected) if (!has.has(id)) fail(`${id} was confirmed and is gone`);
       if (!restored) for (const id of s.deleted) if (has.has(id)) fail(`${id} was deleted and is back`);
+      if (!restored) decisionsKept(ctx.db, s, has, fail);
       return `${step}${ranOut ? ', space ran out' : ''}`;
     } finally { ctx.vault.close(); }
   },
@@ -260,13 +272,22 @@ const rounds = {
             const m = { title: `new ${n}.${i}`, body: `written by ${n} ${'x'.repeat(d.below(2000))}` };
             const { memory } = await call('memory.write', { kind: 'knowledge', ...m, origin: 'user', trust: 'trusted' });
             s.live.set(memory.id, m);
-          } else if (kind < 9) {
+          } else if (kind < 8) {
             const old = s.live.get(id);
             const m = { title: old.title, body: `changed ${n}.${i}` };
+            const wrong = d.chance(0.5);
             unsure.set(id, m);
-            await call('memory.revise', { id, body: m.body, reason: 'torture', actor: 'user' });
+            if (wrong) await call('wrong.mark', { id, body: m.body });
+            else await call('memory.revise', { id, body: m.body, reason: 'torture', actor: 'user' });
             s.live.set(id, m);
+            if (wrong) s.wrong.add(id);
             unsure.delete(id);
+          } else if (kind < 9) {
+            const keep = ({ memory: m }) => { s.live.set(m.id, { title: m.title, body: m.body }); return m.id; };
+            const lesson = keep(await call('memory.write', { kind: 'lesson', title: `lesson ${n}.${i}`, body: 'learned', origin: 'user', trust: 'trusted' }));
+            const task = keep(await call('memory.writeExperience', { situation: `task ${n}.${i}`, approach: 'tried', outcome: 'failure' }));
+            await call('lessons.setMatch', { lessonId: lesson, taskId: task, belongs: false });
+            s.takenOut.push([lesson, task]);
           } else {
             unsure.set(id, null);
             await call('memory.delete', { id, confirmTitle: s.live.get(id).title });
@@ -315,6 +336,7 @@ const rounds = {
         else if (!same(has.get(id), m) && !(maybe && same(has.get(id), maybe))) fail(`${id} does not have the confirmed text`);
       }
       for (const id of s.deleted) if (has.has(id)) fail(`${id} was deleted and is back`);
+      decisionsKept(ctx.db, s, has, fail);
       return step;
     } finally { ctx.vault.close(); }
   }
@@ -327,10 +349,19 @@ function change(ctx, s, d, i) {
   if (kind < 7) {
     const m = { title: `more ${i}`, body: `text ${i} ${'y'.repeat(d.below(1500))}` };
     s.live.set(writeMemory(ctx, { kind: 'knowledge', ...m, origin: 'user', trust: 'trusted' }).memory.id, m);
-  } else if (kind < 9) {
+  } else if (kind < 8) {
     const m = { title: s.live.get(id).title, body: `changed ${i}` };
-    reviseMemory(ctx, { id, body: m.body, reason: 'torture', actor: 'user' });
+    const wrong = d.chance(0.5);
+    if (wrong) markWrong(ctx, { id, body: m.body });
+    else reviseMemory(ctx, { id, body: m.body, reason: 'torture', actor: 'user' });
     s.live.set(id, m);
+    if (wrong) s.wrong.add(id);
+  } else if (kind < 9) {
+    const keep = ({ memory: m }) => { s.live.set(m.id, { title: m.title, body: m.body }); return m.id; };
+    const lesson = keep(writeMemory(ctx, { kind: 'lesson', title: `lesson ${i}`, body: 'learned', origin: 'user', trust: 'trusted' }));
+    const task = keep(writeExperience(ctx, { situation: `task ${i}`, approach: 'tried', outcome: 'failure' }));
+    setMatch(ctx, { lessonId: lesson, taskId: task, belongs: false });
+    s.takenOut.push([lesson, task]);
   } else {
     deleteMemory(ctx, { id, confirmTitle: s.live.get(id).title });
     s.live.delete(id);

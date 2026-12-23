@@ -26,3 +26,9 @@ test.each(['kills', 'full', 'damage', 'cuts'])('a lost memory is noticed: %s', a
   expect(code).toBe(1);
   expect(out).toMatch(new RegExp(`FAILED ${part} round \\d+ .*(gone|neither)`));
 }, 120_000);
+
+test.each(['kills', 'full'])('a lost decision of the user is noticed: %s', async (part) => {
+  const { code, out } = await torture('--seed', '2', '--part', part, `--${part}`, '12', '--inject', 'decision');
+  expect(code).toBe(1);
+  expect(out).toMatch(/the user (took|called) .* gone/);
+}, 120_000);

@@ -1,4 +1,5 @@
 import { test, expect } from 'vitest';
+import { FORMAT_VERSION } from '@hypersynapse/protocol';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -243,7 +244,7 @@ test('a damaged vault of format 4 is repaired on the first start', async () => {
     raw.close();
     put(path, kind === 'head' ? 0 : (page - 1) * PAGE, Buffer.alloc(PAGE));
     const { v } = await open({ path });
-    expect([kind, v.formatVersion, count(v.db) >= 970]).toEqual([kind, 5, true]);
+    expect([kind, v.formatVersion, count(v.db) >= 970]).toEqual([kind, FORMAT_VERSION, true]);
     expect(getMemory(ctxOf(v), { id: '01999' }).title).toBe('t999');
     expect(readdirSync(dirname(path)).filter((f) => f.includes('.bak-'))).toEqual([]);
     v.close();

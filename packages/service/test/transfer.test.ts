@@ -7,7 +7,10 @@ import { addLink } from '../src/memory/links.js';
 import { putEmbeddings } from '../src/embeddings/embeddings.js';
 import { approveRule } from '../src/rules/rules.js';
 import { writeExperience } from '../src/learning/experiences.js';
-import { recallFeedback } from '../src/recall/recall.js';
+import { recall, recallFeedback } from '../src/recall/recall.js';
+import { keepLesson, setMatch } from '../src/proof/act.js';
+import { proofOf } from '../src/proof/count.js';
+import { markWrong, undoWrong } from '../src/wrong/wrong.js';
 import { exportVault, importVault } from '../src/vault/transfer.js';
 import { freshDir } from './helpers.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
@@ -253,4 +256,71 @@ test("imported promotions do not use up this vault's daily allowance", () => {
   const v2 = fresh('vy');
   imp(v2, p);
   expect(learned(v2)).toBe(true);
+});
+
+const PROOF = ['task_matches', 'task_lessons', 'wrong_marks', 'held'];
+const rows = (ctx: Ctx, table: string) => ctx.db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all();
+function seedProof(ctx: Ctx) {
+  const fact = w(ctx, { title: 'zebra fact', origin: 'model', trust: 'untrusted' });
+  const lesson = w(ctx, { kind: 'lesson', title: 'zebra lesson', origin: 'model', trust: 'untrusted', links: [{ to: fact.id, type: 'learned_from' }] });
+  const own = w(ctx, { kind: 'lesson', title: 'my own' });
+  const { recallId } = recall(ctx, { query: 'zebra' });
+  const task = (over: object) => writeExperience(ctx, { situation: 'a task', approach: '', outcome: 'failure', ...over }).memory.id;
+  const [a, b] = [task({ recallIds: [recallId!] }), task({})];
+  setMatch(ctx, { lessonId: lesson.id, taskId: a, belongs: true });
+  setMatch(ctx, { lessonId: lesson.id, taskId: b, belongs: false });
+  ctx.db.prepare("UPDATE task_matches SET by = 'model' WHERE task_id = ?").run(a);
+  keepLesson(ctx, { id: own.id });
+  markWrong(ctx, { id: fact.id, body: 'corrected' });
+  return { fact, lesson, own };
+}
+
+test('proof and what is marked wrong come along; what answers were given does not', () => {
+  const from = fresh('vy');
+  const { fact, lesson, own } = seedProof(from);
+  const path = file();
+  exp(from, path);
+  const doc = readFileSync(path, 'utf8');
+  expect(Object.keys(JSON.parse(doc))).not.toContain('answers');
+  const to = fresh('vy');
+  imp(to, path);
+  for (const t of PROOF) {
+    expect(rows(from, t).length).toBeGreaterThan(0);
+    expect(rows(to, t)).toEqual(rows(from, t));
+  }
+  expect(rows(to, 'answers')).toEqual([]);
+  expect(proofOf(to.db, lesson.id)).toEqual(proofOf(from.db, lesson.id));
+  expect(to.db.prepare('SELECT doubt_kept_at AS at FROM lesson_state WHERE memory_id = ?').get(own.id)).toEqual(from.db.prepare('SELECT doubt_kept_at AS at FROM lesson_state WHERE memory_id = ?').get(own.id));
+  expect(undoWrong(to, { id: fact.id })).toEqual({ released: 1, restored: true });
+  expect(getMemory(to, { id: fact.id }).body).toBe('b');
+});
+
+test('an import changes nothing this vault has decided itself', () => {
+  const ctx = fresh('vy');
+  const { fact, lesson } = seedProof(ctx);
+  const path = file();
+  exp(ctx, path);
+  undoWrong(ctx, { id: fact.id });
+  const [t] = proofOf(ctx.db, lesson.id).tasks;
+  setMatch(ctx, { lessonId: lesson.id, taskId: t.id, belongs: false });
+  const before = PROOF.map((x) => rows(ctx, x));
+  imp(ctx, path);
+  expect(PROOF.map((x) => rows(ctx, x))).toEqual(before);
+});
+
+test('an export from before proof comes in, and a credential in a corrected text is refused', () => {
+  const from = fresh('vy');
+  seedProof(from);
+  const path = file();
+  exp(from, path);
+  const doc = JSON.parse(readFileSync(path, 'utf8'));
+  const { proof, ...old } = doc;
+  writeFileSync(path, JSON.stringify({ ...old, formatVersion: 5 }));
+  expect(imp(fresh('vy'), path).imported).toBe(5);
+  const key = 'sk-ant-' + 'api03-' + 'a1B2c3D4'.repeat(12);
+  proof.wrong[0].undo = JSON.stringify({ before: { title: 't', body: key, status: 'active' }, after: { title: 't', body: 'x', status: 'active' }, experience: null });
+  writeFileSync(path, JSON.stringify(doc));
+  const to = fresh('vy');
+  expect(() => imp(to, path)).toThrow(/credential/);
+  expect(list(to).items).toEqual([]);
 });

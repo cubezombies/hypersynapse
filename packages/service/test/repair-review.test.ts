@@ -1,4 +1,5 @@
 import { test, expect, vi } from 'vitest';
+import { FORMAT_VERSION } from '@hypersynapse/protocol';
 import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freshDir } from './helpers.js';
@@ -146,7 +147,7 @@ function plain(backup = true): Seeded {
 }
 
 test.each([
-  ['the format version', 'formatVersion5', 13, Buffer.from([0xc3])],
+  ['the format version', `formatVersion${FORMAT_VERSION}`, 13, Buffer.from([0xc3])],
   ['the owner', `appId${APP}`, 5, Buffer.from('x')],
   ['the owner, as noise', `appId${APP}`, 5, Buffer.from([0xc3, 0x11])]
 ])('a damaged byte in %s is repaired', async (_what, text, offset, bytes) => {
@@ -162,7 +163,7 @@ test.each([
 
 test('the format version is repaired without a backup, and another app\'s vault stays refused', async () => {
   const s = plain(false);
-  scratch(s.path, 'formatVersion5', 13, Buffer.from([0xc3]));
+  scratch(s.path, `formatVersion${FORMAT_VERSION}`, 13, Buffer.from([0xc3]));
   const v = await openOrRepair(s.path, APP, o);
   expect(count(v.db)).toBe(40);
   v.close();

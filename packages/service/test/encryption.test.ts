@@ -1,4 +1,5 @@
 import { test, expect } from 'vitest';
+import { FORMAT_VERSION } from '@hypersynapse/protocol';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { dirname, join } from 'node:path';
@@ -72,7 +73,7 @@ test('an older keyed vault upgrades, and its .bak copy is encrypted', () => {
   db.exec("INSERT INTO meta VALUES('appId', 'vy'), ('formatVersion', '1')");
   db.close();
   const { vault } = open(path, KEY);
-  expect(vault.formatVersion).toBe(5);
+  expect(vault.formatVersion).toBe(FORMAT_VERSION);
   vault.close();
   const bak = readdirSync(dirname(path)).find((f) => f.includes('.bak-1-'))!;
   expect(readable(dirname(path))).toEqual([]);
