@@ -39,7 +39,10 @@ test.each([
   [[5, 0], [12, 0], null, 'unclear'],
   [[3, 3], [5, 0], 0.018, 'less'],
   [[4, 1], [9, 3], null, 'unclear'],
-  [[5, 0], [12, 3], null, 'no_help']
+  // Without trouble before, only clearly more trouble since speaks against it.
+  [[5, 0], [12, 3], null, 'unclear'],
+  [[3, 0], [100, 1], null, 'unclear'],
+  [[3, 0], [10, 8], null, 'no_help']
 ] as const)('%j before and %j since', (b, s, p, says) => {
   const [before, since] = [{ tasks: b[0], trouble: b[1] }, { tasks: s[0], trouble: s[1] }];
   if (p !== null) expect(chance(before, since)).toBeCloseTo(p, 3);
@@ -153,6 +156,22 @@ test('the overview has every active lesson, the counts, and what is missing', ()
   const { tasks: _tasks, ...rest } = proof(a);
   expect(o.items.find((i) => i.lessonId === a)).toEqual({ ...rest, title: expect.any(String), proven: false, trusted: false });
   expect(o.items.find((i) => i.lessonId === b)).toMatchObject({ verdict: 'too_early', proven: true, trusted: true, waiting: 15 });
+});
+
+test('tasks recorded while the clock ran ahead do not count against a lesson written after it was put right', () => {
+  const old = many(4, 2);
+  later(30);
+  const ahead = many(11, 7);
+  later(-30); later(0.1);
+  const id = lessonOf([ahead[10]]);
+  later();
+  judged(id, [...old, ...ahead]);
+  const p = proof(id);
+  expect(p).toMatchObject({ verdict: 'too_early', before: { tasks: 4, trouble: 2 }, since: { tasks: 0, trouble: 0 } });
+  expect(p.tasks.map((t) => t.when)).toEqual(['taught', 'before', 'before', 'before', 'before']);
+  later(40);
+  judged(id, many(5, 0));
+  expect(proof(id).since.tasks).toBe(5);
 });
 
 test('500 lessons and 10,000 tasks: the overview takes at most 200 ms', () => {

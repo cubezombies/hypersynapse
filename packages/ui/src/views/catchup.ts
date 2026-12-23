@@ -53,7 +53,7 @@ export function sentence(item: Item, title: (id: string) => string | undefined, 
   const kind = id ? kindOf(id) : undefined;
   switch (item.type) {
     case 'rule_proposed': return `Proposed rule: ${name}`;
-    case 'built_on_wrong': return `Built on something wrong: ${name}, learned from ${other}`;
+    case 'built_on_wrong': return item.memoryIds.length > 1 ? `Built on something wrong: ${name}, learned from ${other}` : `Built on something wrong that is deleted now: ${name}`;
     case 'written': return `New ${kind ? KIND_WORD[kind] : 'memory'}: ${name}`;
     case 'lesson_promoted': return `Proved itself: ${name}`;
     case 'lesson_demoted': return `No longer a proven lesson: ${name}`;

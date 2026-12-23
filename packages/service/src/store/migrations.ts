@@ -229,7 +229,8 @@ export const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
       );
       CREATE TABLE held (
         memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
-        cause_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        -- No reference: what was learned from something wrong waits for the user even when that is deleted.
+        cause_id TEXT NOT NULL,
         at TEXT NOT NULL,
         state TEXT NOT NULL,
         PRIMARY KEY (memory_id, cause_id)

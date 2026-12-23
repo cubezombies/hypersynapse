@@ -29,7 +29,8 @@ export function verdict(before: Tally, since: Tally): Verdict {
   if (before.tasks < LEAST_BEFORE || since.tasks < LEAST_SINCE) return 'too_early';
   if (chance(before, since) <= UNLIKELY) return 'less';
   // Shares compared without dividing. Without any trouble there was nothing to help with.
-  const noLess = since.trouble * before.tasks >= before.trouble * since.tasks;
+  // Without any before, one bad task in a hundred would be "no less": then it takes more trouble than chance would bring.
+  const noLess = before.trouble ? since.trouble * before.tasks >= before.trouble * since.tasks : chance(since, before) <= UNLIKELY;
   return since.tasks >= ENOUGH_SINCE && since.trouble > 0 && noLess ? 'no_help' : 'unclear';
 }
 
@@ -43,7 +44,8 @@ export const RECENT_SQL = `SELECT m.id FROM experiences x JOIN memories m ON m.i
 
 /**
  * `lessons` are the ones asked about, `done` every finished task with whether it had trouble, `taught` the task each lesson
- * came from. A lesson learned from several tasks at once came from the newest; links added later only taught it again.
+ * came from, and `until` when the clock had run ahead by then: tasks dated from the lesson to that moment were really before it, or
+ * cannot be told apart from those that were, so they are left out. A lesson learned from several tasks at once came from the newest; links added later only taught it again.
  */
 const WITH = (which: string) => `WITH
   lessons AS MATERIALIZED (SELECT m.* FROM memories m WHERE m.kind = 'lesson' AND ${which}),
@@ -51,9 +53,9 @@ const WITH = (which: string) => `WITH
     SELECT m.id, m.title, m.created_at AS at, x.recalls_known AS known, x.outcome,
       CASE WHEN json_valid(x.data_json) THEN coalesce(json_array_length(x.data_json, '$.failed'), 0) ELSE 0 END AS vain
     FROM experiences x JOIN memories m ON m.id = x.memory_id)),
-  taught AS MATERIALIZED (SELECT lesson_id, task_id FROM (
-    SELECT s.id AS lesson_id, d.id AS task_id, row_number() OVER (PARTITION BY s.id ORDER BY l.created_at <= s.soon DESC, CASE WHEN l.created_at <= s.soon THEN d.at END DESC, l.rowid) AS nth
-    FROM (SELECT id, strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+10 seconds') AS soon FROM lessons) s
+  taught AS MATERIALIZED (SELECT lesson_id, task_id, until FROM (
+    SELECT s.id AS lesson_id, d.id AS task_id, CASE WHEN l.created_at <= s.soon AND d.at > s.created_at THEN d.at END AS until, row_number() OVER (PARTITION BY s.id ORDER BY l.created_at <= s.soon DESC, CASE WHEN l.created_at <= s.soon THEN d.at END DESC, l.rowid) AS nth
+    FROM (SELECT id, created_at, strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+10 seconds') AS soon FROM lessons) s
     JOIN links l ON l.from_id = s.id AND l.type IN ('learned_from', 'derived_from') JOIN done d ON d.id = l.to_id) WHERE nth = 1),
   recent AS MATERIALIZED (${RECENT_SQL})`;
 
@@ -69,7 +71,7 @@ function countsOf(db: Db, which: string, ...args: string[]): Counts[] {
     sorted AS (SELECT k.lesson_id, d.trouble, d.at < s.created_at AS before, d.known AND p.task_id IS NULL AS without, d.known
       FROM lessons s JOIN task_matches k ON k.lesson_id = s.id AND k.belongs = 1 JOIN told d ON d.id = k.task_id
       LEFT JOIN task_lessons p ON p.task_id = k.task_id AND p.lesson_id = k.lesson_id
-      WHERE NOT EXISTS (SELECT 1 FROM taught g WHERE g.lesson_id = k.lesson_id AND g.task_id = k.task_id)),
+      WHERE NOT EXISTS (SELECT 1 FROM taught g WHERE g.lesson_id = k.lesson_id AND (g.task_id = k.task_id OR d.at BETWEEN s.created_at AND g.until))),
     counted AS (SELECT lesson_id, sum(before) AS b, sum(before AND trouble) AS bt, sum(NOT before AND NOT without) AS s, sum(NOT before AND NOT without AND trouble) AS st,
       sum(NOT before AND without) AS n, sum(NOT before AND without AND trouble) AS nt, max(NOT before AND known) AS known FROM sorted GROUP BY lesson_id),
     settled AS (SELECT lesson_id, count(*) AS n FROM (
@@ -107,7 +109,7 @@ export function proofOf(db: Db, lessonId: string): Proof {
     FROM lessons s JOIN (SELECT task_id AS id FROM task_matches WHERE lesson_id = ? AND belongs = 1 UNION SELECT task_id FROM taught) t JOIN done d ON d.id = t.id
       LEFT JOIN task_matches k ON k.lesson_id = s.id AND k.task_id = d.id LEFT JOIN taught g ON g.task_id = d.id
       LEFT JOIN task_lessons p ON p.lesson_id = s.id AND p.task_id = d.id
-    WHERE coalesce(k.belongs, 1) = 1 ORDER BY d.at DESC, d.id DESC LIMIT ${TASKS_SHOWN}`).all(lessonId, lessonId) as
+    WHERE coalesce(k.belongs, 1) = 1 AND (g.task_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM taught c WHERE d.at BETWEEN s.created_at AND c.until)) ORDER BY d.at DESC, d.id DESC LIMIT ${TASKS_SHOWN}`).all(lessonId, lessonId) as
     Array<{ id: string; title: string; at: string; outcome: Experience['outcome']; vain: number; trouble: number; known: number; had: number; by: 'model' | 'user'; part: 'before' | 'since' | 'taught' }>;
   return {
     ...counts,

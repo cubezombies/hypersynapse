@@ -6,7 +6,7 @@ import { isProven } from '../src/learning/state.js';
 import { reviseMemory } from '../src/memory/memories.js';
 import { setMatch } from '../src/proof/act.js';
 import { overview } from '../src/proof/count.js';
-import { nextMatch } from '../src/proof/match.js';
+import { DECOYS, nextMatch } from '../src/proof/match.js';
 import { answerTask } from '../src/reflection/answers.js';
 import { undoReflection } from '../src/reflection/settle.js';
 import { nextTask, releaseTask, stopSession } from '../src/reflection/tasks.js';
@@ -29,7 +29,10 @@ const word = (i: number) => String.fromCharCode(...[0, 1, 2, 3].map((p) => 97 + 
 const done = (count: number, say = (i: number) => `${word(i)}q ${word(i + 300)}z`) => Array.from({ length: count }, () => { v.pass(60_000); return v.exp(say(n += 1), 'success'); });
 const rows = () => v.db.prepare('SELECT lesson_id, task_id, belongs, by FROM task_matches').all() as Array<{ lesson_id: string; task_id: string; belongs: number; by: string }>;
 const match = () => { const { task } = next(); expect(task?.finder).toBe('same_kind'); return task!; };
-const cs = (t: Task) => t.memories.slice(1).map((m) => m.id);
+const madeUp = new Set<string>([...DECOYS.lesson, ...DECOYS.task]);
+/** The choices that are memories, and the one among few that is not. */
+const cs = (t: Task) => t.memories.slice(1).filter((m) => !madeUp.has(m.title)).map((m) => m.id);
+const decoyOf = (t: Task) => t.memories.find((m) => madeUp.has(m.title))?.id;
 
 test('a new lesson is held against 20 tasks at a time, until all are judged once', () => {
   const tasks = done(45);
@@ -38,7 +41,8 @@ test('a new lesson is held against 20 tasks at a time, until all are judged once
   for (let t = next().task; t; t = next().task) {
     expect([t.finder, t.question, t.accepts]).toEqual(['same_kind', MATCH_QUESTIONS.lesson, ['nothing', 'matches']]);
     expect(t.memories[0]).toEqual({ id: 's', kind: 'lesson', title: 'look before you leap', body: 'advice' });
-    expect(cs(t)).toEqual(cs(t).map((_, i) => `c${i + 1}`));
+    expect(t.memories.slice(1).map((m) => m.id)).toEqual(t.memories.slice(1).map((_, i) => `c${i + 1}`));
+    expect(decoyOf(t) !== undefined).toBe(cs(t).length < 10);
     sizes.push(cs(t).length);
     expect(answer(t, sizes.length === 1 ? ['c2', 'c5'] : [])).toEqual({ stored: sizes.length === 1 ? 'matched' : 'nothing' });
   }
@@ -105,6 +109,23 @@ test('ids never offered, the subject itself, or all of ten: refused, and nothing
   expect(answer(match(), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']).stored).toBe('matched');
 });
 
+test('a judge that says yes to everything is found out among few choices, too', () => {
+  for (let i = 0; i < 5; i += 1) lesson(`${word(i)}x`);
+  done(8);
+  for (let i = 0; i < 40; i += 1) {
+    const { task } = next();
+    if (!task) break;
+    expect(answer(task, task.memories.slice(1).map((m) => m.id)).stored).toBe('refused');
+  }
+  expect(rows()).toEqual([]);
+  v.close();
+  v = reflectVault();
+  lesson('one');
+  done(15);
+  for (let i = 0; i < 40; i += 1) { const { task } = next(); if (!task) break; answer(task, task.memories.slice(1).map((m) => m.id)); }
+  expect(rows()).toEqual([]);
+});
+
 test('all of nine may belong', () => {
   done(9);
   lesson('look before you leap');
@@ -121,7 +142,7 @@ test('what the user decided stays, also when it was decided while the model thou
   expect(cs(t)).toHaveLength(2);
   setMatch(v.ctx, { lessonId: id, taskId: b, belongs: false });
   answer(t, cs(t));
-  expect(members.slice(1).map((m) => m.id).sort()).toEqual([b, c].sort());
+  expect(members.slice(1).map((m) => m.id).filter((x) => x !== 'decoy').sort()).toEqual([b, c].sort());
   expect(rows().sort((x, y) => (x.task_id < y.task_id ? -1 : 1)).map((r) => [r.task_id, r.belongs, r.by])).toEqual([[a, 0, 'user'], [b, 0, 'user'], [c, 1, 'model']]);
 });
 
@@ -188,7 +209,7 @@ test('what is held back or called wrong is not asked about, and the task a lesso
   const id = lesson('look before you leap');
   v.link(id, a, 'learned_from');
   markWrong(v.ctx, { id: b, archive: true });
-  expect(nextMatch(v.ctx)!.members.map((m) => m.id)).toEqual([id, c]);
+  expect(nextMatch(v.ctx)!.members.map((m) => m.id).filter((x) => x !== 'decoy')).toEqual([id, c]);
 });
 
 test('it is no news and nothing to undo, but what the counts then say is acted on', () => {

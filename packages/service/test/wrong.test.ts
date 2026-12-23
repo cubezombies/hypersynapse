@@ -5,7 +5,7 @@ import { catchUp } from '../src/catchup/catchup.js';
 import { writeExperience } from '../src/learning/experiences.js';
 import { isProven } from '../src/learning/state.js';
 import { addLink } from '../src/memory/links.js';
-import { archiveMemory, confirmMemory, getMemory, memoryHistory, reviseMemory, writeMemory } from '../src/memory/memories.js';
+import { archiveMemory, confirmMemory, getMemory, memoryHistory, removeMemory, reviseMemory, writeMemory } from '../src/memory/memories.js';
 import { recall as recallFn } from '../src/recall/recall.js';
 import { USABLE_SQL } from '../src/reflection/pool.js';
 import { approveRule, listRules } from '../src/rules/rules.js';
@@ -180,4 +180,16 @@ test('it takes either new text or archiving, and the new text must be new', () =
   expect(catchErr(() => markWrong(ctx, { id, body: 'zebra' })).code).toBe(ERROR_CODES.INVALID_PARAMS);
   markWrong(ctx, { id, archive: true });
   expect(catchErr(() => markWrong(ctx, { id, archive: true })).code).toBe(ERROR_CODES.INVALID_PARAMS);
+});
+
+test('deleting what was wrong lets nothing back in: it waits for the user all the same', () => {
+  const fact = w('fact');
+  const lesson = w('lesson', from(fact), { kind: 'lesson' });
+  markWrong(ctx, { id: fact, archive: true });
+  removeMemory(ctx, fact);
+  expect(recalled()).not.toContain(lesson);
+  expect(wrongItems()).toEqual([[lesson]]);
+  resolveWrong(ctx, { id: lesson, keep: true });
+  expect(recalled()).toContain(lesson);
+  expect(wrongItems()).toEqual([]);
 });

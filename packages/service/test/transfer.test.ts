@@ -1,8 +1,9 @@
 import { test, expect, afterEach } from 'vitest';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { vaultCtx } from './memHarness.js';
-import { writeMemory, getMemory, listMemories, reviseMemory } from '../src/memory/memories.js';
+import { ERROR_CODES } from '@hypersynapse/protocol';
+import { catchErr, vaultCtx } from './memHarness.js';
+import { writeMemory, getMemory, findMemory, listMemories, removeMemory, reviseMemory } from '../src/memory/memories.js';
 import { addLink } from '../src/memory/links.js';
 import { putEmbeddings } from '../src/embeddings/embeddings.js';
 import { approveRule } from '../src/rules/rules.js';
@@ -11,6 +12,7 @@ import { recall, recallFeedback } from '../src/recall/recall.js';
 import { keepLesson, setMatch } from '../src/proof/act.js';
 import { proofOf } from '../src/proof/count.js';
 import { markWrong, undoWrong } from '../src/wrong/wrong.js';
+import { isHeld } from '../src/wrong/held.js';
 import { exportVault, importVault } from '../src/vault/transfer.js';
 import { freshDir } from './helpers.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
@@ -323,4 +325,49 @@ test('an export from before proof comes in, and a credential in a corrected text
   const to = fresh('vy');
   expect(() => imp(to, path)).toThrow(/credential/);
   expect(list(to).items).toEqual([]);
+});
+
+test("undoing a mark that came with another app's rule leaves the rule to be approved here", () => {
+  const src = fresh('other');
+  const [a, b] = [w(src, { kind: 'rule', title: 'archived rule' }), w(src, { kind: 'rule', title: 'corrected rule' })];
+  markWrong(src, { id: a.id, archive: true });
+  markWrong(src, { id: b.id, body: 'better' });
+  const path = file();
+  exp(src, path);
+  for (const [app, status] of [['vy', 'proposed'], ['other', 'active']] as const) {
+    const ctx = fresh(app);
+    imp(ctx, path);
+    for (const id of [a.id, b.id]) {
+      expect(undoWrong(ctx, { id }).restored).toBe(true);
+      expect(findMemory(ctx.db, id)).toMatchObject({ status, body: 'b' });
+    }
+  }
+});
+
+test('a mark whose undo is not one refuses the import', () => {
+  const src = fresh('vy');
+  const m = w(src);
+  markWrong(src, { id: m.id, body: 'better' });
+  const path = file();
+  exp(src, path);
+  for (const undo of ['{}', '{"before":{"title":"t","body":"b","status":"active"},"after":{},"experience":null}', 'null']) {
+    const doc = JSON.parse(readFileSync(path, 'utf8'));
+    doc.proof.wrong[0].undo = undo;
+    const bad = file();
+    writeFileSync(bad, JSON.stringify(doc));
+    expect(catchErr(() => imp(fresh('vy'), bad)).code).toBe(ERROR_CODES.IMPORT_INVALID);
+  }
+});
+
+test('what is held because of something deleted stays held in an import', () => {
+  const src = fresh('vy');
+  const fact = w(src, { title: 'fact' });
+  const lesson = w(src, { kind: 'lesson', title: 'lesson', origin: 'model', trust: 'untrusted', links: [{ to: fact.id, type: 'learned_from' }] });
+  markWrong(src, { id: fact.id, archive: true });
+  removeMemory(src, fact.id);
+  const path = file();
+  exp(src, path);
+  const ctx = fresh('vy');
+  imp(ctx, path);
+  expect(isHeld(ctx.db, lesson.id)).toBe(true);
 });

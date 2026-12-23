@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { PROTOCOL_VERSION } from '@hypersynapse/protocol';
 import { contentHash, resting } from '../reflection/ledger.js';
-import { alike, loadCandidates, type Candidate } from '../reflection/pool.js';
+import { alike, loadCandidates, wordsOf, type Candidate } from '../reflection/pool.js';
 import { findMemory } from '../memory/memories.js';
 import { getSetting } from '../settings/settings.js';
 import { HELD_SQL } from '../wrong/held.js';
@@ -14,10 +14,25 @@ const AT_ONCE = 20;
 const ALL_IS_NONE = 10;
 /** The start of a text says what it is about. The subject may be longer, unless it is a task. */
 const CHOICE_CHARS = 300;
+/**
+ * Among few choices one is made up and belongs to nothing: a judge that picks it says yes to anything. Of each kind there are
+ * three far from each other, so that one is far from any subject.
+ */
+export const DECOYS = {
+  lesson: ['Loosen the violin bow after playing, or the hair stretches', 'Water tomato plants in the morning, never in the midday sun', 'Rinse rice until the water runs clear, or it turns sticky'],
+  task: ['The violin’s E string keeps snapping while tuning', 'The tomato plants on the balcony have yellow leaves', 'The rice came out sticky and burnt at the bottom']
+} as const;
 const SUBJECT_CHARS = 2000;
 
 /** Whether the app's client knows the question: its prompt came with protocol 1.7. No hello (in-process use) means the current one. */
 export const mayMatch = (ctx: Ctx) => getSetting(ctx.db, 'proof.enabled') && Number((ctx.clientProtocol ?? PROTOCOL_VERSION).split('.')[1] ?? 0) >= 7;
+
+/** Stands in for a memory's id where the choice is made up. */
+const DECOY = 'decoy';
+function decoy(about: Candidate, kind: 'lesson' | 'task'): Candidate {
+  const all = DECOYS[kind].map((title) => ({ id: DECOY, kind: kind === 'lesson' ? 'lesson' as const : 'episode' as const, title, body: '', tags: [], hash: DECOY, words: wordsOf(title) }));
+  return all.sort((a, b) => alike(about, a) - alike(about, b))[0];
+}
 
 /** The first `most` characters, never half of a character pair. */
 const start = (text: string, most: number) => (text.length <= most ? text : `${text.slice(0, Math.max(0, most - 2)).replace(/[\uD800-\uDBFF]$/, '')} …`);
@@ -69,8 +84,10 @@ export function nextMatch(ctx: Ctx): { members: Candidate[]; subject: 'lesson' |
     const [about, ...all] = loadCandidates(ctx, [s.id, ...open.map((o) => o.id)]);
     // Likeness only decides which come first. The order shown says nothing about it, nor about time.
     const mixed = (c: Candidate) => createHash('sha256').update(about.id + c.id).digest('hex');
-    const choices = all.map((c) => ({ c, score: alike(about, c) })).sort((a, b) => b.score - a.score).slice(0, AT_ONCE)
-      .map(({ c }) => ({ c, key: mixed(c) })).sort((a, b) => (a.key < b.key ? -1 : 1)).map(({ c }) => c);
+    const first = all.map((c) => ({ c, score: alike(about, c) })).sort((a, b) => b.score - a.score).slice(0, AT_ONCE).map(({ c }) => c);
+    if (first.length < ALL_IS_NONE) first.push(decoy(about, subject === 'lesson' ? 'task' : 'lesson'));
+    const choices = first
+      .map((c) => ({ c, key: mixed(c) })).sort((a, b) => (a.key < b.key ? -1 : 1)).map(({ c }) => c);
     const group = [about, ...choices];
     if (resting(ctx, group)) continue;
     const situation = db.prepare('SELECT situation FROM experiences WHERE memory_id = ?');
@@ -97,6 +114,7 @@ export function storeMatches(ctx: Ctx, reflectionId: string, ids: readonly strin
   const chosen = new Set(ids);
   const names = new Set(members.slice(1).map((_, i) => alias(i + 1)));
   if ([...chosen].some((id) => !names.has(id))) return { stored: 'refused', why: 'it names a memory that is not one of the choices' };
+  if (members.some((m, i) => m.id === DECOY && chosen.has(alias(i)))) return { stored: 'refused', why: 'it says that something made up belongs' };
   if (names.size >= ALL_IS_NONE && chosen.size === names.size) return { stored: 'refused', why: 'it says that all of them belong' };
 
   const now = members.map((m) => { const found = findMemory(db, m.id); return found && contentHash(found) === m.hash ? found : null; });

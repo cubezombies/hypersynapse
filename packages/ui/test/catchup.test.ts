@@ -59,6 +59,7 @@ test('every kind of item has its sentence', () => {
   expect(say('reflected_known')).toBe('More support for: “Cache first”');
   expect(say('reflected_merged', two)).toBe('Merged “Ask” into “Cache first”, which says the same');
   expect(say('built_on_wrong', two)).toBe('Built on something wrong: “Cache first”, learned from “Ask”');
+  expect(say('built_on_wrong')).toBe('Built on something wrong that is deleted now: “Cache first”');
   expect(say('contradiction', two)).toBe('These two disagree: “Cache first” and “Ask”');
   expect(say('merge_suggested', two)).toBe('Do these say the same? “Cache first” and “Ask”');
 });

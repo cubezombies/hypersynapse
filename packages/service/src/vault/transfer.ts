@@ -2,7 +2,7 @@ import { memoryHash } from '../memory/hash.js';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
-import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@hypersynapse/protocol';
+import { FORMAT_VERSION, VaultError, ERROR_CODES, ExperienceSchema, MemorySchema, LinkSchema, RevisionSchema, EventSchema, type ParamsOf, type Memory } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, MEMORY_SELECT, rowToMemory, markUsed } from '../memory/memories.js';
 import { experienceOf, saveExperience, saveGivenLessons } from '../learning/state.js';
@@ -74,19 +74,25 @@ function exportProof(ctx: Ctx): z.input<typeof ProofPart> {
   };
 }
 
-const JsonText = z.string().refine((s) => { try { JSON.parse(s); return true; } catch { return false; } }, 'must be JSON');
 const Id = z.string().min(1).max(128);
+/** Text holding JSON of this form. */
+const jsonOf = <T extends z.ZodType>(form: T) => z.string().refine((s) => { try { return form.safeParse(JSON.parse(s)).success; } catch { return false; } }, 'is not what it should hold');
+const State = MemorySchema.pick({ title: true, body: true, status: true });
+const Undo = z.object({
+  before: State, after: State,
+  experience: z.object({ situation: z.string(), outcome: ExperienceSchema.shape.outcome, data_json: jsonOf(ExperienceSchema), recalls_known: z.number() }).nullable()
+});
 /** Exports before 0.10.0 have none of this. */
 const ProofPart = z.object({
   matches: z.array(z.object({ lessonId: Id, taskId: Id, belongs: z.boolean(), by: z.enum(['model', 'user']), at: Iso })),
   given: z.array(z.object({ taskId: Id, whole: z.boolean(), lessonIds: z.array(Id) })),
   kept: z.array(z.object({ lessonId: Id, at: Iso })),
-  wrong: z.array(z.object({ memoryId: Id, at: Iso, undo: JsonText })),
+  wrong: z.array(z.object({ memoryId: Id, at: Iso, undo: jsonOf(Undo) })),
   held: z.array(z.object({ memoryId: Id, causeId: Id, at: Iso, state: z.enum(['held', 'listed']) }))
 });
 
 /** Only what is about memories that came with it: this vault's own judgements stay as they are. */
-function importProof(ctx: Ctx, part: z.output<typeof ProofPart>, added: ReadonlySet<string>): void {
+function importProof(ctx: Ctx, part: z.output<typeof ProofPart>, added: ReadonlySet<string>, foreign: boolean): void {
   const { db } = ctx;
   const kindOf = db.prepare('SELECT kind FROM memories WHERE id = ?');
   const task = db.prepare('SELECT 1 FROM experiences WHERE memory_id = ?');
@@ -99,9 +105,16 @@ function importProof(ctx: Ctx, part: z.output<typeof ProofPart>, added: Readonly
   const kept = db.prepare('INSERT INTO lesson_state(memory_id, doubt_kept_at) VALUES(?, ?) ON CONFLICT(memory_id) DO UPDATE SET doubt_kept_at = excluded.doubt_kept_at');
   for (const k of part.kept) if (added.has(k.lessonId) && isLesson(k.lessonId)) kept.run(k.lessonId, utc(k.at));
   const wrong = db.prepare('INSERT OR IGNORE INTO wrong_marks(memory_id, at, undo_json) VALUES(?, ?, ?)');
-  for (const w of part.wrong) if (added.has(w.memoryId)) wrong.run(w.memoryId, utc(w.at), w.undo);
+  const rule = db.prepare("SELECT 1 FROM memories WHERE id = ? AND kind = 'rule' AND (? OR trust != 'trusted')");
+  for (const w of part.wrong) {
+    if (!added.has(w.memoryId)) continue;
+    const undo = Undo.parse(JSON.parse(w.undo));
+    // A rule that would come in as a proposal is brought back as one: undoing a mark is no approval.
+    if (rule.get(w.memoryId, foreign ? 1 : 0)) for (const s of [undo.before, undo.after]) if (s.status === 'active') s.status = 'proposed';
+    wrong.run(w.memoryId, utc(w.at), JSON.stringify(undo));
+  }
   const held = db.prepare('INSERT OR IGNORE INTO held(memory_id, cause_id, at, state) VALUES(?, ?, ?, ?)');
-  for (const h of part.held) if (added.has(h.memoryId) && kindOf.get(h.causeId)) held.run(h.memoryId, h.causeId, utc(h.at), h.state);
+  for (const h of part.held) if (added.has(h.memoryId)) held.run(h.memoryId, h.causeId, utc(h.at), h.state);
 }
 
 const ExportFile = z.object({
@@ -206,7 +219,7 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       if (e.memoryId && added.has(e.memoryId)) events += Number(insEvent.run(e.id, e.at, e.type, e.memoryId, JSON.stringify(data)).changes);
     }
 
-    if (file.proof) importProof(ctx, file.proof, added);
+    if (file.proof) importProof(ctx, file.proof, added, foreign);
 
     let embeddings = 0;
     for (const e of file.embeddings ?? []) {

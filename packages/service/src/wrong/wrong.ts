@@ -93,12 +93,12 @@ export function resolveWrong(ctx: Ctx, { id, causeId, keep }: ParamsOf<'wrong.re
   });
 }
 
-/** What was built on something wrong and waits for the user, the newest first. */
+/** What was built on something wrong and waits for the user, the newest first. Without a cause when that was deleted. */
 export function builtOnWrong(ctx: Ctx, limit: number): { total: number; items: Item[] } {
   const from = "FROM held h JOIN memories m ON m.id = h.memory_id WHERE m.status IN ('active', 'proposed')";
   const { total } = ctx.db.prepare(`SELECT count(*) AS total ${from}`).get() as { total: number };
-  const rows = total ? ctx.db.prepare(`SELECT h.memory_id AS id, h.cause_id AS cause, h.at ${from} ORDER BY h.at DESC, h.rowid DESC LIMIT ?`).all(limit) as Array<{ id: string; cause: string; at: string }> : [];
-  return { total, items: rows.map((r) => ({ type: 'built_on_wrong', at: r.at, memoryIds: [r.id, r.cause], count: 1 })) };
+  const rows = total ? ctx.db.prepare(`SELECT h.memory_id AS id, (SELECT c.id FROM memories c WHERE c.id = h.cause_id) AS cause, h.at ${from} ORDER BY h.at DESC, h.rowid DESC LIMIT ?`).all(limit) as Array<{ id: string; cause: string | null; at: string }> : [];
+  return { total, items: rows.map((r) => ({ type: 'built_on_wrong', at: r.at, memoryIds: r.cause ? [r.id, r.cause] : [r.id], count: 1 })) };
 }
 
 export function wrongHandlers(): Handlers {

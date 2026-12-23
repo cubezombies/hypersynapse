@@ -111,7 +111,7 @@ since, and a **This is wrong** button. To show the list in your own UI instead, 
 ### When a memory is wrong
 
 `userApi.markWrong({ id, body })` corrects a memory, and `markWrong({ id, archive: true })` puts it away. Either way,
-what was learned from it, through any number of steps, is held back: recall leaves it out until the user has looked at it in
+what was learned from it, through any number of steps, is held back, even if the wrong memory is deleted later: recall leaves it out until the user has looked at it in
 Catch up and chosen to keep or archive it. Anything the user wrote or confirmed stays in use and is only listed there.
 `undoWrong({ id })` takes it all back. Only `userApi` can do this, never the model.
 
@@ -437,7 +437,7 @@ Nothing in your app has to change for it. It gets better if your app:
 | Too early to say | fewer than 3 tasks before or 5 since |
 | Less trouble since | so big a difference would come up by chance at most 1 time in 10 |
 | No clear change | anything else |
-| Doesn't seem to help | at least 10 tasks since, with no less trouble than before |
+| Doesn't seem to help | at least 10 tasks since, with no less trouble than before; if there was none before, with clearly more |
 
 A lesson the app proved and that then doesn't seem to help loses its place in the prompt. One the user wrote or confirmed keeps it, and
 Catch up asks the user. The task that taught the lesson never counts: it always had trouble.
