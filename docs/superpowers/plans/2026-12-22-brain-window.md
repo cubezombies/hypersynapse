@@ -10,7 +10,7 @@
 
 **Spec:** docs/superpowers/specs/2026-12-22-brain-window-design.md
 
-**Prototype (reference, not in the repo):** `F:/Claude/scratch/engram-brain/index.html`. Its shaders (`P`, `Q`), `brainPoint`, `place`, `zoomAt`, `flyTo`, `pile`, `aim` and `labels` are what the owner approved. Match how they look and behave; rewrite them typed and split up.
+**Prototype (reference, not in the repo):** `<scratch>/engram-brain/index.html`. Its shaders (`P`, `Q`), `brainPoint`, `place`, `zoomAt`, `flyTo`, `pile`, `aim` and `labels` are what the owner approved. Match how they look and behave; rewrite them typed and split up.
 
 ## Global Constraints
 
@@ -387,5 +387,5 @@ Shell: the top bar holds the vault name, the views (Brain, Memories, Timeline, R
 
 ## After the last task
 
-- Update the knowledge graph outside the repo (`GRAPHIFY_OUT='F:\Claude\scratch\engram-graph\graphify-out'`).
+- Update the knowledge graph outside the repo (`GRAPHIFY_OUT='<scratch>\engram-graph\graphify-out'`).
 - The owner looks at it on the real PC before any release. A weaker machine stays untested, and the report says so.

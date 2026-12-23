@@ -85,7 +85,7 @@ hosts need no Node install [call].
  │   bundle; calls relayed by   │                 │  safety: secret scan, trust   │
  │   host bridge → client       │                 │  storage: one SQLite file     │
  └──────────────────────────────┘                 └───────────────────────────────┘
-          vault file lives in the host's data folder, e.g. F:\VYRAXIS\data\vault\vault.db
+          vault file lives in the host's data folder, e.g. <app data>\vault\vault.db
 ```
 
 ### 7.1 Components
@@ -264,7 +264,7 @@ search plus whatever vectors exist, and says so in the result.
 3. **UI.** Graph, timeline, detail, rules/approvals, bridge contract. Tests: rendering with a seeded vault of
    thousands of memories; no HTML injection from memory bodies.
 4. **VYRAXIS integration** (in the VY repo, under VY's change-control rules): spawn the service with
-   `F:\VYRAXIS\data\vault\`, inject rules + recall into model requests, write episodes and lessons,
+   `<app data>\vault\`, inject rules + recall into model requests, write episodes and lessons,
    "learn X" command, rule approvals, vault panel. Depends on VY's built-in-model routing fix (separate
    VY task).
 5. **Python client + Kindred** (later, per owner).
@@ -272,6 +272,6 @@ search plus whatever vectors exist, and says so in the result.
 ## 14. Open items for the owner
 
 - Final product name.
-- Where the vault repo lives and is hosted (proposed: `F:\Projects\MemoryVault`, private GitHub repo like
+- Where the vault repo lives and is hosted (proposed: `<repository>`, private GitHub repo like
   Arachne).
 - Licence for the vault repo.

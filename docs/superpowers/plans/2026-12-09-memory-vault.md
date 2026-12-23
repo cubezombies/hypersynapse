@@ -8,13 +8,13 @@
 
 **Tech Stack:** TypeScript 5, Node ≥ 22.13 (dev machine: 26.3), `node:sqlite` (FTS5 verified), zod 4 (`z.toJSONSchema`), `ulid`, vitest, tsx, esbuild + Node SEA, Vite, Cytoscape.js, jsdom.
 
-**Spec:** `F:\Projects\MemoryVault\docs\superpowers\specs\2026-12-09-memory-vault-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-09-memory-vault-design.md`
 
 **Not in this plan (separate plans, each written when its turn comes):** milestone 4, VYRAXIS integration. It lives in the VY repo under VY's change-control rules and depends on VY's built-in-model routing fix. Milestone 5, the Python client and Kindred, is deferred by the owner. Task 1 emits the JSON Schema those plans will consume.
 
 ## Global Constraints
 
-- Repo root `F:\Projects\MemoryVault`; everything installs on `F:`, nothing on `C:` (npm cache/prefix already on `F:\npm`).
+- Repo root `<repository>`.
 - Local git only. **No GitHub remote and no push** until the owner says where the repo is hosted.
 - No network: the service opens no socket and makes no outbound call. The transport is stdin/stdout NDJSON; logs go to stderr.
 - The vault never loads or runs a model; embeddings arrive as numbers from the host.
@@ -103,7 +103,7 @@ docs/integration.md              how a host embeds the vault
     Model scope: `hello, memory.write, memory.get, memory.list, links.add, recall, recall.feedback, rules.list, embeddings.missing, embeddings.put`. Everything else is user scope.
   - Record shape `Memory = { id, kind, title, body, tags: string[], status, origin, trust, confidence, priority: number | null, createdAt, updatedAt, appId, recallCount, lastRecalledAt: string | null, helpfulCount, unhelpfulCount }` (ISO timestamps).
 
-- [ ] **Step 1:** `git init` in `F:\Projects\MemoryVault`; create root `package.json` (`"private": true`, `"workspaces": ["packages/*"]`, `"engines": {"node": ">=22.13"}`), `.gitignore` (`node_modules`, `dist`, `*.db*`, `*.lock`), and `tsconfig.base.json` (strict, ES2022, NodeNext). Run `npm install -D typescript vitest tsx esbuild zod ulid`; `npm ls zod` should show 4.x.
+- [ ] **Step 1:** `git init` in `<repository>`; create root `package.json` (`"private": true`, `"workspaces": ["packages/*"]`, `"engines": {"node": ">=22.13"}`), `.gitignore` (`node_modules`, `dist`, `*.db*`, `*.lock`), and `tsconfig.base.json` (strict, ES2022, NodeNext). Run `npm install -D typescript vitest tsx esbuild zod ulid`; `npm ls zod` should show 4.x.
 
 - [ ] **Step 2: Write the failing tests**
 

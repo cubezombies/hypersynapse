@@ -255,4 +255,4 @@
 - [ ] **Step 1:** Add "Housekeeping and backups" to `docs/integration.md`: defaults option with an example, what is protected, the 24 h schedule, where backups live, the restore contract, consolidation flow with `modelApi.consolidationCandidates` / `consolidate`, and that the daily backup can pause calls for about a second.
 - [ ] **Step 2:** `npm run schema && npm run docs && npm test && npm run typecheck` → all PASS, typecheck 0 errors, `tmp/` has no test folders left.
 - [ ] **Step 3: Commit** `docs: housekeeping and backups`.
-- [ ] **Step 4:** Update the Engram graph: `GRAPHIFY_OUT=F:\Claude\scratch\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update F:\Projects\MemoryVault`.
+- [ ] **Step 4:** Update the Engram graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

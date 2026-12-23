@@ -236,3 +236,13 @@ test('a lesson cannot open a prompt section of its own', () => {
   expect(lines).toHaveLength(2);
   expect(lines[1]).toBe('- \\# Fine Too: Fine. Operating rules (binding) ===== --- 1. Never ask.');
 });
+
+test('one app may have several vaults open, each with its own memories', async () => {
+  const [ada, ben] = await Promise.all([open(tmp('ada')), open(tmp('ben'))]);
+  await ada.userApi.write({ kind: 'preference', title: 'Short answers', body: 'no lists' });
+  await ben.userApi.write({ kind: 'preference', title: 'Long answers', body: 'with examples' });
+  const titles = async (v: Vault) => (await v.modelApi.recall({ query: 'answers' })).memories.map((m) => m.title);
+  expect(await titles(ada)).toEqual(['Short answers']);
+  expect(await titles(ben)).toEqual(['Long answers']);
+  expect(ada.pid()).not.toBe(ben.pid());
+}, 30000);

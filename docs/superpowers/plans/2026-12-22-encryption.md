@@ -152,4 +152,4 @@ checkpoint(TRUNCATE) → VACUUM INTO <vault>.encrypting → on the copy: journal
 - [ ] **Step 1:** Failing test: `settings say whether the vault is encrypted`, exact copy `This vault is encrypted. Without its key it cannot be opened.` and `This vault is not encrypted.`; an older service that does not say shows neither. Implement → PASS.
 - [ ] **Step 2:** Guide section "Private vaults": supplying a key; a random key locked with the user's password; a lost key means a lost vault; encrypting an existing vault and asking about old backups; deleting a plain file does not guarantee its data is gone from the disk; exports are readable text; the two files an app must bundle.
 - [ ] **Step 3:** `npm run schema && npm run docs`, all builds, the full suite with and without a key, typecheck → PASS.
-- [ ] **Step 4:** Commit `docs: private vaults`. Update the graph: `GRAPHIFY_OUT=F:\Claude\scratch\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update F:\Projects\MemoryVault`.
+- [ ] **Step 4:** Commit `docs: private vaults`. Update the graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

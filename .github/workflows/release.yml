@@ -1,0 +1,36 @@
+name: release
+# Builds the files for a version's tag and leaves them in a draft release. A maintainer checks and publishes it.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  draft:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is this version
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - run: npm ci
+      - run: npm run release
+      - run: npx vitest run packages/service/test/sea.smoke.test.ts
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const v = require("./package.json").version;
+            const part = require("fs").readFileSync("CHANGELOG.md", "utf8").split(/^## /m).find((s) => s.startsWith(v + " "));
+            if (!part) throw new Error("no section for " + v + " in CHANGELOG.md");
+            const warning = "The programs are not code-signed, so Windows may show a warning the first time one runs. To check a download, compare it with `SHA256SUMS.txt`, in PowerShell: `Get-FileHash <file>`.";
+            require("fs").writeFileSync("release/notes.md", part.slice(part.indexOf("\n")).trim() + "\n\n" + warning + "\n");
+          '
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Engram ${GITHUB_REF_NAME#v}" --notes-file release/notes.md release/*.zip release/*.tgz release/*.whl release/SHA256SUMS.txt

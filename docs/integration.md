@@ -6,7 +6,7 @@ This guide is for developers connecting an app to Engram. The examples are in Ty
 ## 1. Where the vault file lives
 
 Each host app has one vault, and a vault belongs to exactly one app: opening it with a different `appId` is
-refused with `VAULT_IN_USE`. Put the file in the host's own writable data folder, for example
+refused with `VAULT_IN_USE`. An app can have several, though: see §12. Put the file in the host's own writable data folder, for example
 `<userData>/memory/vault.db`. Never put it inside the installation directory or an app archive.
 
 The service keeps three files beside it: `vault.db-wal` and `vault.db-shm` (SQLite), and `vault.db.lock`,
@@ -124,6 +124,27 @@ contextBridge.exposeInMainWorld('vaultCall', (method, params) => ipcRenderer.inv
 ```
 
 Only the vault window should get this bridge; it carries user scope.
+
+In a Tauri app the bridge is a command, which Rust passes on to the service:
+
+```rust
+#[tauri::command(async)] // off the main thread, so that a slow answer does not freeze the app
+fn vault_call(vault: State<'_, Vault>, method: String, params: Value) -> Result<Value, Value> {
+    vault.call(&method, params)
+}
+
+WebviewWindowBuilder::new(app, "vault", WebviewUrl::default())
+    .initialization_script("window.vaultCall = (method, params) => window.__TAURI_INTERNALS__.invoke('vault_call', { method, params });")
+    .build()?;
+```
+
+List `vault_call` in `build.rs` and allow it in a capability for the vault window alone: without that, every window of
+the app may call it. [tauri-window](../examples/tauri-window) is a complete app, with the 100 lines of Rust that talk to
+the service. Any other webview works the same way, as long as it can run a script before the page and answer it with a
+promise. Reject with an object that has the error's `code` and `message`, and the window shows both.
+
+The page's own rules forbid it to connect anywhere, so Tauri logs once that its custom protocol was refused, and uses
+its other way to pass messages. Nothing is lost by that.
 
 The window opens on the brain, where every memory is a dot. It needs:
 
@@ -557,3 +578,26 @@ With `AsyncVault`, `ask(prompt)` may be an async function. It runs on your event
 back.
 
 [python-notes](../examples/python-notes) is a complete small app with an encrypted vault and its key behind a password.
+
+## 12. Several vaults in one app
+
+An app with several users, characters or workspaces gives each its own file. Nothing can cross from one to the other:
+
+```ts
+const vaults = new Map<string, Promise<Vault>>();
+const vaultOf = (character: string) => {
+  if (!vaults.has(character)) {
+    vaults.set(character, createVault({ command, vaultPath: join(userData, 'memory', `${character}.db`), appId: 'my-app' }));
+  }
+  return vaults.get(character)!;
+};
+```
+
+- Use the same `appId` for all of them, and give each its own file name. Make that name yourself, from an id: a name
+  the user typed may contain characters a file cannot have.
+- Each open vault is a process of its own. Open one when it is needed, and close it when it has been idle for a while.
+- Settings, backups and proven lessons belong to one vault. The backups of all vaults in a folder share its `backups`
+  folder, each under its vault's name.
+- With encryption, give each vault its own key if one user must not open another's.
+- What everyone should know, such as a preference of the person behind all characters, has to be written to each vault.
+  Engram does not copy between them.

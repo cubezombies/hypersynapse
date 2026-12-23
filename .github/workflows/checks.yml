@@ -1,0 +1,63 @@
+name: checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  typescript:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: ubuntu-latest
+            untested: true # nobody has used Engram there yet: a failure tells us something, and blocks nothing
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.untested || false }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Generated files are up to date
+        shell: bash
+        run: npm run schema && npm run docs && node scripts/notices.mjs --check && git diff --exit-code
+      # The limits for 50,000 and more memories are measured on a real computer: shared ones are too uneven.
+      - run: npx vitest run -t "^(?!.*(50,000|100,000)).*$"
+        shell: bash
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: "${{ matrix.python }}" }
+      - run: npm ci
+      - run: npm run build:service
+      - run: npm run test:py
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - run: npm ci
+      - run: npm run release
+      - run: npx vitest run packages/service/test/sea.smoke.test.ts

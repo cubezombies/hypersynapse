@@ -248,4 +248,4 @@
 - [ ] **Step 1:** Add "Teaching your app" (§7.7): record one experience per finished task, never per turn; a ready-to-use distillation prompt that asks for the §7.1 fields as JSON and tells the model to give the gist, omit credentials and leave out `takeaway` when nothing was learned; feedback with the ids that helped together; what promotes and demotes a lesson; the settings table; that a reworded or opposite lesson can near-match, so check `lesson.reinforced` in the reply; examples for a coding agent (VY) and a companion app (Kindred). Say that turning associations off restores the previous ranking.
 - [ ] **Step 2:** `npm run schema && npm run docs && npm test && npm run typecheck` → all PASS, 0 type errors.
 - [ ] **Step 3:** Commit `docs: teaching your app`.
-- [ ] **Step 4:** Update the graph: `GRAPHIFY_OUT=F:\Claude\scratch\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update F:\Projects\MemoryVault`.
+- [ ] **Step 4:** Update the graph: `GRAPHIFY_OUT=<scratch>\engram-graph\graphify-out GRAPHIFY_BACKEND=none graphify update <repository>`.

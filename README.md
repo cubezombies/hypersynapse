@@ -67,7 +67,11 @@ stored as untrusted. `userApi` is for the vault window and any other code the us
 
 ## Quick start
 
-Engram isn't on a package registry yet, so you'll need to build it from this repository with Node 25.5 or later.
+Engram isn't on a package registry yet. The [releases](https://github.com/cubezombies/engram/releases) have the service
+with the vault window for Windows, and a package for each client. The programs aren't code-signed, so Windows may show a
+warning the first time one runs. Compare your download with `SHA256SUMS.txt` first (`Get-FileHash` in PowerShell).
+
+To build it yourself, you need Node 25.5 or later:
 
 ```sh
 npm install
@@ -132,6 +136,7 @@ and how to teach your app's model to use its memory.
 | [`packages/client-py`](packages/client-py) | `engram-client`: the same for Python, without dependencies |
 | [`packages/ui`](packages/ui) | The vault window: a static page your app hosts |
 | [`packages/protocol`](packages/protocol) | The protocol's methods, limits and error codes, shared by all of the above |
+| [`examples/tauri-window`](examples/tauri-window) | The vault window in a small Tauri app |
 | [`examples/python-notes`](examples/python-notes) | A notes app with an encrypted vault, in one Python file |
 
 ## Status
@@ -144,7 +149,7 @@ Engram is still young, so expect the API to change before 1.0.
 | macOS and Linux | Not tested yet. If you try it there, please open an issue and say how it went |
 | TypeScript, Node, Electron | Supported |
 | Python 3.10 and later | Supported |
-| Tauri | Planned: a guide for hosting the vault window |
+| Tauri | The vault window works, with an example. There is no full Rust client yet |
 
 ## Development
 
@@ -158,8 +163,10 @@ npm run docs           # regenerate docs/protocol.md
 ```
 
 `docs/protocol.md` and `protocol.json` are generated from `packages/protocol/src`, so change the source and not those
-files. The design notes are in [docs/superpowers/specs](docs/superpowers/specs).
+files. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change, and [CHANGELOG.md](CHANGELOG.md) what each version
+brought. The design notes are in [docs/superpowers/specs](docs/superpowers/specs).
 
 ## Licence
 
-Engram is released under the [Apache License 2.0](LICENSE).
+Engram is released under the [Apache License 2.0](LICENSE). The programs contain the work of others, listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). To report a security problem, see [SECURITY.md](SECURITY.md).

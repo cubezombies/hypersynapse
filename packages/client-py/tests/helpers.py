@@ -20,7 +20,7 @@ def load(name: str):
 
 
 def fresh_dir(name: str) -> Path:
-    path = ROOT / "tmp" / f"py-{name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    path = ROOT / "tmp" / f"py-{name}-{os.getpid()}-{time.time_ns() // 1_000_000}-{uuid.uuid4().hex[:8]}"  # the form that `npm test` clears away
     path.mkdir(parents=True)
     return path
 

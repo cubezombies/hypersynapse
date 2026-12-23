@@ -30,7 +30,7 @@ written in Python or hosted in Tauri, and one whose memories must stay private.
 
 ## 3. What was tested first
 
-Spike in `F:\Claude\scratch\engram-enc-spike`, with `better-sqlite3-multiple-ciphers` 13.2.0 (MIT, prebuilt for
+Spike in `<scratch>\engram-enc-spike`, with `better-sqlite3-multiple-ciphers` 13.2.0 (MIT, prebuilt for
 Windows, macOS and Linux) on Node 26.3:
 
 | Check | Result |

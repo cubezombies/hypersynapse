@@ -1,0 +1,19 @@
+[package]
+name = "tauri-window"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+serde_json = "1"
+tauri = "2"
+
+[profile.dev]
+debug = 0
+
+# Not part of any workspace further up.
+[workspace]

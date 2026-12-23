@@ -1,0 +1,11 @@
+name: Something does not work
+description: Do not attach a real vault. For a security problem, use Security → Report a vulnerability instead.
+body:
+  - type: input
+    attributes: { label: Version and system, placeholder: "0.8.0, Windows 11 / Ubuntu 26.04 / macOS 27" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What you did, and what happened }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: The service's log, description: "What onLog received, if you have it. Remove anything private.", render: text }

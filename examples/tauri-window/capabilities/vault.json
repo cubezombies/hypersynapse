@@ -1,0 +1,6 @@
+{
+  "identifier": "vault",
+  "description": "The vault window, and no other, may call the vault.",
+  "windows": ["vault"],
+  "permissions": ["allow-vault-call"]
+}
