@@ -1,6 +1,6 @@
 # Self-repair: a vault that doesn't lose memories
 
-Status: draft, waiting for the owner's approval.
+Status: approved 2026-12-23. Sections 2, 5 and 6 corrected the same day after a second round of measurements (start of the file).
 
 ## 1. Intent
 
@@ -22,8 +22,12 @@ Tried on 0.8.0 with a plain vault of 4,000 memories and one backup from the day 
 
 - A backup can't be made from a vault with damaged pages, so those don't spread into backups. Overwritten text does.
 - Most of a damaged vault can be read. Looking up memories one at a time gave 3,992 of 4,000 with one page overwritten and
-  3,920 with 20. With the start of the file wiped, putting that page back from a copy gave all 4,000.
-- Encrypted vaults were not tried. Their pages carry a check of their own, so overwritten text should show up as a bad page.
+  3,920 with 20.
+- With the start of the file wiped, that page from a backup does not help: a backup is laid out differently. The vault's own
+  page, kept from earlier, does. In a harder test (3,334 memories, half of them written after the page was kept), it gave
+  2,758, and 2,918 in an encrypted vault.
+- A file cut in half can be read again once it is padded to its old length: 1,819 of 3,334, and 1,871 encrypted.
+- In an encrypted vault, overwritten text shows up as a bad page. In a plain one nothing shows it.
 
 ## 3. Goals
 
@@ -59,6 +63,8 @@ vault or a wrong key; deleted memories quietly coming back; the claim "never los
 - **Text:** each memory gets a fingerprint of its kind, title, body and tags (vault format 5). It is rewritten with every
   change to them, and compared in the daily check. Memories already in the vault get theirs at the upgrade, from their
   text as it is then.
+- **The first page:** a copy of the vault's own first page is kept beside it (`<vault>.head`), renewed at every clean close
+  and healthy check. In an encrypted vault the copy is encrypted too.
 - **Backups:** each new backup is opened and checked. A bad one is removed at once and reported. Rotation never removes the
   newest backup that passed.
 
@@ -69,7 +75,8 @@ It holds the vault's lock from start to end. Calls that arrive meanwhile wait.
 1. Find the newest backup that passes the check. With none, go on with only the damaged file.
 2. Build a new vault file beside the old one, starting from that backup.
 3. Read the damaged file one record at a time. A record that is whole and passes its fingerprint replaces the backup's.
-   If the start of the file is unreadable, a copy of the file gets that page from the backup for the reading.
+   This works on a copy, never on the original. If the start is unreadable the copy gets the kept first page, and if the
+   file was cut short the copy is padded.
 4. A memory that is only in the backup is kept, unless the damaged file still shows that it was deleted.
 5. Rebuild search and indexes, then check the new file completely. If it fails, nothing is replaced.
 6. Move the damaged file to `damaged/`, with its write log, and put the new one in its place. A note on disk marks this
@@ -82,7 +89,7 @@ does, it is marked damaged, stays visible to the user, and is left out of recall
 - The key opens neither the vault nor any backup: that is a wrong key, reported as today. If it opens a backup but not
   the vault, the vault is damaged and is repaired.
 - No key was given and the file isn't readable as a plain vault: it may be encrypted, with old plain backups beside it. The
-  error says so, and nothing is touched.
+  error says so, and nothing is touched, unless the kept first page proves otherwise by making it readable.
 - The vault belongs to another app or a newer version.
 - The vault file is missing. The user may have deleted it on purpose, so a new one is started, as today.
 - Two repairs in the last 7 days: the disk is probably failing. The vault opens read-only if it can, and says why.
