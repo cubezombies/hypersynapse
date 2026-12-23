@@ -31,7 +31,7 @@ test('modelApi cannot reach user methods', async () => {
   expect('delete' in modelApi).toBe(false);
   expect('call' in modelApi).toBe(false);
   expect(Object.getPrototypeOf(modelApi)).toBe(Object.prototype);
-  expect(Object.keys(modelApi).sort()).toEqual(['addLink', 'consolidate', 'consolidationCandidates', 'feedback', 'get', 'list', 'listRules', 'missingEmbeddings', 'putEmbeddings', 'recall', 'recordExperience', 'settings', 'write']);
+  expect(Object.keys(modelApi).sort()).toEqual(['addLink', 'answerReflection', 'consolidate', 'consolidationCandidates', 'feedback', 'get', 'list', 'listRules', 'missingEmbeddings', 'nextReflection', 'putEmbeddings', 'recall', 'recordExperience', 'releaseReflection', 'settings', 'write']);
   expect(Object.isFrozen(modelApi)).toBe(true);
 }, 30000);
 

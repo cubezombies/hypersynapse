@@ -1,4 +1,5 @@
 import type { ParamsOf, ResultOf, MethodName } from '@engram/protocol';
+import { runReflection, type Reflection, type ReflectionOptions } from './reflection.js';
 import { VaultProcess, type VaultProcessOptions } from './process.js';
 
 type Call = <M extends MethodName>(method: M, params: ParamsOf<M>) => Promise<ResultOf<M>>;
@@ -23,6 +24,10 @@ export interface ModelApi {
   consolidationCandidates: Fn<'retention.candidates'>;
   /** Store the model's summary (untrusted) and archive the memories it replaces. */
   consolidate: Fn<'retention.consolidate'>;
+  /** Reflection by hand, for an app with its own loop. `startReflection` does all of this. */
+  nextReflection: Fn<'reflection.next'>;
+  answerReflection: Fn<'reflection.answer'>;
+  releaseReflection: Fn<'reflection.release'>;
 }
 
 export interface UserApi {
@@ -70,6 +75,13 @@ export interface UserApi {
   backupNow: Fn<'backup.now'>;
   listBackups: Fn<'backup.list'>;
   restoreBackup: Fn<'backup.restore'>;
+  /** Ends the stretch of reflection that is running, if any. */
+  stopReflection: Fn<'reflection.stop'>;
+  /** Takes back one result, or a whole session; keeps what the user or use has made their own. */
+  undoReflection: Fn<'reflection.undo'>;
+  /** Settles a contradiction or a suggested merge. */
+  resolveReflection: Fn<'reflection.resolve'>;
+  reflectionStatus: Fn<'reflection.status'>;
   call: Call;
 }
 
@@ -77,6 +89,11 @@ export interface Vault {
   modelApi: ModelApi;
   userApi: UserApi;
   info: ResultOf<'hello'>;
+  /**
+   * Let the app's model go over the vault while the user is away. Call `active()` on the result whenever the user does
+   * something. Only one can run at a time.
+   */
+  startReflection(opts: ReflectionOptions): Reflection;
   /** The service's process id (changes after a restart; null while down). */
   pid(): number | null;
   close(): Promise<void>;
@@ -105,7 +122,10 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     putEmbeddings: bind('embeddings.put'),
     settings: bind('settings.get'),
     consolidationCandidates: bind('retention.candidates'),
-    consolidate: bind('retention.consolidate')
+    consolidate: bind('retention.consolidate'),
+    nextReflection: bind('reflection.next'),
+    answerReflection: bind('reflection.answer'),
+    releaseReflection: bind('reflection.release')
   });
 
   const userApi: UserApi = Object.freeze({
@@ -151,14 +171,33 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     backupNow: bind('backup.now'),
     listBackups: bind('backup.list'),
     restoreBackup: bind('backup.restore'),
+    stopReflection: bind('reflection.stop'),
+    undoReflection: bind('reflection.undo'),
+    resolveReflection: bind('reflection.resolve'),
+    reflectionStatus: bind('reflection.status'),
     call
   });
 
+  let reflection: Reflection | null = null;
   return {
     modelApi,
     userApi,
     get info() { return proc.info; },
     pid: () => proc.pid(),
-    close: () => proc.close()
+    startReflection(options) {
+      if (reflection) throw new Error('reflection is already running: stop() it first');
+      reflection = runReflection({
+        settings: () => modelApi.settings({}),
+        next: modelApi.nextReflection,
+        answer: modelApi.answerReflection,
+        release: modelApi.releaseReflection,
+        status: () => userApi.reflectionStatus({})
+      }, options, { onStop: () => { reflection = null; } });
+      return reflection;
+    },
+    async close() {
+      await reflection?.stop();
+      await proc.close();
+    }
   };
 }
