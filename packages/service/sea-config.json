@@ -4,6 +4,7 @@
   "disableExperimentalSEAWarning": true,
   "useCodeCache": false,
   "assets": {
-    "checkpoint-worker": "dist\\checkpoint-worker.cjs"
+    "checkpoint-worker": "dist\\checkpoint-worker.cjs",
+    "health-worker": "dist\\health-worker.cjs"
   }
 }

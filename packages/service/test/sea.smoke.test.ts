@@ -71,3 +71,10 @@ test.skipIf(!existsSync(EXE))('encrypting an encrypted vault without the engine 
   await (await createVault({ command: join(whole, basename(EXE)), vaultPath, appId: 'smoke', key })).close();
   await expect(encryptVault({ command: join(folder(EXE), basename(EXE)), vaultPath, appId: 'smoke', key })).rejects.toThrow(/^hypersynapse-sqlite\.node is missing/);
 }, 60000);
+
+test.skipIf(!existsSync(EXE))('the packaged program checks the backups it makes', async () => {
+  const v = await start(folder(EXE, ENGINE));
+  const { file } = await v.userApi.backupNow({});
+  expect((await v.userApi.listBackups({})).items.map((b) => [b.file, b.checked])).toEqual([[file, true]]);
+  await v.close();
+}, 60000);

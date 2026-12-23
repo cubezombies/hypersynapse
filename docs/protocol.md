@@ -1721,6 +1721,12 @@ Result:
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "checked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [

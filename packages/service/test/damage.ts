@@ -3,7 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { openVault } from '../src/store/db.js';
 import { Db, type Key } from '../src/store/sqlite.js';
-import { writeMemory } from '../src/memory/memories.js';
+import { appendEvent } from '../src/events/events.js';
+import { newId } from '../src/ids.js';
+import { freshDir } from './helpers.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 
 export const PAGE = 4096;
@@ -17,12 +19,18 @@ export interface Seeded { path: string; ids: string[]; layout: Layout; key?: Key
 export const ctxOf = (v: ReturnType<typeof openVault>, now = () => new Date()): Ctx =>
   ({ db: v.db, readOnly: v.readOnly, appId: APP, formatVersion: v.formatVersion, now, vault: v });
 
-/** `n` memories written the ordinary way (row, search index, event), in one transaction. */
+/** `n` memories with their search index and event, put in directly: the ordinary way takes 2.5 ms each. */
 export function fill(ctx: Ctx, n: number, from = 0): string[] {
   const ids: string[] = [];
+  const at = ctx.now().toISOString();
+  const memory = ctx.db.prepare(`INSERT INTO memories(id, kind, title, body, tags, status, origin, trust, confidence, created_at, updated_at, app_id, last_used_at)
+    VALUES(?, 'knowledge', ?, ?, '[]', 'active', 'user', 'trusted', 1, ?, ?, ?, ?)`);
   ctx.db.exec('BEGIN IMMEDIATE');
   for (let i = from; i < from + n; i += 1) {
-    ids.push(writeMemory(ctx, { kind: 'knowledge', title: `memory number ${i}`, body: `body ${i} ${randomBytes(150).toString('hex')}`, origin: 'user', trust: 'trusted' }).memory.id);
+    const id = newId();
+    memory.run(id, `memory number ${i}`, `body ${i} ${randomBytes(150).toString('hex')}`, at, at, APP, at);
+    appendEvent(ctx.db, { type: 'written', memoryId: id, data: { kind: 'knowledge' }, at: ctx.now() });
+    ids.push(id);
   }
   ctx.db.exec('COMMIT');
   return ids;
@@ -45,7 +53,16 @@ export function layoutOf(path: string, key?: Key): Layout {
   }
 }
 
+const made = new Map<string, Seeded>();
+
+/** A closed vault of `n` memories in `dir`. Made once per size and key in each test file, then copied. */
 export function seeded(dir: string, n: number, { key }: { key?: Key } = {}): Seeded {
+  const name = `${n}-${key ?? ''}`;
+  if (!made.has(name)) made.set(name, make(freshDir('seed'), n, key));
+  return copyOf(made.get(name)!, dir);
+}
+
+function make(dir: string, n: number, key?: Key): Seeded {
   const path = join(dir, 'vault.db');
   const v = openVault(path, APP, { key });
   const ids = fill(ctxOf(v), n);

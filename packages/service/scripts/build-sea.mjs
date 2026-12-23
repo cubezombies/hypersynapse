@@ -37,7 +37,10 @@ await build({
   outfile: join(dist, 'service.cjs'),
   define: { __ENGINE_SHA256__: JSON.stringify(engineHash), 'import.meta.url': '"file:///packaged"' }
 });
-await build({ ...common, entryPoints: [join(pkg, 'src', 'store', 'checkpoint-worker.cjs')], outfile: join(dist, 'checkpoint-worker.cjs') });
+const workers = { 'checkpoint-worker': 'store', 'health-worker': 'health' };
+for (const [name, folder] of Object.entries(workers)) {
+  await build({ ...common, entryPoints: [join(pkg, 'src', folder, `${name}.cjs`)], outfile: join(dist, `${name}.cjs`) });
+}
 
 const config = join(pkg, 'sea-config.json');
 writeFileSync(config, JSON.stringify({
@@ -45,7 +48,7 @@ writeFileSync(config, JSON.stringify({
   output: join('dist', process.platform === 'win32' ? 'hypersynapse-service.exe' : 'hypersynapse-service'),
   disableExperimentalSEAWarning: true,
   useCodeCache: false,
-  assets: { 'checkpoint-worker': join('dist', 'checkpoint-worker.cjs') }
+  assets: Object.fromEntries(Object.keys(workers).map((name) => [name, join('dist', `${name}.cjs`)]))
 }, null, 2) + '\n');
 
 execFileSync(process.execPath, ['--build-sea', config], { cwd: pkg, stdio: 'inherit' });

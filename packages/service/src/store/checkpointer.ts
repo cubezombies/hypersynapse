@@ -1,6 +1,5 @@
-import { getAsset, isSea } from 'node:sea';
-import { Worker } from 'node:worker_threads';
-import { engineFile } from './engine-file.js';
+import type { Worker } from 'node:worker_threads';
+import { spawnWorker } from './worker.js';
 import type { Db, Key } from './sqlite.js';
 
 /**
@@ -9,14 +8,6 @@ import type { Db, Key } from './sqlite.js';
  * service turns its own auto-checkpoint off and a worker thread with its own connection checkpoints in
  * PASSIVE mode instead, which never blocks the service's reads or writes.
  */
-/** The packaged program carries the worker's bundled source inside itself; from source it is a file. */
-function spawnWorker(data: { path: string; intervalMs: number; key?: Key }): Worker {
-  const workerData = { ...data, engineFile: engineFile() };
-  return isSea()
-    ? new Worker(getAsset('checkpoint-worker', 'utf8'), { eval: true, workerData })
-    : new Worker(new URL('./checkpoint-worker.cjs', import.meta.url), { workerData });
-}
-
 const DEFAULT_AUTOCHECKPOINT = 1000;
 
 export interface Checkpointer {
@@ -29,7 +20,7 @@ export function startCheckpointer(db: Db, path: string, { key, intervalMs = 250 
   let exited: Promise<void> | null = null;
   let worker: Worker | null = null;
   try {
-    const w = spawnWorker({ path, intervalMs, key });
+    const w = spawnWorker('checkpoint-worker', { path, intervalMs, key });
     // An error ends the worker; checkpoints then fall back to the restored auto-checkpoint.
     w.on('error', (error: Error) => process.stderr.write(`[hypersynapse] background checkpoints failed: ${error.message}\n`));
     exited = new Promise<void>((resolve) => w.once('exit', () => resolve()));

@@ -1,7 +1,7 @@
 import { readMeta, writeMeta } from '../store/db.js';
 import { tidyReflections } from '../reflection/tidy.js';
 import { getSetting } from '../settings/settings.js';
-import { takeBackup, backupDue, rotateBackups, SCHEDULE_SLACK_MS } from '../backup/backups.js';
+import { takeCheckedBackup, backupDue, rotate, SCHEDULE_SLACK_MS } from '../backup/backups.js';
 import { serialized } from './flight.js';
 import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
 import { startCheckpointer } from '../store/checkpointer.js';
@@ -57,8 +57,8 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
 
   if (ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
     try {
-      result.backup = { file: takeBackup(ctx, now).file };
-      rotateBackups(ctx.vault.path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'), now);
+      result.backup = { file: (await takeCheckedBackup(ctx, now)).file };
+      rotate(ctx, now);
     } catch (error) {
       result.backup = { error: (error as Error).message };
       result.warnings.push(`backup: ${(error as Error).message}`);

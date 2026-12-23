@@ -2,11 +2,12 @@ import { existsSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync } fr
 import { basename, dirname, join } from 'node:path';
 import { Db, type Key } from '../store/sqlite.js';
 import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
-import { isPlainDatabase, openVault, stamp, type OpenVault } from '../store/db.js';
+import { isPlainDatabase, openVault, readMeta, stamp, writeMeta, type OpenVault } from '../store/db.js';
 import { housekeepingIdle } from '../housekeeping/flight.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
 import { appendEvent } from '../events/events.js';
 import { getSetting } from '../settings/settings.js';
+import { checkFile, type FileCheck } from '../health/check.js';
 import { isDamage } from '../repair/damage.js';
 import { damagedDir, freshPath, swapIn } from '../repair/swap.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
@@ -70,6 +71,63 @@ export function takeBackup(ctx: Ctx, now: Date): { file: string; bytes: number }
   return { file, bytes: copyTo(ctx, join(backupDir(vault.path), file)) };
 }
 
+const CHECKED = 'backup.checked';
+
+/** Which backups were checked, by file name. Only those still there. */
+function checkedBackups(ctx: Ctx): Record<string, boolean> {
+  const known = JSON.parse(readMeta(ctx.db, CHECKED) ?? '{}') as Record<string, boolean>;
+  const here = new Set(backupFiles(vaultOf(ctx).path).map((b) => b.file));
+  return Object.fromEntries(Object.entries(known).filter(([file]) => here.has(file)));
+}
+
+function noteChecked(ctx: Ctx, file: string, ok: boolean): void {
+  if (!ctx.readOnly) writeMeta(ctx.db, CHECKED, JSON.stringify({ ...checkedBackups(ctx), [file]: ok }));
+}
+
+/**
+ * Take a backup and read it back before trusting it. One that fails is removed: it would only push out good ones.
+ * One that could not be checked is kept, and listed as not checked.
+ */
+export async function takeCheckedBackup(ctx: Ctx, now: Date, afterCopy?: (path: string) => void): Promise<{ file: string; bytes: number }> {
+  const taken = takeBackup(ctx, now);
+  const vault = vaultOf(ctx);
+  const path = join(backupDir(vault.path), taken.file);
+  afterCopy?.(path);
+  let check: FileCheck;
+  try {
+    check = await checkFile(path, vault.key);
+  } catch (error) {
+    process.stderr.write(`[hypersynapse] ${taken.file}: ${(error as Error).message}\n`);
+    return taken;
+  }
+  if (check.problems.length) {
+    rmSync(path, { force: true });
+    throw new VaultError(ERROR_CODES.INTERNAL, `the new backup failed its check and was removed: ${check.problems[0]}`, { reason: 'backup failed' });
+  }
+  noteChecked(ctx, taken.file, true);
+  return taken;
+}
+
+/** The newest backup that opens for this app and reads whole, checked now. */
+export async function newestGoodBackup(vaultPath: string, appId: string, key?: Key): Promise<string | null> {
+  for (const { file } of backupFiles(vaultPath)) {
+    const path = join(backupDir(vaultPath), file);
+    try {
+      checkBackup(path, appId, key);
+      if (!(await checkFile(path, key)).problems.length) return file;
+    } catch { /* the next one may do */ }
+  }
+  return null;
+}
+
+/** Remove what is over the limits, but never the newest backup known to be good. */
+export function rotate(ctx: Ctx, now: Date): void {
+  const path = vaultOf(ctx).path;
+  const checked = checkedBackups(ctx);
+  const good = backupFiles(path).find((b) => checked[b.file])?.file;
+  rotateBackups(path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'), now, good);
+}
+
 /** A daily timer can fire a moment early; this much early still counts as a day. */
 export const SCHEDULE_SLACK_MS = 30 * 60_000;
 
@@ -88,9 +146,9 @@ function isoWeek(at: Date): string {
 
 /** Keep the newest backup of each of the last `keepDaily` days and of the last `keepWeekly` ISO weeks. */
 /** A backup stamped after `now` (clock skew) is left alone: it neither counts towards the keep limits nor is removed. */
-export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: number, now = new Date()): { removed: string[] } {
+export function rotateBackups(vaultPath: string, keepDaily: number, keepWeekly: number, now = new Date(), keepAlso?: string): { removed: string[] } {
   const scheduled = backupFiles(vaultPath).filter((f) => f.kind === 'scheduled' && f.at.getTime() <= now.getTime());
-  const keep = new Set<string>();
+  const keep = new Set<string>(keepAlso ? [keepAlso] : []);
   const pick = (key: (at: Date) => string, count: number) => {
     const seen = new Set<string>();
     for (const f of scheduled) {
@@ -203,12 +261,15 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
 
 export function backupHandlers(): Handlers {
   return {
-    'backup.now': (_p, ctx) => {
-      const result = takeBackup(ctx, ctx.now());
-      rotateBackups(vaultOf(ctx).path, getSetting(ctx.db, 'backup.keepDaily'), getSetting(ctx.db, 'backup.keepWeekly'), ctx.now());
+    'backup.now': async (_p, ctx) => {
+      const result = await takeCheckedBackup(ctx, ctx.now());
+      rotate(ctx, ctx.now());
       return result;
     },
-    'backup.list': (_p, ctx) => ({ items: listBackups(vaultOf(ctx).path) }),
+    'backup.list': (_p, ctx) => {
+      const checked = checkedBackups(ctx);
+      return { items: listBackups(vaultOf(ctx).path).map((b) => ({ ...b, checked: checked[b.file] ?? null })) };
+    },
     'backup.restore': async (p, ctx) => {
       await housekeepingIdle(ctx);
       return restoreBackup(ctx, p.file, ctx.now());

@@ -289,7 +289,9 @@ export const METHODS = {
   'backup.list': {
     scope: 'user',
     params: z.object({}),
-    result: z.object({ items: z.array(z.object({ file: z.string(), kind: z.enum(['scheduled', 'before-restore']), at: Iso, bytes: z.number().int() })) })
+    result: z.object({ items: z.array(z.object({ file: z.string(), kind: z.enum(['scheduled', 'before-restore']), at: Iso, bytes: z.number().int(),
+      // Whether the backup was read back when it was made; null for one that never was. Absent before 1.6.0.
+      checked: z.boolean().nullable().optional() })) })
   },
   'backup.restore': {
     scope: 'user',
