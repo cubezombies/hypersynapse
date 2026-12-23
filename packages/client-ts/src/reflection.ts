@@ -48,7 +48,7 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
   /** The computer slept during a session: it waits a whole idle time again. */
   let woke = false;
   let over = false;
-  let ended = false;
+  let stopping: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wake: (() => void) | undefined;
   let out: { id: string; abort: AbortController } | null = null;
@@ -219,9 +219,7 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
       lastTick = lastActive;
       after(tickMs, () => { void tick(); });
     },
-    async stop() {
-      if (ended) return;
-      ended = true;
+    stop: () => (stopping ??= (async () => {
       over = true;
       const given = interrupt('closing');
       // The vault may be gone already: closing must not wait for it.
@@ -229,6 +227,6 @@ export function runReflection(service: ReflectionService, opts: ReflectionOption
       await Promise.race([given, new Promise<void>((resolve) => { limit = setTimeout(resolve, 1000); })]);
       clearTimeout(limit);
       onStop?.();
-    }
+    })())
   };
 }

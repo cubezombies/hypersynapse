@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any, Mapping
 
@@ -94,7 +95,7 @@ def reflection_prompt(task: Mapping[str, Any]) -> str:
 
 
 _LOOKED_AT = 65_536  # An answer is a few thousand characters at most, and it comes last.
-_BUDGET = 1_000_000  # Characters read in all, so that a reply full of open braces costs no time.
+_BUDGET = 1_000_000  # Characters read in all, so that a reply full of open braces costs no time. A third of TypeScript's: Python is slower.
 _STRUCTURE = re.compile(r'[{}]|"(?:[^"\\]|\\.)*(?:"|\\?\Z)', re.DOTALL)
 
 
@@ -109,6 +110,13 @@ def _end_of(text: str, start: int) -> int:
             if depth == 0:
                 return mark.end()
     return -1
+
+
+def _finite(text: str) -> float:
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError(text)  # 1e999 could not be sent on
+    return number
 
 
 def _no_constant(name: str) -> None:
@@ -131,7 +139,7 @@ def read_answer(reply: Any) -> dict[str, Any] | None:
             if found and end <= found[0]:
                 break
             try:
-                value = json.loads(text[start:end], parse_constant=_no_constant)
+                value = json.loads(text[start:end], parse_constant=_no_constant, parse_float=_finite)
                 if isinstance(value.get("type"), str):
                     found = (start, value)
             except (ValueError, RecursionError):

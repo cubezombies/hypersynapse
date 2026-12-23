@@ -220,6 +220,19 @@ class Reflecting(unittest.TestCase):
         self.settle()
         self.assertEqual(len(f.calls), 2)
 
+    def test_a_second_stop_waits_for_the_first(self):
+        f, seen = Fake(1), []
+        release = f.release
+        f.model.release_reflection = lambda **p: (time.sleep(0.4), release(**p))
+        r = self.start(f, lambda p, c: seen.append(c) or c.wait(5) and NOTHING)
+        self.assertTrue(wait_until(lambda: seen))
+        first = threading.Thread(target=r.stop)
+        first.start()
+        time.sleep(0.1)
+        r.stop()
+        self.assertIn("release closing", f.calls)
+        first.join()
+
 
 def fail_twice(write):
     return [write(situation="Send the report by mail", approach=a, outcome="failure") for a in ("Tried the big file", "Tried again")]
@@ -253,6 +266,28 @@ class RealService(unittest.TestCase):
                         ended.set()
 
                 r = vault._start_reflection(ask=ask, may_run=lambda: True, _minute=0.01)
+                await asyncio.wait_for(began.wait(), 10)
+                r.active()
+                await asyncio.wait_for(ended.wait(), 2)
+                await r.stop()
+
+        asyncio.run(main())
+
+    def test_with_asyncio_embed_is_cancelled_too(self):
+        async def main():
+            async with AsyncVault.open(**SERVICE, vault_path=fresh_dir("reflect-embed") / "vault.db", app_id="test") as vault:
+                await vault.model_api.record_experience(situation="Send the report", approach="a", outcome="failure")
+                await vault.model_api.record_experience(situation="Send the report", approach="b", outcome="failure")
+                began, ended = asyncio.Event(), asyncio.Event()
+
+                async def embed(text):
+                    began.set()
+                    try:
+                        await asyncio.sleep(30)
+                    finally:
+                        ended.set()
+
+                r = vault._start_reflection(ask=lambda prompt: LESSON, embed=embed, _minute=0.01)
                 await asyncio.wait_for(began.wait(), 10)
                 r.active()
                 await asyncio.wait_for(ended.wait(), 2)

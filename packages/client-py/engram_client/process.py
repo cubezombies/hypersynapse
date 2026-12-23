@@ -336,6 +336,11 @@ class VaultProcess:
                 return self._spawn()
             except VaultError as error:
                 self._log(f"[client] the vault service did not start again: {error}")
-            except RuntimeError:
-                return  # the app is ending: no new threads
+            except Exception as error:  # no thread to be had, say: whoever waits must hear of it
+                with self._changed:
+                    if self._state != "closed":
+                        self._state = "down"
+                    self._changed.notify_all()
+                self._log(f"[client] the vault service could not be started again: {error}")
+                return
         self._log("[client] the vault service keeps exiting; it stays down")

@@ -189,3 +189,16 @@ class Supervision(Base):
             error = self.raises(lambda: VaultProcess(command="nothing", vault_path="x", app_id="a", key=key), code=-32602)
             if key and len(str(key)) > 3:
                 self.assertNotIn(str(key), error.message)
+
+    def test_a_restart_that_cannot_get_a_thread_ends_as_down(self):
+        p = self.fake(["ok"], request_timeout=5)
+        p.start()
+
+        def no_thread():
+            raise RuntimeError("can't start new thread")
+
+        p._spawn = no_thread
+        self.raises(lambda: p.call("boom"), reason="service exited")
+        start = time.monotonic()
+        self.raises(lambda: p.call("ping"), reason="service down")
+        self.assertLess(time.monotonic() - start, 2)

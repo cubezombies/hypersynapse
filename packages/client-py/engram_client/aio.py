@@ -3,14 +3,55 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import queue
 import threading
-from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as WaitTimeout
+from concurrent.futures import Future, TimeoutError as WaitTimeout
 from typing import Any, Awaitable, Callable, Generator, Mapping
 
+from .process import _internal
 from .reflection import Reflection
 from .vault import Vault, build_apis, create_vault
 
 _WORKERS = 8
+
+
+def _work(future: Future, function: Callable, args: tuple) -> None:
+    if not future.set_running_or_notify_cancel():
+        return
+    try:
+        result = function(*args)
+    except BaseException as error:
+        future.set_exception(error)
+    else:
+        future.set_result(result)
+
+
+def _in_thread(function: Callable, *args: Any) -> Future:
+    future: Future = Future()
+    threading.Thread(target=_work, args=(future, function, args), name="engram-aside", daemon=True).start()
+    return future
+
+
+class _Workers:
+    """A few threads that run calls. Unlike those of ThreadPoolExecutor they never hold up the end of the app."""
+
+    def __init__(self) -> None:
+        self._jobs: queue.SimpleQueue[tuple[Future, Callable, tuple] | None] = queue.SimpleQueue()
+        for _ in range(_WORKERS):
+            threading.Thread(target=self._run, name="engram-call", daemon=True).start()
+
+    def _run(self) -> None:
+        while (job := self._jobs.get()) is not None:
+            _work(*job)
+
+    def submit(self, function: Callable, *args: Any) -> Future:
+        future: Future = Future()
+        self._jobs.put((future, function, args))
+        return future
+
+    def close(self) -> None:
+        for _ in range(_WORKERS):
+            self._jobs.put(None)
 
 
 def _on_loop(loop: asyncio.AbstractEventLoop, function: Callable) -> Callable:
@@ -26,7 +67,7 @@ def _on_loop(loop: asyncio.AbstractEventLoop, function: Callable) -> Callable:
                 return future.result(0.1)
             except WaitTimeout:
                 if future.done():
-                    raise  # its own
+                    return future.result()  # the answer came just now, or the timeout is the function's own
                 if cancelled.is_set():
                     future.cancel()
                     raise
@@ -46,16 +87,7 @@ class AsyncReflection:
 
     async def stop(self) -> None:
         """End it for good. Waits at most a second."""
-        await _aside(self._reflection.stop)
-
-
-async def _aside(function: Callable[[], Any]) -> Any:
-    """Run it on a thread of its own: the vault's workers may all be waiting for what it is about to end."""
-    pool = ThreadPoolExecutor(1, "engram-close")
-    try:
-        return await asyncio.get_running_loop().run_in_executor(pool, function)
-    finally:
-        pool.shutdown(wait=False)
+        await asyncio.wrap_future(_in_thread(self._reflection.stop))
 
 
 class _Opening:
@@ -79,15 +111,15 @@ class _Opening:
 class AsyncVault:
     """`Vault` with every API method and `close()` awaitable. The calls run on threads of the vault's own."""
 
-    def __init__(self, vault: Vault, pool: ThreadPoolExecutor) -> None:
+    def __init__(self, vault: Vault) -> None:
         self._vault = vault
-        self._pool = pool
+        self._workers = workers = _Workers()
         self._closed = False
 
         async def call(method: str, params: Any) -> Any:
-            if self._closed:  # no more threads: the vault itself says so, at once
-                return vault._process.call(method, params)
-            return await asyncio.get_running_loop().run_in_executor(pool, vault._process.call, method, params)
+            if self._closed:
+                raise _internal("the vault is closed", "closed")
+            return await asyncio.wrap_future(workers.submit(vault._process.call, method, params))
 
         self.model_api, self.user_api = build_apis(call)
 
@@ -95,13 +127,11 @@ class AsyncVault:
     def open(cls, **options: Any) -> _Opening:
         """Open a vault, with the options of `create_vault`: `await AsyncVault.open(...)` or `async with AsyncVault.open(...)`."""
         async def opening() -> AsyncVault:
-            pool = ThreadPoolExecutor(_WORKERS, "engram-call")
-            future = pool.submit(create_vault, **options)
+            future = _in_thread(lambda: create_vault(**options))
             try:
-                return cls(await asyncio.wrap_future(future), pool)
+                return cls(await asyncio.wrap_future(future))
             except BaseException:
                 future.add_done_callback(_close_late)  # given up on: it must not stay open
-                pool.shutdown(wait=False)
                 raise
 
         return _Opening(opening)
@@ -126,24 +156,24 @@ class AsyncVault:
 
     def _start_reflection(self, *, ask: Callable, embed: Callable | None = None, may_run: Callable | None = None, **more: Any) -> AsyncReflection:
         loop = asyncio.get_running_loop()
-        never = threading.Event()
         asking = _on_loop(loop, ask)
         aside: dict[str, Callable] = {"ask": lambda prompt, cancelled: asking(cancelled, prompt)}
         if embed:
             embedding = _on_loop(loop, embed)
-            aside["embed"] = lambda text: embedding(never, text)
+            aside["embed"] = lambda text, cancelled: embedding(cancelled, text)
         if may_run:
             asked = _on_loop(loop, may_run)
-            aside["may_run"] = lambda: asked(never)
-        return AsyncReflection(self._vault._start_reflection(**aside, **more))
+            aside["may_run"] = asked
+        return AsyncReflection(self._vault._start_reflection(**aside, _cancellable=True, **more))
 
     async def close(self) -> None:
         """End reflection and the service. Calls still waiting fail. Does nothing the second time."""
         self._closed = True
         try:
-            await _aside(self._vault.close)
+            # Not by a worker: all of them may be waiting for what this is about to end.
+            await asyncio.wrap_future(_in_thread(self._vault.close))
         finally:
-            self._pool.shutdown(wait=False)
+            self._workers.close()
 
     async def __aenter__(self) -> AsyncVault:
         return self
@@ -154,4 +184,4 @@ class AsyncVault:
 
 def _close_late(future: Future[Vault]) -> None:
     if not future.cancelled() and future.exception() is None:
-        future.result().close()
+        _in_thread(future.result().close)  # this may run on the event loop

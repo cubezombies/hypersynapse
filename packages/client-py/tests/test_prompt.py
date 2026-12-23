@@ -38,3 +38,7 @@ class SharedExamples(unittest.TestCase):
             self.assertLess(time.perf_counter() - start, 1.0)
         self.assertEqual(read_answer("x{" * 500_000 + '}{"type":"nothing"}'), {"type": "nothing"})
         self.assertIsNone(read_answer(None))
+
+    def test_a_number_too_large_is_not_an_answer(self):
+        self.assertIsNone(read_answer('{"type":"nothing","n":1e999}'))
+        self.assertEqual(read_answer('{"type":"nothing","n":1.5}'), {"type": "nothing", "n": 1.5})

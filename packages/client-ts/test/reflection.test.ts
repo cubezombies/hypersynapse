@@ -325,3 +325,19 @@ test('waking the computer during a pause does not start the model', async () => 
   expect(f.calls[0]).toBe('next -');
   await r.stop();
 });
+
+test('a second stop() waits for the first', async () => {
+  const f = fake();
+  const release = f.service.release;
+  f.service.release = async (p) => { await new Promise((r) => setTimeout(r, 400)); return release(p); };
+  const r = start(f, { ask: () => new Promise(() => {}) });
+  await pass(11 * MIN);
+  void r.stop();
+  let done = false;
+  void r.stop().then(() => { done = true; });
+  await pass(100);
+  expect(done).toBe(false);
+  await pass(400);
+  expect(done).toBe(true);
+  expect(f.calls.at(-1)).toBe('release closing');
+});

@@ -60,11 +60,11 @@ class Reflection:
     def stop(self) -> None:
         """End it for good. Waits at most a second."""
         with self._changed:
-            if self._ended:
-                return
-            self._ended = self._over = True
-            self._interrupt()
-            on_stop, self._on_stop = self._on_stop, None
+            on_stop = None
+            if not self._ended:
+                self._ended = self._over = True
+                self._interrupt()
+                on_stop, self._on_stop = self._on_stop, None
         if threading.current_thread() is not self._thread:
             self._thread.join(1)
         if on_stop:
@@ -152,7 +152,7 @@ class Reflection:
             return None
         try:
             text = f"{answer.get('title')}\n{answer.get('body')}"
-            result = self._within(mine, _EMBED, lambda _: self._embed(text))
+            result = self._within(mine, _EMBED, lambda cancelled: self._embed(text, cancelled))
             vector = [float(x) for x in result["vector"]]
             model = result["modelId"]
         except (_Failed, LookupError, TypeError, ValueError, OverflowError):
@@ -186,7 +186,7 @@ class Reflection:
         while True:
             if self._may_run:
                 try:
-                    may = self._within(mine, _EMBED, lambda _: self._may_run()) is True
+                    may = self._within(mine, _EMBED, self._may_run) is True
                 except _Failed:
                     may = False
                 if not may:
@@ -256,6 +256,10 @@ class Reflection:
 
 def run_reflection(model: Any, user: Any, *, ask: Callable, embed: Callable | None = None, may_run: Callable | None = None,
                    on_stop: Callable[[], None] | None = None, _minute: float = 60.0, _watch: float = 5.0,
-                   _now: Callable[[], float] = time.time) -> Reflection:
-    """`Vault.start_reflection` without the vault. The underscored ones are for tests."""
+                   _now: Callable[[], float] = time.time, _cancellable: bool = False) -> Reflection:
+    """`Vault.start_reflection` without the vault. `_cancellable`: embed and may_run take `cancelled` too; the rest are for tests."""
+    if not _cancellable:
+        plain_embed, plain_may_run = embed, may_run
+        embed = plain_embed and (lambda text, _: plain_embed(text))
+        may_run = plain_may_run and (lambda _: plain_may_run())
     return Reflection(model, user, ask, embed, may_run, on_stop, _minute, _watch, _now)
