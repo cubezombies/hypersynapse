@@ -1,5 +1,5 @@
 import type { GraphFilters } from '@engram/protocol';
-import type { Kind } from '@engram/protocol/constants';
+import { BRAIN_FLAGS, type Kind } from '@engram/protocol/constants';
 import { api } from '../bridge.js';
 import { el, button, alertBox } from '../text.js';
 import { HOME, project, zoomAt, turn, pan, flyTo, ease, settled, type Camera, type Size } from '../brain/camera.js';
@@ -345,7 +345,7 @@ export function createBrainView(o: BrainOptions): BrainView {
   function fillList(): void {
     const seen = inView(dots(), camera, size, LISTED);
     const ids = listed = seen.items.map((i) => source.data.ids[i]);
-    const words = seen.items.map((i) => KIND_WORD[source.data.kinds[source.data.kind[i]]]);
+    const words = seen.items.map((i) => KIND_WORD[source.data.kinds[source.data.kind[i]]] + (source.data.flags[i] & BRAIN_FLAGS.reflected ? ', from reflection' : ''));
     active = ids.length ? 0 : -1;
     const paint = () => {
       list.replaceChildren(...ids.map((id, n) => {

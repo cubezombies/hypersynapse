@@ -128,8 +128,23 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
           el('span', { class: 'muted' }, l.direction === 'out' ? `${l.type} →` : `← ${l.type}`), ' ',
           button(l.other.title, () => opts.onNavigate?.(l.other.id), 'link'), ' ',
           badge(l.other.kind), ' ',
-          button('Remove link', () => void run(() => api.removeLink({ id: l.id }), rerender), 'danger-quiet'))))
+          l.fromReflection ? badge('from reflection') : null, ' ',
+          button('Remove link', () => void run(() => api.removeLink({ id: l.id }), rerender), 'danger-quiet'),
+          l.reason ? el('p', { class: 'muted why', dir: 'auto' }, l.reason) : null)))
     : el('p', { class: 'muted' }, 'No links.');
+
+  // What reflection made this memory from: its own links to where it came from.
+  const why = memory.reflection;
+  const sources = links.filter((l) => l.direction === 'out' && l.type === 'derived_from' && l.fromReflection);
+  const reflected = why ? el('section', {},
+    el('h3', {}, 'From reflection'),
+    el('p', { class: 'why', dir: 'auto' }, why.reason),
+    el('p', { class: 'muted' }, sources.length ? `Found on ${fmtDate(why.at)}, from:` : `Found on ${fmtDate(why.at)}. The memories it came from are gone.`),
+    sources.length ? el('ul', { class: 'links' }, ...sources.map((l) => {
+      const b = button(l.other.title, () => opts.onNavigate?.(l.other.id), 'link');
+      b.setAttribute('dir', 'auto');
+      return el('li', {}, b, ' ', badge(l.other.kind));
+    })) : null) : null;
 
   const revisions = history.length
     ? el('ol', { class: 'revisions' }, ...history.map((r) =>
@@ -148,6 +163,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
         badge(memory.status, `status-${memory.status}`),
         badge(memory.trust, memory.trust === 'untrusted' ? 'warn' : 'ok'),
         proven ? badge('proven lesson', 'ok') : null,
+        memory.fromReflection ? badge('From reflection') : null,
         experience ? badge(experience.outcome, OUTCOME_TONE[experience.outcome]) : null)),
     actions,
     status,
@@ -161,6 +177,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       field('Usage', `Recalled ${memory.recallCount} · helpful ${memory.helpfulCount} · unhelpful ${memory.unhelpfulCount} · last ${fmtDate(memory.lastRecalledAt)}`),
       lesson ? field('Lesson', `Net helpful: ${lesson.net} · reinforced ${lesson.reinforced} ${lesson.reinforced === 1 ? 'time' : 'times'}`) : null),
     el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
+    ...(reflected ? [reflected] : []),
     el('section', {}, el('h3', {}, 'Links'), linkList),
     el('section', {}, el('h3', {}, 'Revisions'), revisions)
   );

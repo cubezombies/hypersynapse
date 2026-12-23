@@ -150,3 +150,28 @@ test('an experience shows its outcome badge', async () => {
   await renderDetail(root, mem.id);
   expect(badges()).toContain('partial');
 });
+
+test('a memory from reflection says so, why, and what it was made from', async () => {
+  const link = (id: string, title: string, over: any = {}) => ({ id, from: mem.id, to: id, type: 'derived_from', createdAt: 'x', direction: 'out', fromReflection: true, reason: 'why linked', other: { id, title, kind: 'episode', status: 'active' }, ...over });
+  const went: string[] = [];
+  mockCall('memory.get', { ...mem, kind: 'lesson', fromReflection: true, reflection: { id: 'R1', at: '2026-12-22T10:00:00.000Z', reason: 'Two <b>failed</b> builds' } },
+    { 'links.list': { items: [link('s1', '<i>First</i>'), link('s2', 'שלום'), link('u1', 'By hand', { type: 'related', fromReflection: undefined, reason: undefined })] } });
+  await renderDetail(root, mem.id, { onNavigate: (id) => went.push(id) });
+  expect(byText(root, '.badges .badge', 'From reflection')).not.toBeNull();
+  const part = [...root.querySelectorAll('section')].find((s) => s.querySelector('h3')!.textContent === 'From reflection')!;
+  expect(part.textContent).toContain('Two <b>failed</b> builds');
+  expect([...part.querySelectorAll('li button')].map((b) => b.textContent)).toEqual(['<i>First</i>', 'שלום']);
+  part.querySelector<HTMLElement>('li button')!.click();
+  expect(went).toEqual(['s1']);
+  expect(root.querySelector('i, b')).toBeNull();
+});
+
+test('a connection from reflection says so and why, on a memory of any origin', async () => {
+  mockCall('memory.get', mem, { 'links.list': { items: [
+    { id: 'l1', from: mem.id, to: 'o', type: 'related', createdAt: 'x', direction: 'out', fromReflection: true, reason: 'They share a cause', other: { id: 'o', title: 'Other', kind: 'lesson', status: 'active' } }] } });
+  await renderDetail(root, mem.id);
+  const row = root.querySelector('.links li')!;
+  expect(row.textContent).toContain('from reflection');
+  expect(row.textContent).toContain('They share a cause');
+  expect(byText(root, '.badge', 'From reflection')).toBeNull(); // the memory itself is not
+});

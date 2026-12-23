@@ -190,3 +190,28 @@ test('settings say whether the vault is encrypted', async () => {
   expect(await shown({ hello: { protocolVersion: '1.2.0' } })).toEqual([]);
   expect(await shown({})).toEqual([]);
 });
+
+const REFLECTION = { 'reflection.enabled': { value: true, source: 'builtin' }, 'reflection.perDay': { value: 10, source: 'builtin' }, 'reflection.idleMinutes': { value: 10, source: 'host' }, 'reflection.keepDays': { value: 30, source: 'builtin' } };
+
+test('reflection: a switch, three numbers with their ranges, and today', async () => {
+  const spy = mockBridge(table({ 'settings.get': settings(REFLECTION), 'reflection.status': { enabled: true, running: false, today: 4, perDay: 10, sessionId: null } }));
+  await renderSettings(root);
+  expect(root.textContent).toContain('4 of 10 today');
+  expect(root.textContent).toContain('Memories are sent to the model this app uses.');
+  const range = (name: string) => [field(name).min, field(name).max];
+  expect(range('reflection.perDay')).toEqual(['1', '100']);
+  expect(range('reflection.idleMinutes')).toEqual(['1', '240']);
+  expect(range('reflection.keepDays')).toEqual(['7', '365']);
+  field('reflection.enabled').click();
+  type(field('reflection.perDay'), '3');
+  byText(root, 'button', 'Save settings')!.click();
+  await flush(); await flush();
+  expect(spy).toHaveBeenCalledWith('settings.set', { values: { 'reflection.enabled': false, 'reflection.perDay': 3 } });
+});
+
+test('a service without reflection has no such group and is not asked', async () => {
+  const spy = mockBridge(table());
+  await renderSettings(root);
+  expect(root.textContent).not.toContain('Reflection');
+  expect(spy.mock.calls.some(([m]) => m === 'reflection.status')).toBe(false);
+});

@@ -50,12 +50,15 @@ export interface BrainSource {
   /** Stop everything; answers still under way are dropped. */
   stop(): void;
   on(fn: (c: Change) => void): () => void;
+  /** Called after every look for news, whether there was any or not. */
+  onLook(fn: () => void): () => void;
 }
 
 export function createBrainSource(): BrainSource {
   const titles = new Map<string, string | null>(); // null: asked, and gone
   const asking = new Map<string, Promise<void>>();
   const listeners = new Set<(c: Change) => void>();
+  const lookers = new Set<() => void>();
   let data = empty(0);
   let statuses: Status[] | undefined;
   let after: number | undefined;
@@ -196,6 +199,8 @@ export function createBrainSource(): BrainSource {
     for (const e of fresh) {
       if (e.type === 'recalled') {
         for (const id of ((e.data as { ids?: string[] })?.ids ?? [])) if (data.index.has(id)) recalled.add(id);
+      } else if (e.type === 'reflected') {
+        for (const id of ((e.data as { ids?: string[] })?.ids ?? [])) touched.add(id);
       } else if (e.memoryId && (TOUCHES.has(e.type) || e.type === 'deleted')) touched.add(e.memoryId);
     }
     // Recalled memories are read again too: counting here could count a recall the page already held.
@@ -241,7 +246,7 @@ export function createBrainSource(): BrainSource {
     clearTimeout(timer);
     timer = undefined;
     if (!watching || document.visibilityState !== 'visible') return;
-    timer = setTimeout(() => { void poll().then(() => { if (watching) schedule(POLL_MS); }); }, ms);
+    timer = setTimeout(() => { void poll().then(() => { if (!watching) return; for (const fn of [...lookers]) fn(); schedule(POLL_MS); }); }, ms);
   }
   const onVisible = () => schedule(0);
   function pause(): void {
@@ -286,6 +291,10 @@ export function createBrainSource(): BrainSource {
     on(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    onLook(fn) {
+      lookers.add(fn);
+      return () => lookers.delete(fn);
     }
   };
 }

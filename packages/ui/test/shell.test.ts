@@ -263,3 +263,21 @@ test('the keyboard keeps its place when the panel changes what it shows', async 
   await until(() => text().includes('2 found'));
   expect(document.activeElement).toBe(search); // typing goes on
 });
+
+test('reflection is asked about only when the service knows it', async () => {
+  const running = { enabled: true, running: true, today: 1, perDay: 10, sessionId: 'S' };
+  await start({ 'reflection.status': running });
+  await until(() => text().includes('Reflecting now'));
+  stop();
+  await start({ 'reflection.status': running }, '1.4.0');
+  await until(() => brain().view.source.data.loaded);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(calls('reflection.status')).toEqual([]);
+});
+
+test('the plain list says what came from reflection', async () => {
+  gpu.none = true;
+  await start({ 'graph.snapshot': { nodes: [{ id: 'm0', type: 'memory', kind: 'lesson', title: '<b>x</b>', confidence: 0.3, status: 'active', trust: 'untrusted', fromReflection: true }], edges: [], truncated: false, totalMatching: 1 } });
+  await until(() => text().includes('<b>x</b>'));
+  expect(document.querySelector('.row')!.textContent).toContain('from reflection');
+});

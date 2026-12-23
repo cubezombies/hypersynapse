@@ -281,3 +281,31 @@ test('an event log that was replaced reloads everything', async () => {
   await tick(6000);
   expect(seen.length).toBe(n);
 });
+
+test('a reflection that only connects memories is still a change', async () => {
+  add('a'); add('b');
+  bridge();
+  await source.load();
+  source.watch();
+  await tick(0);
+  seen.length = 0;
+  event('reflected', 'a', { ids: ['a', 'b'], stored: 'connection' });
+  await tick();
+  expect(seen).toContainEqual({ type: 'changed', ids: ['a', 'b'] });
+});
+
+test('every look is told of, and none while the window is hidden', async () => {
+  add('a');
+  bridge();
+  await source.load();
+  let looks = 0;
+  source.onLook(() => { looks += 1; });
+  source.watch();
+  await tick(0);
+  await tick();
+  expect(looks).toBe(2);
+  visible = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await tick(10_000);
+  expect(looks).toBe(2);
+});

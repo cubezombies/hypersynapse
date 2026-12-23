@@ -116,7 +116,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .change ins { color: var(--ok); text-decoration: none; }
 .rules > li { border: 1px solid var(--border); border-radius: 8px; padding: var(--s3); background: var(--surface); }
 .rule-title { display: flex; gap: var(--s2); align-items: center; font-weight: 600; }
-.row { width: 100%; display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--s2); align-items: center; text-align: left; background: var(--surface); }
+.row { width: 100%; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: var(--s2); align-items: center; text-align: left; background: var(--surface); }
 .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filters { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s4); }
 .checks { border: 0; padding: 0; margin: var(--s1) 0; display: flex; flex-wrap: wrap; gap: 2px var(--s2); }
@@ -218,3 +218,14 @@ button.catch-item:hover { background: var(--muted-bg); }
 .catch-list .actions { margin: var(--s1) var(--s2) var(--s2); }
 .catch-names { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding: 0 var(--s2) var(--s2); }
 .catch-name { max-width: 100%; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catch-reason { margin: 0; padding: 0 var(--s2) var(--s2); font-size: 13px; color: var(--fg-muted); overflow-wrap: anywhere; }
+.catch-keep { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catch-session + .catch-session { margin-top: var(--s3); }
+.catch-session-head { display: flex; align-items: center; gap: var(--s2); min-height: 32px; }
+.catch-session-head > button { margin-left: auto; }
+/* One session: its button stands beside the heading. */
+.catch-session:only-child > .catch-session-head { margin-top: -28px; justify-content: flex-end; }
+.catch-now { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
+.catch-now > p { margin: var(--s2) auto var(--s2) 0; }
+.catch-now > p:empty { margin: 0; }
+.why { margin: var(--s1) 0; overflow-wrap: anywhere; }

@@ -25,6 +25,10 @@ const strings = (data: unknown, key: string): string[] => {
   const v = data && typeof data === 'object' ? (data as Record<string, unknown>)[key] : undefined;
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 };
+/** What a reflection stored, in words; a newer service may store more. */
+const REFLECTED: Record<string, string> = {
+  lesson: 'new lesson', skill: 'new skill', rule: 'proposed rule', connection: 'connected two memories', known: 'more support', merged: 'merged two memories', waiting: 'a question for you'
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const localTime = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -107,7 +111,8 @@ export async function renderTimeline(container: HTMLElement, opts: TimelineOptio
         m ? button(text, () => opts.onOpenMemory(m.id), 'link') : el('span', {}, text));
     }
     const kind = m?.kind ?? dataKind(ev.data);
-    const text = kind ? `${ev.type} · ${kind}` : ev.type;
+    const did = ev.type === 'reflected' ? REFLECTED[(ev.data as { stored?: string } | null)?.stored ?? ''] : undefined;
+    const text = ev.type === 'reflected' ? `Reflection${did ? `: ${did}` : ''}` : kind ? `${ev.type} · ${kind}` : ev.type;
     const time = el('time', { datetime: ev.at, class: 'muted' }, localTime(ev.at));
     if (m) {
       const b = button(text, () => opts.onOpenMemory(m.id), 'link');

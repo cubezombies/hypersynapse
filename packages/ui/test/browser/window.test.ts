@@ -1,5 +1,6 @@
 import { test, expect, describe, beforeAll, afterAll, afterEach } from 'vitest';
-import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { build } from 'vite';
 import { KINDS, PROTOCOL_VERSION } from '@engram/protocol';
 import { freshDir } from '../../../service/test/helpers.js';
@@ -8,6 +9,9 @@ import { registerHandlers } from '../../../service/src/handlers.js';
 import { createCoreHandlers } from '../../../service/src/rpc/core.js';
 import { createDispatcher, type Ctx } from '../../../service/src/rpc/dispatch.js';
 import { writeMemory } from '../../../service/src/memory/memories.js';
+import { answerTask } from '../../../service/src/reflection/answers.js';
+import { recordTask } from '../../../service/src/reflection/ledger.js';
+import { loadCandidates } from '../../../service/src/reflection/pool.js';
 import { recall } from '../../../service/src/recall/recall.js';
 import { project, type Camera } from '../../src/brain/camera.js';
 import { position } from '../../src/brain/layout.js';
@@ -195,6 +199,59 @@ describe.skipIf(!browser)('in a real browser', () => {
   let small: { vault: OpenVault; ctx: Ctx } | null = null;
   const closeBig = () => { if (small) { vault.close(); ({ vault, ctx } = small); small = null; } };
   afterEach(closeBig);
+
+  /** Keep a picture to look at, when SHOTS names a folder. */
+  const shot = async (name: string) => {
+    if (!process.env.SHOTS) return;
+    mkdirSync(process.env.SHOTS, { recursive: true });
+    writeFileSync(join(process.env.SHOTS, `${name}.png`), await page.screenshot());
+  };
+
+  test.each(['dark', 'light'] as const)('what reflection found is shown, undone and settled without a reload (%s)', async (theme) => {
+    const own = vaultCtx('demo-assistant');
+    small = { vault, ctx };
+    ({ vault, ctx } = own);
+    const add = (title: string, kind: 'episode' | 'knowledge' | 'lesson' = 'knowledge') => writeMemory(ctx, { kind, title, body: `About ${title}.`, origin: 'model', trust: 'untrusted' }).memory.id;
+    const reflect = (finder: any, ids: string[], answer: any) => answerTask(ctx, { taskId: recordTask(ctx, { finder, sessionId: 'S1', members: loadCandidates(ctx, ids) }), answer });
+    const builds = [add('Release build failed after a branch switch', 'episode'), add('Build passed once the cache was cleared', 'episode')];
+    reflect('repeated_trouble', builds, { type: 'lesson', title: 'Clear the cache before a release build', body: 'Stale files broke it twice.', sources: builds, reason: 'Both builds failed on stale files, and clearing the cache fixed them.' });
+    const frost = [add('Frost dates'), add('Planting reminders')];
+    reflect('used_together', frost, { type: 'connection', from: frost[0], to: frost[1], link: 'related', reason: 'A reminder is only right if the frost date is.' });
+    const water = [add('Tomatoes need water every day'), add('Tomatoes need water twice a week')];
+    reflect('close_call', water, { type: 'contradiction', a: water[0], b: water[1], reason: 'Both say how often to water the same plant.' });
+
+    page = await openWindow({ dist, call, theme, reducedMotion: true });
+    const panel = `document.querySelector('aside.detail').innerText`;
+    const says = (words: string) => page.until(`document.body.innerText.includes(${JSON.stringify(words)})`);
+    const press = (label: string, within = 'aside.detail') => page.eval(`[...document.querySelectorAll('${within} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+    await says('7 memories');
+    await says('These two disagree');
+    expect(await page.eval(panel)).toContain('A reminder is only right if the frost date is.');
+    expect(await page.eval(`document.querySelector('.count').textContent`)).toBe('1');
+    expect(await page.eval(`(() => { const d = document.querySelector('aside.detail'); return d.scrollWidth - d.clientWidth; })()`)).toBeLessThanOrEqual(0);
+    await shot(`catchup-${theme}`);
+
+    await press('New lesson: “Clear the cache before a release build”');
+    await page.until(`${panel}.includes('Both builds failed on stale files')`);
+    expect(await page.eval(`document.querySelector('.badges').innerText`)).toContain('From reflection');
+    await shot(`detail-${theme}`);
+    await press('Back');
+    await page.until(`${HEADING} === 'Catch up'`);
+
+    await page.eval(`[...document.querySelectorAll('aside.detail .catch-session li')].find((li) => li.innerText.includes('Clear the cache')).querySelector('.actions button').click()`);
+    await says('6 memories'); // the lesson's dot has left the brain
+    await page.until(`!${panel}.includes('Clear the cache')`);
+    await press('Keep “Tomatoes need water twice a week”');
+    await says('5 memories');
+    await page.until(`!${panel}.includes('These two disagree')`);
+    expect(await page.eval(`document.querySelector('.count').hidden`)).toBe(true);
+    expect(ctx.db.prepare('SELECT status FROM memories WHERE id = ?').get(water[0])).toMatchObject({ status: 'superseded' });
+
+    await press('Settings', 'nav');
+    await says('0 of 10 today');
+    await page.eval(`document.querySelector('#refl-title').scrollIntoView()`);
+    await shot(`settings-${theme}`);
+  }, 30_000);
 
   /** Fly to a memory through the search, zoom in to 40x at its dot, click the dot, and read what opened. */
   async function clickAt40(id: string, n: number): Promise<string> {

@@ -15,11 +15,15 @@ export interface CatchUpOptions {
   onChanged(): void;
   onCount(needsYou: number): void;
   readOnly: boolean;
+  /** Whether the service knows reflection. If not, it is never asked about it. */
+  reflecting: boolean;
   kindOf(id: string): Kind | undefined;
 }
 export interface CatchUp {
   element: HTMLElement;
   refresh(): Promise<void>;
+  /** Ask whether the app is reflecting right now. */
+  look(): Promise<void>;
   /** The panel came into sight. */
   shown(): void;
   /** Something else took its place: what comes in from here on is not seen. */
@@ -33,7 +37,8 @@ const DAY_MS = 86_400_000;
 const LOOKED_MS = 5000;
 const NAMED = 5;
 /** Known sections in words. Any other id is skipped, so a newer service can send more. */
-const HEADINGS: Record<string, string> = { needs_you: 'Needs you', learned: 'Learned', used: 'Used', tidied: 'Tidied' };
+const HEADINGS: Record<string, string> = { needs_you: 'Needs you', reflected: 'Reflected', learned: 'Learned', used: 'Used', tidied: 'Tidied' };
+const KEPT = { edited: 'Kept: you edited it since.', confirmed: 'Kept: you confirmed it since.', proven: 'Kept: it has proved itself since.' };
 const RANGES: Array<[string, string]> = [['last', 'Since last time'], ['1', '24 hours'], ['7', '7 days'], ['30', '30 days']];
 
 const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
@@ -41,7 +46,7 @@ const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${
 /** One item in plain words; empty for a type this window does not know. */
 export function sentence(item: Item, title: (id: string) => string | undefined, kindOf: (id: string) => Kind | undefined): string {
   const id = item.memoryIds[0];
-  const name = `“${(id && title(id)) ?? '…'}”`;
+  const [name, other] = [0, 1].map((n) => `“${(item.memoryIds[n] && title(item.memoryIds[n])) ?? '…'}”`);
   const kind = id ? kindOf(id) : undefined;
   switch (item.type) {
     case 'rule_proposed': return `Proposed rule: ${name}`;
@@ -51,6 +56,14 @@ export function sentence(item: Item, title: (id: string) => string | undefined, 
     case 'recalls': return `${many(item.count, 'recall', 'recalls')}. Used most:`;
     case 'archived': return `Archived ${many(item.count, 'unused memory', 'unused memories')}`;
     case 'deleted': return `Deleted ${many(item.count, 'long-unused memory', 'long-unused memories')}`;
+    case 'reflected_lesson': return `New lesson: ${name}`;
+    case 'reflected_skill': return `New skill: ${name}`;
+    case 'reflected_rule': return `Proposed rule: ${name}`;
+    case 'reflected_connection': return `Connected: ${name} and ${other}`;
+    case 'reflected_known': return `More support for: ${name}`;
+    case 'reflected_merged': return `Merged ${other} into ${name}, which says the same`;
+    case 'contradiction': return `These two disagree: ${name} and ${other}`;
+    case 'merge_suggested': return `Do these say the same? ${name} and ${other}`;
     default: return '';
   }
 }
@@ -91,7 +104,22 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
   const range = el('select', { 'aria-label': 'Time to look back' }, ...RANGES.map(([value, label]) => el('option', { value }, label)));
   const done = button('Done', () => { if (current) seen(current.until); looked = null; lookedMs = 0; void refresh(); });
   done.title = 'Next time, start from here';
-  const element = el('section', { class: 'catch', 'aria-label': 'Catch up' }, el('div', { class: 'catch-head' }, el('h2', {}, 'Catch up'), range, done), body);
+  const element = el('section', { class: 'catch', 'aria-label': 'Catch up' }, el('div', { class: 'catch-head' }, el('h2', {}, 'Catch up'), range, done));
+  const now = el('p', { role: 'status' });
+  const stopError = el('div', {});
+  const stop = button('Stop', () => {
+    stop.disabled = true;
+    stopError.replaceChildren();
+    void api.stopReflection({}).then(() => running(false), (e) => { stopError.replaceChildren(alertBox(e)); }).finally(() => { stop.disabled = false; });
+  });
+  stop.hidden = true;
+  /** What an undo came to, for screen readers; on screen it stands beside its item. */
+  const told = el('p', { role: 'status', class: 'sr-only' });
+  if (o.reflecting) element.append(el('div', { class: 'catch-now' }, now, stop, stopError), told);
+  element.append(body);
+  /** Results that were to be undone and stayed, by reflection, with the reason in words. */
+  const kept = new Map<string, string>();
+  let looking = false;
   let titles = new Map<string, string>();
   let current: Result | null = null;
   /** The time of the last result that was on screen, and of the last one that was looked at properly. */
@@ -107,6 +135,22 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
   const fromLast = () => range.value === 'last';
 
   range.addEventListener('change', () => { done.remove(); if (fromLast()) range.after(done); void refresh(); });
+
+  function running(on: boolean): void {
+    if (stop.hidden === !on) return; // said once, not at every look
+    if (!on && document.activeElement === stop) range.focus();
+    now.textContent = on ? 'Reflecting now' : '';
+    stop.hidden = !on;
+  }
+  async function look(): Promise<void> {
+    if (!o.reflecting || looking) return;
+    looking = true;
+    try {
+      const status = await api.reflectionStatus({});
+      if (alive) running(status.running);
+    } catch { /* busy or restarting: the next look tells */
+    } finally { looking = false; }
+  }
 
   function seen(until: string): void {
     if (o.readOnly) since = until;
@@ -154,10 +198,11 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       const known = s.items.filter((i) => sentence(i, title, o.kindOf));
       if (!heading || !known.length) return [];
       const more = s.id === 'used' ? 0 : s.total - s.items.length;
-      const rows = known.map((i): Part => ({ key: JSON.stringify([i, leads(i), sentence(i, title, o.kindOf), i.type === 'recalls' ? i.memoryIds.slice(0, NAMED).map(title) : 0]), make: () => row(i, title) }));
+      const rowsOf = (items: Item[]) => items.map((i): Part => ({ key: JSON.stringify([i, leads(i), sentence(i, title, o.kindOf), named(i).map(title), i.reflection && kept.get(i.reflection.id)]), make: () => row(i, title) }));
+      const rows = s.id === 'reflected' ? sessions(known, rowsOf) : rowsOf(known);
       return [{
         key: s.id,
-        make: () => el('section', { 'data-section': s.id }, el('h3', {}), el('ul', { class: 'catch-list' }), el('p', { class: 'muted' })),
+        make: () => el('section', { 'data-section': s.id }, el('h3', {}), el(s.id === 'reflected' ? 'div' : 'ul', { class: 'catch-list' }), el('p', { class: 'muted' })),
         fill(node: HTMLElement) {
           const [h, list, rest] = [...node.children] as HTMLElement[];
           h.textContent = `${heading} (${s.total.toLocaleString()})`;
@@ -181,6 +226,57 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
     }
   }
 
+  /** What was reflected, one group per session, each with a button that takes all of it back. */
+  function sessions(items: Item[], rowsOf: (items: Item[]) => Part[]): Part[] {
+    const groups = new Map<string, Item[]>();
+    for (const i of items) {
+      const id = i.reflection?.sessionId ?? '';
+      groups.set(id, [...(groups.get(id) ?? []), i]);
+    }
+    return [...groups].map(([sessionId, own]) => {
+      const when = groups.size > 1 ? own[0].at : null;
+      const undoable = own.some((i) => i.reflection?.canUndo);
+      return {
+        key: JSON.stringify([sessionId, when, undoable]),
+        make() {
+          const error = el('div', {});
+          const { act, buttons } = actions(error);
+          if (undoable) act('Undo all', () => undo({ sessionId }));
+          if (when) buttons[0]?.setAttribute('aria-label', `Undo all from ${moment(when)}`);
+          return el('div', { class: 'catch-session' },
+            el('div', { class: 'catch-session-head' }, when ? el('time', { datetime: when, class: 'muted' }, moment(when)) : null, ...buttons), error, el('ul', { class: 'catch-list' }));
+        },
+        fill(node) { patch(node.lastElementChild as HTMLElement, rowsOf(own)); }
+      };
+    });
+  }
+
+  async function undo(what: { reflectionId: string } | { sessionId: string }): Promise<void> {
+    const r = await api.undoReflection(what);
+    for (const k of r.kept) kept.set(k.reflectionId, KEPT[k.why]);
+    told.textContent = [r.undone ? `Undone: ${r.undone}.` : '', ...new Set(r.kept.map((k) => KEPT[k.why]))].filter(Boolean).join(' ');
+  }
+
+  /** Buttons that change the vault: off while one works, and in a read-only vault. Errors land in `error`. */
+  function actions(error: HTMLElement) {
+    const buttons: HTMLButtonElement[] = [];
+    const act = (label: string, task: () => Promise<unknown>, cls = '') => {
+      const b = button(label, () => {
+        for (const x of buttons) x.disabled = true;
+        error.replaceChildren();
+        void task().then(async () => { o.onHighlight([]); o.onChanged(); await refresh(); }, (e) => {
+          error.replaceChildren(alertBox(e));
+        }).finally(() => { for (const x of buttons) x.disabled = false; });
+      }, cls);
+      if (o.readOnly) { b.disabled = true; b.title = 'This vault is read-only'; }
+      buttons.push(b);
+    };
+    return { act, buttons };
+  }
+
+  /** Memories an item lists by name, so that each can be opened: the most used ones, or both of a pair. */
+  const named = (i: Item) => (i.type === 'recalls' || (i.reflection && i.memoryIds.length > 1) ? i.memoryIds.slice(0, NAMED) : []);
+
   /** Whether a click on it leads anywhere: a group only when the brain shows some of it. */
   const leads = (i: Item) => i.memoryIds.length === 1 || i.memoryIds.some((id) => o.kindOf(id) !== undefined);
 
@@ -192,36 +288,44 @@ export function createCatchUp(o: CatchUpOptions): CatchUp {
       for (const type of ['pointerleave', 'blur']) node.addEventListener(type, () => { lit = null; o.onHighlight([]); });
       return node;
     };
-    const open = (on: string[]) => () => { o.onFly(on); if (on.length === 1) o.onOpen(on[0]); };
-    const main = leads(item) ? point(button(words, open(ids), 'catch-item'), ids) : el('p', { class: 'catch-item' }, words);
+    const open = (id: string) => () => { o.onFly([id]); o.onOpen(id); };
+    const about = item.reflection;
+    const all = [...new Set([...ids, ...(about?.sourceIds ?? [])])];
+    const main = leads(item) ? point(button(words, () => { o.onFly(all); if (ids.length === 1) o.onOpen(ids[0]); }, 'catch-item'), all) : el('p', { class: 'catch-item' }, words);
     main.setAttribute('dir', 'auto');
     const error = el('div', {});
-    const buttons: HTMLButtonElement[] = [];
-    const act = (label: string, task: () => Promise<unknown>, cls = '') => {
-      const b = button(label, () => {
-        for (const x of buttons) x.disabled = true;
-        error.replaceChildren();
-        void task().then(async () => { o.onHighlight([]); o.onChanged(); await refresh(); }, (e) => {
-          error.replaceChildren(alertBox(e));
-          for (const x of buttons) x.disabled = false;
-        });
-      }, cls);
-      if (o.readOnly) { b.disabled = true; b.title = 'This vault is read-only'; }
-      buttons.push(b);
-    };
+    const { act, buttons } = actions(error);
     if (item.type === 'rule_proposed') {
       act('Approve', () => api.approveRule({ id: ids[0] }), 'primary');
       act('Reject', () => api.rejectRule({ id: ids[0] }));
     }
-    const undo = item.undo;
-    if (undo) act('Undo', () => api.undoSweep({ sweepId: undo.sweepId }));
-    const names = item.type === 'recalls' ? ids.slice(0, NAMED).flatMap((id) => { const t = title(id); return t ? [point(button(t, open([id]), 'link catch-name'), [id])] : []; }) : [];
-    return el('li', {}, main, names.length ? el('div', { class: 'catch-names' }, ...names) : null, buttons.length ? el('div', { class: 'actions' }, ...buttons) : null, error);
+    const sweep = item.undo;
+    if (sweep) act('Undo', () => api.undoSweep({ sweepId: sweep.sweepId }));
+    if (about) {
+      const keep = (id: string) => () => api.resolveReflection({ reflectionId: about.id, keep: id });
+      if (item.type === 'contradiction') {
+        for (const id of ids) act(`Keep “${title(id) ?? '…'}”`, keep(id), 'catch-keep');
+        act('Both are right', keep('both'));
+      } else if (item.type === 'merge_suggested') {
+        act('Merge', keep(about.keep ?? ids[0]));
+        act('Keep both', keep('both'));
+      } else if (about.canUndo) act('Undo', () => undo({ reflectionId: about.id }));
+    }
+    const note = about && kept.get(about.id);
+    const names = named(item).flatMap((id) => {
+      const t = title(id);
+      if (!t) return [];
+      const b = point(button(t, open(id), 'link catch-name'), [id]);
+      b.setAttribute('dir', 'auto');
+      return [b];
+    });
+    return el('li', {}, main, about ? el('p', { class: 'catch-reason', dir: 'auto' }, about.reason) : null, note ? el('p', { class: 'catch-reason' }, note) : null, names.length ? el('div', { class: 'catch-names' }, ...names) : null, buttons.length ? el('div', { class: 'actions' }, ...buttons) : null, error);
   }
 
   return {
     element,
     refresh,
+    look,
     shown() {
       visibleFrom ??= Date.now();
       if (current && ofLast) onShow = current.until;

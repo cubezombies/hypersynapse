@@ -26,6 +26,7 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
   let status: ResultOf<'housekeeping.status'>;
   let backups: ResultOf<'backup.list'>['items'];
   let encrypted: boolean | undefined;
+  let reflection: ResultOf<'reflection.status'> | null = null;
   try {
     const [s, h, b, info] = await Promise.all([api.settings({}), api.housekeepingStatus({}), api.listBackups({}),
       api.hello({ clientProtocol: PROTOCOL_VERSION }).catch(() => null)]);
@@ -33,6 +34,8 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     status = h;
     backups = b.items;
     encrypted = info?.encrypted;
+    // A service older than 1.5 does not know reflection.
+    if (s.items.some((i) => i.key === 'reflection.enabled')) reflection = await api.reflectionStatus({}).catch(() => null);
   } catch (error) {
     clear(container);
     container.append(alertBox(error));
@@ -187,6 +190,16 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
     number('associations.spreadFrom', 'How many top memories may bring neighbours', 0, 20),
     number('associations.fadeDays', 'Days for an unused association to lose most of its strength', 1, 3650)) : null;
 
+  const reflecting = current.has('reflection.enabled') ? el('section', { 'aria-labelledby': 'refl-title' },
+    el('h2', { id: 'refl-title' }, 'Reflection'),
+    el('p', { class: 'muted' }, 'While you are away, the app can look through its memories for lessons, connections and contradictions. Everything it finds is listed in Catch up, where you can undo it. A lesson or connection that nobody uses is put away again.'),
+    el('p', {}, 'Memories are sent to the model this app uses.'),
+    checkbox('reflection.enabled', 'Reflect while I am away'),
+    number('reflection.perDay', 'Most questions to the model per day', 1, 100),
+    reflection ? el('p', { class: 'muted' }, `${reflection.today} of ${reflection.perDay} today`) : null,
+    number('reflection.idleMinutes', 'Minutes you must be away before it starts', 1, 240),
+    number('reflection.keepDays', 'Days to keep a result nobody uses', 7, 365)) : null;
+
   clear(container);
   append(container,
     el('h2', {}, 'Settings'),
@@ -203,6 +216,7 @@ export async function renderSettings(container: HTMLElement, notice = ''): Promi
       kinds('retention.kinds', 'Kinds to archive'),
       number('events.compactRecallsAfterDays', 'Summarise recall events older than this many days (0 = never)', 0, 36500)),
     learning,
+    reflecting,
     el('section', { 'aria-labelledby': 'del-title' },
       el('h2', { id: 'del-title' }, 'Deletion'),
       el('div', { class: 'setting' }, deletionSwitch,

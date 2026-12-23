@@ -156,3 +156,12 @@ test('promotions and demotions read as sentences and open the lesson', async () 
   expect(opened).toEqual(['01MEM', '01MEM']);
   expect(root.textContent).toContain('Lesson promoted: deleted memory');
 });
+
+test('what reflection did is told in words', async () => {
+  const stored = ['lesson', 'skill', 'rule', 'connection', 'known', 'merged', 'waiting', 'new_thing'];
+  mockBridge({ 'events.list': { items: stored.map((s, i) => ev(`e${i}`, '2026-12-02T09:00:00.000Z', 'reflected', '01MEM', { stored: s })), nextCursor: null }, 'memory.list': { items: [mem], nextCursor: null } });
+  await renderTimeline(root, { onOpenMemory: () => {} });
+  expect([...root.querySelectorAll('.event button')].map((b) => b.textContent)).toEqual([
+    'Reflection: new lesson', 'Reflection: new skill', 'Reflection: proposed rule', 'Reflection: connected two memories', 'Reflection: more support',
+    'Reflection: merged two memories', 'Reflection: a question for you', 'Reflection']);
+});

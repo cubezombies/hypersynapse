@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { KINDS, STATUSES } from '@engram/protocol/constants';
+import { BRAIN_FLAGS, KINDS, STATUSES } from '@engram/protocol/constants';
 import { mockBridge, eventLog } from './fixtures.js';
 import { HOME, project, type Camera } from '../src/brain/camera.js';
 import { position } from '../src/brain/layout.js';
@@ -32,7 +32,7 @@ let spy: ReturnType<typeof mockBridge>;
 function page(p: any) {
   const rows = memories.map((m, i) => ({ ...m, seq: i + 1 })).filter((m) => (p.ids ? p.ids.includes(m.id) : (p.statuses ?? ['active', 'proposed']).includes(m.status)));
   return { kinds: [...KINDS], statuses: [...STATUSES], total: rows.length, next: null, columns: {
-    seq: rows.map((r) => r.seq), id: rows.map((r) => r.id), kind: rows.map((r) => KINDS.indexOf(r.kind as any)), status: rows.map((r) => STATUSES.indexOf(r.status as any)), flags: rows.map(() => 0),
+    seq: rows.map((r) => r.seq), id: rows.map((r) => r.id), kind: rows.map((r) => KINDS.indexOf(r.kind as any)), status: rows.map((r) => STATUSES.indexOf(r.status as any)), flags: rows.map((r) => (r.id === 'm29' ? BRAIN_FLAGS.reflected : 0)),
     createdAt: rows.map((r) => r.created), lastUsedAt: rows.map(() => null), recallCount: rows.map((r) => r.recalls) } };
 }
 const seed = (n: number, over: any = {}) => { memories = Array.from({ length: n }, (_, i) => ({ id: `m${i}`, kind: KINDS[i % 9], title: `Title ${i}`, recalls: i, created: NOW / 1000 - (n - i) * 86_400, status: 'active', ...over })); };
@@ -137,6 +137,8 @@ test('the keyboard turns, zooms, resets, lists what is in view and backs out', a
   const options = [...list.querySelectorAll('[role="option"]')];
   expect(options).toHaveLength(30);
   expect(options[0].textContent).toContain('Title 29'); // most used first
+  expect(options[0].textContent).toMatch(/, from reflection\)$/);
+  expect(options[1].textContent).not.toContain('reflection');
   await key('ArrowDown', list);
   expect(list.getAttribute('aria-activedescendant')).toBe(options[1].id);
   await key('Enter', list);

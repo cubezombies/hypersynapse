@@ -25,7 +25,7 @@ async function open(sections: any[], over: any = {}, table: any = {}) {
     'brain.titles': (p: any) => ({ items: p.ids.map((id: string) => ({ id, title: `Title ${id}` })) }),
     'housekeeping.undo': { restored: 2 }, 'rules.approve': { memory: {} }, 'rules.reject': { memory: {} }, ...table
   });
-  opts = { onOpen: vi.fn(), onHighlight: vi.fn(), onFly: vi.fn(), onChanged: vi.fn(), onCount: vi.fn(), readOnly: false, kindOf: () => 'lesson', ...over };
+  opts = { onOpen: vi.fn(), onHighlight: vi.fn(), onFly: vi.fn(), onChanged: vi.fn(), onCount: vi.fn(), readOnly: false, reflecting: false, kindOf: () => 'lesson', ...over };
   panel = createCatchUp(opts);
   document.body.replaceChildren(panel.element);
   await panel.refresh();
@@ -49,6 +49,15 @@ test('every kind of item has its sentence', () => {
   expect(say('archived', { count: 1 })).toBe('Archived 1 unused memory');
   expect(say('deleted', { count: 4, memoryIds: [] })).toBe('Deleted 4 long-unused memories');
   expect(say('something_new')).toBe('');
+  const two = { memoryIds: ['a', 'b'] };
+  expect(say('reflected_lesson')).toBe('New lesson: “Cache first”');
+  expect(say('reflected_skill')).toBe('New skill: “Cache first”');
+  expect(say('reflected_rule')).toBe('Proposed rule: “Cache first”');
+  expect(say('reflected_connection', two)).toBe('Connected: “Cache first” and “Ask”');
+  expect(say('reflected_known')).toBe('More support for: “Cache first”');
+  expect(say('reflected_merged', two)).toBe('Merged “Ask” into “Cache first”, which says the same');
+  expect(say('contradiction', two)).toBe('These two disagree: “Cache first” and “Ask”');
+  expect(say('merge_suggested', two)).toBe('Do these say the same? “Cache first” and “Ask”');
 });
 
 test('it shows what happened, in order, and counts what needs you', async () => {
@@ -260,4 +269,151 @@ test('several archived memories that the brain does not show are plain text, not
   known = true; // archived memories are being shown now
   await panel.refresh();
   expect(panel.element.querySelector('button.catch-item')).not.toBeNull();
+});
+
+// ---- reflection ----------------------------------------------------------------------------------
+const found = (type: string, id: string, over: any = {}, sessionId = 'S1') => {
+  const { reflection, ...rest } = over;
+  return item(type, { ...rest, reflection: { id, sessionId, finder: 'lessons', reason: `Reason ${id}`, sourceIds: ['x', 'y'], canUndo: true, ...reflection } });
+};
+const undone = { undone: 1, kept: [] };
+const rows = () => [...panel.element.querySelectorAll<HTMLElement>('li')];
+
+test('reflected shows what was made and why; one session has one Undo all', async () => {
+  await open([section('reflected', [found('reflected_lesson', 'R1'), found('reflected_connection', 'R2', { memoryIds: ['a', 'b'] }), found('reflected_merged', 'R3', { memoryIds: ['a', 'b'] })])], {}, { 'reflection.undo': { undone: 3, kept: [] } });
+  expect(panel.element.querySelector('h3')!.textContent).toBe('Reflected (3)');
+  expect(rows().map((r) => r.querySelector('.catch-reason')!.textContent)).toEqual(['Reason R1', 'Reason R2', 'Reason R3']);
+  expect([...panel.element.querySelectorAll('button')].filter((b) => b.textContent === 'Undo all')).toHaveLength(1);
+  expect(panel.element.querySelector('.catch-session time')).toBeNull();
+  result.sections = [];
+  await press('Undo all');
+  expect(calls('reflection.undo')).toEqual([{ sessionId: 'S1' }]);
+  expect(opts.onChanged).toHaveBeenCalledTimes(1);
+  expect(text()).toContain('Nothing new');
+});
+
+test('two sessions make two groups, each with its time and its own button', async () => {
+  await open([section('reflected', [found('reflected_lesson', 'R1', {}, 'S2'), found('reflected_skill', 'R2', { at: iso(3 * 3_600_000) }), found('reflected_known', 'R3', { at: iso(4 * 3_600_000) })])], {}, { 'reflection.undo': undone });
+  const groups = [...panel.element.querySelectorAll<HTMLElement>('.catch-session')];
+  expect(groups.map((g) => g.querySelectorAll('li').length)).toEqual([1, 2]);
+  expect(groups.map((g) => g.querySelector('time')!.getAttribute('datetime'))).toEqual([iso(), iso(3 * 3_600_000)]);
+  const buttons = groups.map((g) => byText(g, 'button', 'Undo all')!);
+  expect(buttons[0].getAttribute('aria-label')).toMatch(/^Undo all from \S+ \d/);
+  buttons[1].click();
+  await settle();
+  expect(calls('reflection.undo')).toEqual([{ sessionId: 'S1' }]);
+});
+
+test('pointing at what was reflected lights up its sources too, and a click flies to them all', async () => {
+  await open([section('reflected', [found('reflected_lesson', 'R1'), found('reflected_connection', 'R2', { memoryIds: ['a', 'b'], reflection: { sourceIds: ['a', 'b'] } })])]);
+  const [lesson, pair] = [...panel.element.querySelectorAll<HTMLButtonElement>('button.catch-item')];
+  lesson.dispatchEvent(new Event('pointerenter'));
+  expect(opts.onHighlight).toHaveBeenLastCalledWith(['a', 'x', 'y']);
+  lesson.click();
+  expect(opts.onFly).toHaveBeenLastCalledWith(['a', 'x', 'y']);
+  expect(opts.onOpen).toHaveBeenLastCalledWith('a');
+  pair.click();
+  expect(opts.onFly).toHaveBeenLastCalledWith(['a', 'b']);
+  expect(opts.onOpen).toHaveBeenCalledTimes(1);
+  byText(panel.element, 'button', 'Title b')!.click(); // each of the two can be read
+  expect(opts.onOpen).toHaveBeenLastCalledWith('b');
+});
+
+test.each([['edited', 'Kept: you edited it since.'], ['confirmed', 'Kept: you confirmed it since.'], ['proven', 'Kept: it has proved itself since.']])('undo leaves what is %s alone and says so', async (why, words) => {
+  await open([section('reflected', [found('reflected_lesson', 'R1')])], {}, { 'reflection.undo': { undone: 0, kept: [{ reflectionId: 'R1', why }] } });
+  result.sections = [section('reflected', [found('reflected_lesson', 'R1', { reflection: { canUndo: false } })])];
+  await press('Undo');
+  expect(calls('reflection.undo')).toEqual([{ reflectionId: 'R1' }]);
+  expect(rows()[0].textContent).toContain(words);
+  expect(byText(panel.element, 'button', 'Undo')).toBeNull();
+  expect(byText(panel.element, 'button', 'Undo all')).toBeNull(); // nothing left to take back
+  await panel.refresh();
+  expect(rows()[0].textContent).toContain(words);
+});
+
+test('a contradiction offers both, and neither', async () => {
+  const pair = (id: string) => found('contradiction', id, { memoryIds: ['a', 'b'] });
+  await open([section('needs_you', [pair('R1')])], {}, { 'reflection.resolve': { ok: true } });
+  expect(text()).toContain('These two disagree: “Title a” and “Title b”');
+  expect(text()).toContain('Reason R1');
+  await press('Keep “Title a”');
+  await press('Keep “Title b”');
+  await press('Both are right');
+  expect(calls('reflection.resolve')).toEqual([{ reflectionId: 'R1', keep: 'a' }, { reflectionId: 'R1', keep: 'b' }, { reflectionId: 'R1', keep: 'both' }]);
+  expect(byText(panel.element, 'button', 'Undo')).toBeNull();
+});
+
+test('a suggested merge keeps the one it names, or both', async () => {
+  await open([section('needs_you', [found('merge_suggested', 'R1', { memoryIds: ['a', 'b'], reflection: { keep: 'b' } })])], {}, { 'reflection.resolve': { ok: true } });
+  await press('Merge');
+  await press('Keep both');
+  expect(calls('reflection.resolve')).toEqual([{ reflectionId: 'R1', keep: 'b' }, { reflectionId: 'R1', keep: 'both' }]);
+});
+
+test('a read-only vault settles and undoes nothing', async () => {
+  await open([section('needs_you', [found('contradiction', 'R1', { memoryIds: ['a', 'b'] }), found('merge_suggested', 'R2', { memoryIds: ['a', 'b'], reflection: { keep: 'a' } })]), section('reflected', [found('reflected_lesson', 'R3')])], { readOnly: true });
+  for (const label of ['Keep “Title a”', 'Both are right', 'Merge', 'Keep both', 'Undo', 'Undo all']) expect((byText(panel.element, 'button', label) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('the focus stays on an undo while news comes in', async () => {
+  await open([section('reflected', [found('reflected_lesson', 'R1')])]);
+  const undo = byText(panel.element, 'button', 'Undo')!;
+  undo.focus();
+  result.sections = [section('reflected', [found('reflected_skill', 'R2', { memoryIds: ['b'] }), found('reflected_lesson', 'R1')])];
+  await panel.refresh();
+  expect(document.activeElement).toBe(undo);
+});
+
+test('titles and reasons are text, whatever they hold', async () => {
+  const nasty = '<img src=x onerror="alert(1)">';
+  await open([section('needs_you', [found('contradiction', 'R1', { memoryIds: ['a', 'b'], reflection: { reason: nasty } })]), section('reflected', [found('reflected_connection', 'R2', { memoryIds: ['a', 'b'], reflection: { reason: 'שלום' } })])], {},
+    { 'brain.titles': (p: any) => ({ items: p.ids.map((id: string) => ({ id, title: id === 'a' ? nasty : 'مرحبا' })) }) });
+  expect(panel.element.querySelector('img')).toBeNull();
+  expect(text()).toContain(`Keep “${nasty}”`);
+  for (const node of panel.element.querySelectorAll('.catch-item, .catch-reason, .catch-name')) expect(node.getAttribute('dir')).toBe('auto');
+});
+
+const status = (over: any = {}) => ({ enabled: true, running: false, today: 1, perDay: 10, sessionId: null, ...over });
+
+test('while it runs the panel says so once, and Stop ends it', async () => {
+  let now = status();
+  await open([], { reflecting: true }, { 'reflection.status': () => now, 'reflection.stop': () => { now = status(); return { stopped: true }; } });
+  const said = panel.element.querySelector('.catch-now [role="status"]')!;
+  await panel.look();
+  expect(said.textContent).toBe('');
+  expect(byText(panel.element, 'button', 'Stop')!.hidden).toBe(true);
+  now = status({ running: true, sessionId: 'S1' });
+  await panel.look();
+  expect(said.textContent).toBe('Reflecting now');
+  expect(byText(panel.element, 'button', 'Stop')!.hidden).toBe(false);
+  const changes = vi.fn();
+  const watch = new MutationObserver(changes);
+  watch.observe(said, { childList: true, characterData: true, subtree: true });
+  await panel.look();
+  await panel.look();
+  await settle();
+  expect(changes).not.toHaveBeenCalled(); // a screen reader hears it once
+  await press('Stop');
+  expect(calls('reflection.stop')).toEqual([{}]);
+  expect(said.textContent).toBe('');
+  expect(byText(panel.element, 'button', 'Stop')!.hidden).toBe(true);
+  watch.disconnect();
+});
+
+test('it is gone one look after the end, and one failed look changes nothing', async () => {
+  let answer: any = status({ running: true });
+  await open([], { reflecting: true }, { 'reflection.status': () => { if (!answer) throw new Error('busy'); return answer; } });
+  await panel.look();
+  answer = null;
+  await panel.look();
+  expect(text()).toContain('Reflecting now');
+  answer = status();
+  await panel.look();
+  expect(text()).not.toContain('Reflecting now');
+});
+
+test('a service without reflection is never asked about it', async () => {
+  await open([]);
+  await panel.look();
+  expect(calls('reflection.status')).toEqual([]);
 });

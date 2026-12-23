@@ -19,8 +19,8 @@ const HITS = 200;
 /** Changes come in bursts (an import, a sweep): look at Catch up again once they pause. */
 const SETTLE_MS = 1500;
 
-/** The brain needs protocol 1.4. Decided by version: some hosts drop error codes on the way. */
-const knowsBrain = (protocol: string) => { const [major, minor] = protocol.split('.').map(Number); return major === 1 && minor >= 4; };
+/** The brain needs protocol 1.4, reflection 1.5. Decided by version: some hosts drop error codes on the way. */
+const speaks = (protocol: string, least: number) => { const [major, minor] = protocol.split('.').map(Number); return major === 1 && minor >= least; };
 
 /** Start the UI. Without a host bridge it shows one message and does nothing else. Returns what ends it. */
 export async function boot(): Promise<() => void> {
@@ -168,6 +168,7 @@ export async function boot(): Promise<() => void> {
       const rows = snap.nodes.map((m) => {
         const row = el('button', { type: 'button', class: 'row' },
           el('span', { class: 'row-title', dir: 'auto' }, m.title),
+          el('span', m.fromReflection ? { class: 'badge' } : {}, m.fromReflection ? 'from reflection' : ''),
           el('span', { class: 'badge' }, m.kind ?? ''),
           el('span', { class: `badge status-${m.status}` }, m.status ?? ''),
           el('span', { class: 'muted' }, `conf ${(m.confidence ?? 0).toFixed(2)}`));
@@ -236,11 +237,13 @@ export async function boot(): Promise<() => void> {
 
   let readOnly = false;
   let known = false;
+  let reflecting = false;
   try {
     const info = await api.hello({ clientProtocol: PROTOCOL_VERSION });
     title.textContent = `Engram · ${info.appId}${info.readOnly ? ' · read-only' : ''}`;
     readOnly = info.readOnly;
-    known = knowsBrain(info.protocolVersion);
+    known = speaks(info.protocolVersion, 4);
+    reflecting = speaks(info.protocolVersion, 5);
     if (!known) notice = TOO_OLD;
   } catch (error) {
     notice = String((error as Error)?.message ?? error);
@@ -269,6 +272,7 @@ export async function boot(): Promise<() => void> {
   });
   catchUp = createCatchUp({
     readOnly,
+    reflecting,
     onOpen: openMemory,
     // Items fade out under the pointer when the panel changes; only what is on show may steer the brain.
     onHighlight: (ids) => { if (panel === 'catchup') brain?.highlight(ids); },
@@ -281,6 +285,7 @@ export async function boot(): Promise<() => void> {
     },
     kindOf: (id) => { const d = brain!.source.data; const i = d.index.get(id); return i === undefined ? undefined : d.kinds[d.kind[i]]; }
   });
+  brain.source.onLook(() => void catchUp?.look());
   brain.source.on((c) => {
     if (c.type === 'loaded') {
       void catchUp?.refresh(); // now the kinds of its items are known
