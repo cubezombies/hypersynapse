@@ -70,7 +70,7 @@ test('the service runs housekeeping after hello', async () => {
   for (let i = 0; i < 20; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'memory.get', params: { id: '01OLDEPISODE' } }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'shutdown', params: {} }));
-  const r = await runPaced(['--vault', vault, '--app', 'vy'], lines, 100);
+  const r = await runAfterFirstReply(['--vault', vault, '--app', 'vy'], lines, 100);
   const responses = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
   expect(responses.some((x) => x.id >= 100 && x.result?.lastRun?.archived === 1)).toBe(true);
   expect(responses.find((x) => x.id === 2).result.status).toBe('archived');
@@ -96,18 +96,6 @@ test('host defaults sent right after hello apply before the first sweep', async 
   expect(responses.some((x) => x.id >= 100 && x.result?.lastRun)).toBe(true);
   expect(responses.find((x) => x.id === 3).result.status).toBe('active');
 }, 60000);
-
-function runPaced(args: string[], lines: string[], gapMs: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((done) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', MAIN, ...args], { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
-    child.on('exit', (code) => done({ code, stdout, stderr }));
-    lines.forEach((line, i) => setTimeout(() => child.stdin.write(line + '\n'), i * gapMs));
-  });
-}
 
 /** Like a real client: send the first line, wait for its answer, then send the rest paced. */
 function runAfterFirstReply(args: string[], lines: string[], gapMs: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
