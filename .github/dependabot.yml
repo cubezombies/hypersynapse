@@ -1,0 +1,8 @@
+# Security updates come at once, whatever this says. This keeps the pinned build actions current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
