@@ -1,4 +1,5 @@
 import { associationsOf, fadedStrength } from '../learning/associations.js';
+import { ON_TRIAL_SQL } from '../reflection/labels.js';
 import { getSetting } from '../settings/settings.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
@@ -8,6 +9,8 @@ const FOLLOWED = ['learned_from', 'derived_from', 'part_of', 'about', 'related']
 const PER_SOURCE = 10;
 /** Most rows looked at per source, link type and direction to find them, the newest first: a hub cannot slow recall. */
 const SCAN = 50;
+/** What a link made by reflection passes on until its two ends have helped together. */
+const ON_TRIAL = 0.5;
 
 /**
  * One step of association from the memories a query reached to their active neighbours (in `kinds`, if given;
@@ -24,20 +27,23 @@ export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>, 
   const usableRow = db.prepare(`SELECT 1 FROM memories WHERE id = ? AND status = 'active' AND kind != 'rule'
     ${kinds.length ? `AND kind IN (${kinds.map(() => '?').join(', ')})` : ''}`);
   const usable = (id: string) => usableRow.get(id, ...kinds) !== undefined;
-  const outgoing = db.prepare('SELECT to_id AS id FROM links WHERE from_id = ? AND type = ? ORDER BY rowid DESC LIMIT ?');
-  const incoming = db.prepare('SELECT from_id AS id FROM links WHERE to_id = ? AND type = ? ORDER BY rowid DESC LIMIT ?');
+  const outgoing = db.prepare(`SELECT l.to_id AS id, ${ON_TRIAL_SQL} AS trial FROM links l WHERE l.from_id = ? AND l.type = ? ORDER BY l.rowid DESC LIMIT ?`);
+  const incoming = db.prepare(`SELECT l.from_id AS id, ${ON_TRIAL_SQL} AS trial FROM links l WHERE l.to_id = ? AND l.type = ? ORDER BY l.rowid DESC LIMIT ?`);
   for (const source of sources) {
     const reach = (id: string, strength: number) => {
       const score = source.score * strength * factor;
       if (score > (found.get(id)?.score ?? 0)) found.set(id, { score, via: source.id });
     };
 
+    const proven = new Set<string>(); // joined by at least one link that is not on trial
     // One of each type in turn, so many links of one type leave room for the others.
     const byType = FOLLOWED.map((type) => {
       const ids = new Set<string>();
       for (const direction of [outgoing, incoming]) {
-        for (const r of direction.all(source.id, type, SCAN) as Array<{ id: string }>) {
-          if (ids.size < PER_SOURCE && usable(r.id)) ids.add(r.id);
+        for (const r of direction.all(source.id, type, SCAN) as Array<{ id: string; trial: number }>) {
+          if (ids.size >= PER_SOURCE || !usable(r.id)) continue;
+          ids.add(r.id);
+          if (!r.trial) proven.add(r.id);
         }
       }
       return [...ids];
@@ -46,7 +52,7 @@ export function spread(ctx: Ctx, sources: Array<{ id: string; score: number }>, 
     for (let turn = 0; turn < PER_SOURCE; turn += 1) {
       for (const ids of byType) if (turn < ids.length && linked.size < PER_SOURCE) linked.add(ids[turn]);
     }
-    for (const id of linked) reach(id, 1);
+    for (const id of linked) reach(id, proven.has(id) ? 1 : ON_TRIAL);
 
     // The strongest as they stand today: an old strong pair may have faded below a fresh one.
     associationsOf(db, source.id, SCAN)

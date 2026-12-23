@@ -27,7 +27,7 @@ function timedBatch(ctx: Ctx, ids: string[], fn: (id: string) => void): string[]
   return done;
 }
 
-function recordSweep(ctx: Ctx, kind: 'archive' | 'delete', ids: string[], now: Date): string {
+export function recordSweep(ctx: Ctx, kind: 'archive' | 'delete', ids: string[], now: Date): string {
   const sweepId = newId();
   const data = { sweepId, kind, count: ids.length, ids };
   tx(ctx.db, () => {

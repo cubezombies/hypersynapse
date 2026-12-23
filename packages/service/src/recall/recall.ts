@@ -9,6 +9,7 @@ import { creditLesson } from '../learning/lessons.js';
 import { learnTogether } from '../learning/associations.js';
 import { provenLessons } from '../learning/state.js';
 import { reflectedAmong } from '../reflection/labels.js';
+import { settleTrials } from '../reflection/tidy.js';
 import { getSetting } from '../settings/settings.js';
 import { spread } from './spread.js';
 import { directScore, effectiveWeights, type Why } from './score.js';
@@ -183,6 +184,7 @@ export function recallFeedback(ctx: Ctx, { memoryIds, helpful }: ParamsOf<'recal
       if (changed) creditLesson(ctx, id, helpful ? 1 : -1);
     }
     learnTogether(ctx, memoryIds, helpful);
+    if (helpful) settleTrials(ctx, memoryIds);
     markUsed(ctx.db, new Set(memoryIds), ctx.now());
     return { updated };
   });

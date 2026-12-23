@@ -1015,6 +1015,26 @@ Result:
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
     },
+    "reflections": {
+      "type": "object",
+      "properties": {
+        "archived": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "unlinked": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "archived",
+        "unlinked"
+      ],
+      "additionalProperties": false
+    },
     "warnings": {
       "type": "array",
       "items": {
@@ -1123,6 +1143,26 @@ Result:
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
+            },
+            "reflections": {
+              "type": "object",
+              "properties": {
+                "archived": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unlinked": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "archived",
+                "unlinked"
+              ],
+              "additionalProperties": false
             },
             "warnings": {
               "type": "array",

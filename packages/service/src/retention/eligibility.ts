@@ -1,5 +1,6 @@
 import type { Db } from '../store/sqlite.js';
 import { PROTECTED_KINDS } from '@engram/protocol';
+import { ON_TRIAL_SQL } from '../reflection/labels.js';
 import { getSetting } from '../settings/settings.js';
 
 const DAY_MS = 86_400_000;
@@ -11,7 +12,7 @@ const PROTECTED_SQL = `(
   m.kind IN (${PROTECTED}) OR m.origin = 'user' OR m.trust = 'trusted'
   OR EXISTS (
     SELECT 1 FROM links l JOIN memories s ON s.id = l.from_id
-    WHERE l.to_id = m.id AND l.type NOT IN ('derived_from', 'learned_from')
+    WHERE l.to_id = m.id AND l.type NOT IN ('derived_from', 'learned_from') AND NOT ${ON_TRIAL_SQL}
       AND (s.kind IN (${PROTECTED}) OR s.origin = 'user' OR s.trust = 'trusted')
   )
 )`;

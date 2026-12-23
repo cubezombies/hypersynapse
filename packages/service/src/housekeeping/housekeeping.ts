@@ -1,4 +1,5 @@
 import { readMeta, writeMeta } from '../store/db.js';
+import { tidyReflections } from '../reflection/tidy.js';
 import { getSetting } from '../settings/settings.js';
 import { takeBackup, backupDue, rotateBackups, SCHEDULE_SLACK_MS } from '../backup/backups.js';
 import { serialized } from './flight.js';
@@ -19,6 +20,7 @@ export interface HousekeepingResult {
   deleted: number;
   compactedDays: number;
   promoted?: number;
+  reflections?: { archived: number; unlinked: number };
   warnings: string[];
 }
 
@@ -66,6 +68,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
     const checkpointer = ctx.vault ? startCheckpointer(ctx.db, ctx.vault.path, { key: ctx.vault.key }) : null;
     try {
       await step('archive', async () => { result.archived = (await runArchiveSweep(ctx, now)).archived; });
+      await step('reflection', async () => { result.reflections = await tidyReflections(ctx, now); });
       await step('delete', async () => { result.deleted = (await runDeletionSweep(ctx, now)).deleted; });
       await step('compact', async () => { result.compactedDays = (await compactRecalls(ctx, now)).days; });
       await step('learning', () => { result.promoted = promoteWaiting(ctx); pruneAssociations(ctx); });

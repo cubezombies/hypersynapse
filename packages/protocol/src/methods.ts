@@ -196,6 +196,8 @@ export const HousekeepingResultSchema = z.object({
   compactedDays: z.number().int(),
   /** Lessons promoted by this run (absent in results stored before 1.2.0). */
   promoted: z.number().int().optional(),
+  /** What reflection made and nobody used: memories archived, connections removed (absent before 1.5.0). */
+  reflections: z.object({ archived: z.number().int(), unlinked: z.number().int() }).optional(),
   warnings: z.array(z.string())
 });
 
