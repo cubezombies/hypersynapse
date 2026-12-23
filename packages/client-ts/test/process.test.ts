@@ -1,5 +1,5 @@
 import { test, expect, afterEach } from 'vitest';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, writeFileSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { VaultProcess } from '../src/process.js';
 
@@ -41,3 +41,57 @@ test('a call made while a restarted child crashes in startup waits for the next 
   // Run 2 crashes during startup; the supervisor restarts again, and this call is answered by run 3.
   expect(await p.call('ping', {})).toEqual({ run: 2 });
 });
+
+test('a call waits through a repair longer than its timeout, and onRepair hears of it', async () => {
+  const heard: string[] = [];
+  const p = make(['ok'], { requestTimeoutMs: 700, onRepair: (s: string) => { heard.push(s); throw new Error('the app has a bug'); } });
+  await p.start();
+  const [repaired, other] = await Promise.all([p.call('repair', { ms: 1500 }), until(() => heard.length === 1).then(() => p.call('ping', {}))]);
+  expect([repaired, other, heard]).toEqual([{ run: 0 }, { run: 0 }, ['started', 'finished']]);
+  // The clocks run again afterwards.
+  await expect(p.call('repair', { ms: 1, mute: true })).rejects.toMatchObject({ data: { reason: 'timeout' } });
+});
+
+test('the first hello waits through a repair too', async () => {
+  const heard: string[] = [];
+  const p = make(['repairs'], { requestTimeoutMs: 1000, onRepair: (s: string) => heard.push(s) });
+  await p.start();
+  expect([await p.call('ping', {}), heard]).toEqual([{ run: 0 }, ['started', 'finished']]);
+});
+
+test('a service that ends during a repair fails its calls at once, and the repair is over for the app', async () => {
+  const heard: string[] = [];
+  const p = make(['ok'], { onRepair: (s: string) => heard.push(s) });
+  await p.start();
+  await expect(p.call('repair', { ms: 100, die: true })).rejects.toMatchObject({ data: { reason: 'service exited' } });
+  expect(heard).toEqual(['started', 'finished']);
+  expect(await p.call('ping', {})).toEqual({ run: 1 });
+});
+
+test('closing or a crash during a repair: the next start has every memory', async () => {
+  const dir = join(ROOT, 'tmp', `proc-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  mkdirSync(dir, { recursive: true });
+  const vaultPath = join(dir, 'vault.db');
+  const real = (extra: Record<string, unknown> = {}) => {
+    const p = new VaultProcess({ command: process.execPath, args: ['--import', 'tsx', join(ROOT, 'packages', 'service', 'src', 'main.ts')], vaultPath, appId: 'test', ...extra });
+    procs.push(p);
+    return p;
+  };
+  let p = real();
+  await p.start();
+  await Promise.all(Array.from({ length: 300 }, (_, i) => p.call('memory.write', { kind: 'knowledge', title: `note ${i}`, body: 'b '.repeat(400), origin: 'user', trust: 'trusted' })));
+  await p.close();
+  for (const stop of ['close', 'kill'] as const) {
+    const file = openSync(vaultPath, 'r+');
+    writeSync(file, Buffer.alloc(4096), 0, 4096, 0);
+    closeSync(file);
+    p = real({ onRepair: (s: string) => { if (s === 'started') void (stop === 'close' ? p.close() : process.kill(p.pid()!, 'SIGKILL')); } });
+    await p.start().catch(() => {});
+    await p.close();
+    p = real();
+    await p.start();
+    const { items } = (await p.call('memory.list', { limit: 500 })) as { items: Array<{ title: string }> };
+    expect([stop, new Set(items.map((m) => m.title)).size]).toEqual([stop, 300]);
+    await p.close();
+  }
+}, 60_000);

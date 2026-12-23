@@ -14,6 +14,7 @@ from .errors import ERROR_CODES, LINE_MAX_BYTES, PROTOCOL_VERSION, VaultError
 
 Key = Union[bytes, bytearray, memoryview, str]
 _WINDOW = 60.0  # restarts are counted within this many seconds
+_REPAIR_MOST = 900.0  # a repair of the vault that takes longer than this many seconds no longer holds up a timeout
 _HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -56,11 +57,15 @@ class _Waiter:
 class _Child:
     """One running service: a thread writes to it, one reads its answers and one its log."""
 
-    def __init__(self, process: subprocess.Popen, log: Callable[[str], None], ended: Callable[["_Child"], None]) -> None:
+    def __init__(self, process: subprocess.Popen, log: Callable[[str], None], ended: Callable[["_Child"], None],
+                 repair: Callable[[str], None]) -> None:
         self.process = process
         self.gone = False
         self._log = log
         self._ended = ended
+        self._on_repair = repair
+        self._repair_began: float | None = None
+        self._repair_ended: float | None = 0.0  # None while it repairs its vault
         self._lock = threading.Lock()
         self._next_id = 1
         self._pending: dict[int, _Waiter] = {}
@@ -90,7 +95,10 @@ class _Child:
             self._pending[number] = waiter
         try:
             self.send(line)
-            if not waiter.done.wait(timeout):
+            began = time.monotonic()
+            while not waiter.done.wait(self.patience(began, timeout)):
+                if self.patience(began, timeout) > 0:
+                    continue
                 raise _internal(f"{method} timed out after {timeout:g} s", "timeout")
         finally:
             with self._lock:
@@ -98,6 +106,26 @@ class _Child:
         if waiter.error:
             raise waiter.error
         return waiter.result
+
+    def patience(self, began: float, timeout: float) -> float:
+        """How long to wait before looking again, or 0 when a wait that began then is over. A repair stops the clock."""
+        now = time.monotonic()
+        started, ended = self._repair_began, self._repair_ended
+        if started is not None:
+            most = started + _REPAIR_MOST
+            if ended is None and now < most:
+                return min(1.0, most - now)
+            began = max(began, most if ended is None else min(ended, most))
+        return max(0.0, began + timeout - now)
+
+    def _repairing(self, now: bool) -> None:
+        if now == (self._repair_ended is None):
+            return
+        if now:
+            self._repair_began, self._repair_ended = time.monotonic(), None
+        else:
+            self._repair_ended = time.monotonic()
+        self._on_repair("started" if now else "finished")
 
     def kill(self) -> None:
         try:
@@ -147,6 +175,7 @@ class _Child:
         for waiter in left:
             waiter.error = self._why()
             waiter.done.set()
+        self._repairing(False)
         self._ended(self)
 
     def _take(self, message: dict[str, Any]) -> None:
@@ -154,6 +183,10 @@ class _Child:
         if isinstance(fatal, dict):
             self._fatal = VaultError(fatal.get("code", ERROR_CODES["INTERNAL"]), fatal.get("message", "the service could not open the vault"))
             self.kill()  # nothing will ever talk to it; the end of its output fails whoever waits
+            return
+        if message.get("method") == "repair" and "id" not in message:
+            params = message.get("params")
+            self._repairing(isinstance(params, dict) and params.get("state") == "started")
             return
         number = message.get("id")
         if type(number) is not int:
@@ -177,12 +210,14 @@ class VaultProcess:
     service's standard input. A lost key cannot be recovered.
     `defaults` are the app's defaults for this vault's settings; they never replace a value the user chose.
     `on_log` gets the service's log lines, one at a time, on a thread of its own.
+    `on_repair` hears "started" when the vault was damaged and is being repaired, which can take minutes for a large one, and
+    "finished" when that is over, whether or not it worked. Calls wait meanwhile and do not time out. Same thread as `on_log`.
     """
 
     def __init__(self, *, command: str | os.PathLike, args: Sequence[str] = (), vault_path: str | os.PathLike, app_id: str,
                  key: Key | None = None, request_timeout: float = 30.0, max_restarts: int = 3,
                  on_log: Callable[[str], None] | None = None, defaults: Mapping[str, Any] | None = None,
-                 cwd: str | os.PathLike | None = None) -> None:
+                 cwd: str | os.PathLike | None = None, on_repair: Callable[[str], None] | None = None) -> None:
         secret = key_hex(key)
         # Absolute, because `cwd` would change what a relative path means.
         self._command = [os.fspath(command), *args, "--vault", os.path.abspath(os.fspath(vault_path)), "--app", app_id,
@@ -197,11 +232,13 @@ class VaultProcess:
         self._state = "new"  # new, starting, ready, restarting, down or closed
         self._child: _Child | None = None
         self._restarts: list[float] = []
-        self._logs: queue.SimpleQueue[str | None] | None = None
+        self._logs: queue.SimpleQueue[tuple[Callable[[str], None], str] | None] | None = None
+        self._on_log = on_log
+        self._on_repair = on_repair
         self._log_thread: threading.Thread | None = None
-        if on_log:
+        if on_log or on_repair:
             self._logs = queue.SimpleQueue()
-            self._log_thread = threading.Thread(target=self._deliver_logs, args=(on_log,), name="hypersynapse-on-log", daemon=True)
+            self._log_thread = threading.Thread(target=self._deliver_logs, name="hypersynapse-on-log", daemon=True)
         self.info: dict[str, Any] = {}
 
     def start(self) -> None:
@@ -231,8 +268,10 @@ class VaultProcess:
     def call(self, method: str, params: Mapping[str, Any] | None = None) -> Any:
         """Send one request and return its result. While the service restarts, this waits for it."""
         with self._changed:
-            waited = self._changed.wait_for(lambda: self._state not in ("starting", "restarting"), self._timeout)
-            if not waited:
+            began = time.monotonic()
+            while not self._changed.wait_for(lambda: self._state not in ("starting", "restarting"), self._patience(began)):
+                if self._patience(began) > 0:
+                    continue
                 raise _internal(f"{method} timed out after {self._timeout:g} s", "timeout")
             if self._state == "closed":
                 raise _internal("the vault is closed", "closed")
@@ -262,13 +301,21 @@ class VaultProcess:
                 self._log_thread.join(1)
 
     def _log(self, line: str) -> None:
-        if self._logs:
-            self._logs.put(line)
+        if self._on_log:
+            self._logs.put((self._on_log, line))
 
-    def _deliver_logs(self, on_log: Callable[[str], None]) -> None:
-        while (line := self._logs.get()) is not None:
+    def _repair(self, state: str) -> None:
+        if self._on_repair:
+            self._logs.put((self._on_repair, state))
+
+    def _patience(self, began: float) -> float:
+        child = self._child
+        return child.patience(began, self._timeout) if child else max(0.0, began + self._timeout - time.monotonic())
+
+    def _deliver_logs(self) -> None:
+        while (item := self._logs.get()) is not None:
             try:
-                on_log(line)
+                item[0](item[1])
             except Exception:  # the app's own trouble: it must not end the vault
                 pass
 
@@ -279,7 +326,7 @@ class VaultProcess:
                                        cwd=self._cwd, creationflags=_HIDDEN)
         except (OSError, ValueError) as error:
             raise _internal(f"the service could not be started: {error}", "spawn failed") from None
-        child = _Child(process, self._log, self._on_end)
+        child = _Child(process, self._log, self._on_end, self._repair)
         try:
             child.run()
             with self._changed:

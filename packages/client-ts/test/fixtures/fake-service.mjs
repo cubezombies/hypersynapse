@@ -1,6 +1,8 @@
 // A stand-in service for supervision tests. Behaviour per run comes from --vault <plan.json>:
 // { "runs": ["ok" | "crash" | "silent", ...] }, with the run number kept in <plan.json>.n.
-// ok: answers hello and ping, exits on boom. crash: exits at once. silent: never answers.
+// ok: answers hello and ping, exits on boom, and on repair says it is repairing for `ms` before it answers (`die`: exits instead).
+// repairs: the same for 1500 ms before the hello.
+// crash: exits at once. silent: never answers.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -16,7 +18,20 @@ const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 createInterface({ input: process.stdin }).on('line', (line) => {
   if (mode === 'silent') return;
   const req = JSON.parse(line);
-  if (req.method === 'hello') send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: '1.0.0', appId: 'test', run: n } });
+  if (req.method === 'hello' && mode === 'repairs') {
+    send({ jsonrpc: '2.0', method: 'repair', params: { state: 'started' } });
+    setTimeout(() => {
+      send({ jsonrpc: '2.0', method: 'repair', params: { state: 'finished' } });
+      send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: '1.0.0', appId: 'test', run: n } });
+    }, 1500);
+  } else if (req.method === 'repair') {
+    send({ jsonrpc: '2.0', method: 'repair', params: { state: 'started' } });
+    setTimeout(() => {
+      if (req.params.die) process.exit(1);
+      send({ jsonrpc: '2.0', method: 'repair', params: { state: 'finished' } });
+      if (!req.params.mute) send({ jsonrpc: '2.0', id: req.id, result: { run: n } });
+    }, req.params.ms);
+  } else if (req.method === 'hello') send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: '1.0.0', appId: 'test', run: n } });
   else if (req.method === 'ping') send({ jsonrpc: '2.0', id: req.id, result: { run: n } });
   else if (req.method === 'boom') process.exit(1);
 });

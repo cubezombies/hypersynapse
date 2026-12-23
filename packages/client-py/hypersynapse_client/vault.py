@@ -175,10 +175,10 @@ class Vault:
 def create_vault(*, command: str | os.PathLike, args: Sequence[str] = (), vault_path: str | os.PathLike, app_id: str,
                  key: Key | None = None, request_timeout: float = 30.0, max_restarts: int = 3,
                  on_log: Callable[[str], None] | None = None, defaults: Mapping[str, Any] | None = None,
-                 cwd: str | os.PathLike | None = None) -> Vault:
+                 cwd: str | os.PathLike | None = None, on_repair: Callable[[str], None] | None = None) -> Vault:
     """Open a vault, creating it when there is none. `command` is the HyperSynapse service. See `VaultProcess` for the rest."""
     process = VaultProcess(command=command, args=args, vault_path=vault_path, app_id=app_id, key=key, request_timeout=request_timeout,
-                           max_restarts=max_restarts, on_log=on_log, defaults=defaults, cwd=cwd)
+                           max_restarts=max_restarts, on_log=on_log, defaults=defaults, cwd=cwd, on_repair=on_repair)
     try:
         process.start()
     except BaseException:

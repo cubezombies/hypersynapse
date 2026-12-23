@@ -18,6 +18,11 @@ export interface VaultProcessOptions {
   maxRestarts?: number;
   onLog?: (line: string) => void;
   /**
+   * The vault was damaged and is being repaired, which can take minutes for a large one: calls wait, and do not time out.
+   * `finished` follows whether or not it worked; `userApi.healthStatus` says what was kept and what was lost.
+   */
+  onRepair?: (state: 'started' | 'finished') => void;
+  /**
    * The host's defaults for this vault's settings, sent after every hello (start and restart). They replace
    * earlier host defaults but never a value the user chose.
    */
@@ -70,6 +75,13 @@ export class VaultProcess {
 
     return new Promise<void>((resolve, reject) => {
       let settled = false;
+      let repairing = false;
+      const repair = (now: boolean) => {
+        if (now === repairing) return;
+        repairing = now;
+        if (now) rpc.pause(); else rpc.resume();
+        try { this.opts.onRepair?.(now ? 'started' : 'finished'); } catch (error) { onLog?.(`[client] onRepair failed: ${String(error)}`); }
+      };
       let buffer = '';
       const fail = (error: VaultError) => {
         if (settled) return;
@@ -103,6 +115,10 @@ export class VaultProcess {
             fail(new VaultError(msg.fatal.code ?? ERROR_CODES.INTERNAL, msg.fatal.message ?? 'the service could not open the vault'));
             continue;
           }
+          if (msg?.method === 'repair' && msg.id === undefined) {
+            repair(msg.params?.state === 'started');
+            continue;
+          }
           rpc.handle(msg);
         }
       });
@@ -112,6 +128,7 @@ export class VaultProcess {
       child.on('exit', (code) => {
         rpc.failAll(() => new VaultError(ERROR_CODES.INTERNAL, 'the vault service exited', { reason: 'service exited', code }));
         fail(new VaultError(ERROR_CODES.INTERNAL, 'the vault service exited during startup', { reason: 'service exited', code }));
+        repair(false);
         if (this.child === child) this.onExit();
       });
 

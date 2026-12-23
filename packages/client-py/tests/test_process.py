@@ -6,6 +6,7 @@ import textwrap
 import threading
 import time
 import unittest
+from unittest import mock
 
 from hypersynapse_client import VaultError, VaultProcess
 from hypersynapse_client.process import key_hex
@@ -202,3 +203,71 @@ class Supervision(Base):
         start = time.monotonic()
         self.raises(lambda: p.call("ping"), reason="service down")
         self.assertLess(time.monotonic() - start, 2)
+
+
+class Repairs(Base):
+    def test_a_call_waits_through_a_repair(self):
+        heard = []
+
+        def on_repair(state):
+            heard.append(state)
+            raise RuntimeError("the app has a bug")
+
+        p = self.fake(["ok"], request_timeout=0.7, on_repair=on_repair)
+        p.start()
+        other = []
+        aside = threading.Thread(target=lambda: wait_until(lambda: heard) and other.append(p.call("ping")))
+        aside.start()
+        self.assertEqual(p.call("repair", {"ms": 1500}), {"run": 0})
+        aside.join()
+        self.assertEqual(other, [{"run": 0}])
+        self.assertTrue(wait_until(lambda: heard == ["started", "finished"]))
+        self.raises(lambda: p.call("repair", {"ms": 1, "mute": True}), reason="timeout")
+
+    def test_the_first_hello_waits_and_so_do_calls_made_meanwhile(self):
+        p = self.fake(["ok", "repairs"], request_timeout=1.0)
+        p.start()
+        self.raises(lambda: p.call("boom"), reason="service exited")
+        self.assertEqual(p.call("ping"), {"run": 1})
+        self.fake(["repairs"], request_timeout=1.0).start()
+
+    def test_a_service_that_ends_during_a_repair_fails_its_calls_at_once(self):
+        heard = []
+        p = self.fake(["ok"], on_repair=heard.append)
+        p.start()
+        self.raises(lambda: p.call("repair", {"ms": 100, "die": True}), reason="service exited")
+        self.assertTrue(wait_until(lambda: heard == ["started", "finished"]))
+        self.assertEqual(p.call("ping"), {"run": 1})
+
+    def test_a_repair_that_never_ends_stops_the_clock_for_a_while_only(self):
+        with mock.patch("hypersynapse_client.process._REPAIR_MOST", 1.0):
+            p = self.fake(["ok"], request_timeout=0.5)
+            p.start()
+            start = time.monotonic()
+            self.raises(lambda: p.call("repair", {"ms": 60_000}), reason="timeout")
+            self.assertGreater(time.monotonic() - start, 1.4)
+
+    def test_closing_during_a_repair_loses_nothing(self):
+        path = fresh_dir("repair") / "vault.db"
+        p = self.real(path=path)
+        for i in range(200):
+            p.call("memory.write", {"kind": "knowledge", "title": f"note {i}", "body": "b " * 400, "origin": "user", "trust": "trusted"})
+        p.close()
+        with open(path, "r+b") as file:
+            file.write(bytes(4096))
+        started = threading.Event()
+        p = self.make(**SERVICE, vault_path=path, on_repair=lambda _: started.set())
+        opening = threading.Thread(target=lambda: self._try(p.start))
+        opening.start()
+        self.assertTrue(started.wait(20))
+        p.close()
+        opening.join()
+        p = self.real(path=path)
+        self.assertEqual(len({m["title"] for m in p.call("memory.list", {"limit": 500})["items"]}), 200)
+
+    @staticmethod
+    def _try(call):
+        try:
+            call()
+        except VaultError:
+            pass
