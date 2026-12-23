@@ -181,7 +181,7 @@ class _Child:
     def _take(self, message: dict[str, Any]) -> None:
         fatal = message.get("fatal")
         if isinstance(fatal, dict):
-            self._fatal = VaultError(fatal.get("code", ERROR_CODES["INTERNAL"]), fatal.get("message", "the service could not open the vault"))
+            self._fatal = VaultError(fatal.get("code", ERROR_CODES["INTERNAL"]), fatal.get("message", "the service could not open the vault"), fatal.get("data"))
             self.kill()  # nothing will ever talk to it; the end of its output fails whoever waits
             return
         if message.get("method") == "repair" and "id" not in message:

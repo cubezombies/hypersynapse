@@ -1,5 +1,5 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dropHead, keepHead } from './head.js';
+import { headPath, keepHead } from './head.js';
 import { basename, dirname, join } from 'node:path';
 
 /** The file that waits to take the vault's place. One found without a note is a leftover. */
@@ -47,19 +47,25 @@ const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(
 class Stuck extends Error {}
 
 type Rename = (from: string, to: string) => void;
+type Remove = (path: string) => void;
+const PATIENCE_MS = 5000;
 
 /** On Windows a virus scanner or a backup program can hold a file for a moment. */
-function patient(rename: Rename, waitMs: number): Rename {
-  return (from, to) => {
+function patient<A extends string[]>(act: (...paths: A) => void, waitMs = PATIENCE_MS): (...paths: A) => void {
+  return (...paths) => {
     const end = Date.now() + waitMs;
     for (;;) {
-      try { return rename(from, to); } catch (error) {
-        if (!HELD.has((error as NodeJS.ErrnoException).code ?? '') || Date.now() >= end) throw error;
+      try { return act(...paths); } catch (error) {
+        if (!isHeld(error) || Date.now() >= end) throw error;
         sleep(50);
       }
     }
   };
 }
+
+const removeFile: Remove = (path) => rmSync(path, { force: true });
+/** Whether an error means that another program has the file. */
+export const isHeld = (error: unknown) => HELD.has((error as NodeJS.ErrnoException)?.code ?? '');
 
 function flush(path: string): void {
   const fd = openSync(path, 'r+');
@@ -82,7 +88,7 @@ export function dropFresh(vaultPath: string): void {
 }
 
 /** Move the vault and its write log aside. Undone if any part of it cannot be moved; `Stuck` if that fails too. */
-function setAside(vaultPath: string, damagedFile: string, rename: Rename): () => void {
+function setAside(vaultPath: string, damagedFile: string, rename: Rename, remove: Remove): () => void {
   const target = join(damagedDir(vaultPath), damagedFile);
   mkdirSync(dirname(target), { recursive: true });
   const moved: Array<[string, string]> = [];
@@ -95,7 +101,7 @@ function setAside(vaultPath: string, damagedFile: string, rename: Rename): () =>
       rename(vaultPath + suffix, target + suffix);
       moved.push([vaultPath + suffix, target + suffix]);
     }
-    rmSync(`${vaultPath}-shm`, { force: true });
+    remove(`${vaultPath}-shm`);
   } catch (error) {
     undo();
     throw error;
@@ -109,10 +115,11 @@ function setAside(vaultPath: string, damagedFile: string, rename: Rename): () =>
  * after a crash `finishSwap` completes it and no start ever finds the vault missing. A failure puts everything back.
  */
 export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
-  damagedFile?: string; onStep?: (step: SwapStep) => void; rename?: Rename; waitMs?: number;
+  damagedFile?: string; onStep?: (step: SwapStep) => void; rename?: Rename; remove?: Remove; waitMs?: number;
 } = {}): { damagedFile: string } {
   const damagedFile = o.damagedFile ?? nextDamagedName(vaultPath, now);
-  const rename = patient(o.rename ?? renameSync, o.waitMs ?? 5000);
+  const rename = patient(o.rename ?? renameSync, o.waitMs);
+  const remove = patient(o.remove ?? removeFile, o.waitMs);
   flush(fresh);
   const note = notePath(vaultPath);
   writeFileSync(note, JSON.stringify({ damagedFile }), { flush: true });
@@ -121,9 +128,9 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
 
   let undo: (() => void) | null = null;
   try {
-    undo = setAside(vaultPath, damagedFile, rename);
+    undo = setAside(vaultPath, damagedFile, rename, remove);
   } catch (error) {
-    if (!(error instanceof Stuck)) rmSync(note, { force: true });
+    if (!(error instanceof Stuck)) remove(note);
     throw error;
   }
   o.onStep?.('moved');
@@ -131,16 +138,31 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
     rename(fresh, vaultPath);
   } catch (error) {
     undo();
-    rmSync(note, { force: true });
+    remove(note);
     throw error;
   }
   flushDir(dirname(vaultPath));
   flushDir(damagedDir(vaultPath));
   o.onStep?.('placed');
-  dropHead(vaultPath);
-  keepHead(vaultPath);
-  rmSync(note, { force: true });
+  finishNote(vaultPath, remove);
   return { damagedFile };
+}
+
+/**
+ * The last of a swap, once the new file is in place: a copy of its own first page, and no note. The vault is whole without it,
+ * so a file that stays held is no failure. The note then stays for the next start.
+ */
+function finishNote(vaultPath: string, remove: Remove): void {
+  try {
+    remove(headPath(vaultPath));
+    keepHead(vaultPath);
+    remove(notePath(vaultPath));
+  } catch { /* see above */ }
+}
+
+/** Before a new file is made: a note still left from the last swap would have the next start put it in place half made. */
+export function settleSwap(vaultPath: string): void {
+  if (existsSync(notePath(vaultPath)) && existsSync(vaultPath) && !existsSync(freshPath(vaultPath))) patient(removeFile)(notePath(vaultPath));
 }
 
 /** Whether a crash cut a swap short. */
@@ -148,31 +170,31 @@ export const swapPending = (vaultPath: string) => existsSync(notePath(vaultPath)
 
 /** Complete a swap that a crash cut short, and clear what an unfinished one left. True if there was one to complete. */
 export function finishSwap(vaultPath: string): boolean {
-  rmSync(workDir(vaultPath), { recursive: true, force: true });
+  const remove = patient(removeFile);
+  const leftover = (path: string) => { try { remove(path); } catch { /* the next start tries again */ } };
+  try { rmSync(workDir(vaultPath), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the same */ }
   const note = notePath(vaultPath);
   const fresh = freshPath(vaultPath);
   let damagedFile: string | null = null;
   try { damagedFile = basename(String(JSON.parse(readFileSync(note, 'utf8')).damagedFile)); } catch { /* no note, or one cut short before anything moved */ }
   if (!damagedFile) {
-    for (const suffix of ['', '-journal', ...SIDE]) rmSync(fresh + suffix, { force: true });
-    rmSync(note, { force: true });
+    for (const suffix of ['', '-journal', ...SIDE]) leftover(fresh + suffix);
+    leftover(note);
     return false;
   }
   if (existsSync(fresh)) {
-    const rename = patient(renameSync, 5000);
-    setAside(vaultPath, damagedFile, rename);
+    const rename = patient(renameSync);
+    setAside(vaultPath, damagedFile, rename, remove);
     rename(fresh, vaultPath);
     flushDir(dirname(vaultPath));
   } else if (!existsSync(vaultPath)) {
     // Nothing to take its place: a damaged vault is better than an empty one.
     const aside = join(damagedDir(vaultPath), damagedFile);
-    const rename = patient(renameSync, 5000);
+    const rename = patient(renameSync);
     for (const suffix of ['-wal', '']) if (existsSync(aside + suffix)) rename(aside + suffix, vaultPath + suffix);
-    rmSync(note, { force: true });
+    remove(note);
     return true;
   }
-  dropHead(vaultPath);
-  keepHead(vaultPath);
-  rmSync(note, { force: true });
+  finishNote(vaultPath, remove);
   return true;
 }

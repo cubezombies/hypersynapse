@@ -75,12 +75,12 @@ test('the card is a named region', () => {
   expect(document.getElementById(node.getAttribute('aria-labelledby')!)!.textContent).toBe('Repaired today at 14:02');
 });
 
-const health = (over: any = {}) => ({ lastCheck: null, damaged: [], repairs: [], damagedFolder: '/data/damaged', blocked: null, ...over });
+const health = (over: any = {}) => ({ lastCheck: null, damaged: [], repairs: [], damagedFolder: '/data/damaged', blocked: null, notRepaired: null, ...over });
 async function notes(state: any, over: any = {}) {
   const spy = mockBridge({ 'health.status': () => structuredClone(state), 'health.dismiss': () => { state.repairs[0].dismissed = true; return { ok: true }; } });
   const n = createHealthNotes({ readOnly: false, open: vi.fn(), ...over });
   document.body.replaceChildren(n.element);
-  expect(await n.refresh()).toBe(state.repairs.some((r: any) => !r.dismissed) || state.damaged.length || state.blocked ? 1 : 0);
+  expect(await n.refresh()).toBe(state.repairs.some((r: any) => !r.dismissed) || state.damaged.length || state.blocked || state.notRepaired ? 1 : 0);
   return { ...n, spy, state };
 }
 
@@ -99,6 +99,12 @@ test('only repairs that were not dismissed are shown, and dismissing takes one a
 test('a vault that keeps getting damaged says so', async () => {
   const n = await notes(health({ blocked: 'repeated_damage' }));
   expect(n.element.textContent).toContain('This vault was damaged again after two repairs in a week. The disk may be failing. Copy the vault folder to another disk. Until then the vault is read-only.');
+});
+
+test('a repair that did not work is told, with the reason', async () => {
+  const n = await notes(health({ notRepaired: { at: '2026-06-10T12:00:00.000Z', message: 'the vault is damaged, and repairing it needs 900 bytes of free space' } }));
+  expect(n.element.textContent).toContain('It could not be repaired: the vault is damaged, and repairing it needs 900 bytes of free space.');
+  expect(n.element.textContent).toContain('Until it works there are no new backups.');
 });
 
 test('memories with damaged text are counted and can be shown', async () => {

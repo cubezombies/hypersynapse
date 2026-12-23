@@ -34,7 +34,7 @@ export function isProtected(db: Db, id: string): boolean {
 
 function archiveWhere(db: Db, now: Date): { sql: string; args: string[] } | null {
   if (!getSetting(db, 'retention.enabled')) return null;
-  const sql = `m.status = 'active' AND ${kindsIn(getSetting(db, 'retention.kinds'))} AND m.helpful_count = 0
+  const sql = `m.status = 'active' AND ${kindsIn(getSetting(db, 'retention.kinds'))} AND m.helpful_count = 0 AND m.damaged = 0
     AND m.last_used_at < ? AND NOT ${PROTECTED_SQL}`;
   return { sql, args: [cutoff(now, getSetting(db, 'retention.archiveAfterDays'))] };
 }
@@ -62,7 +62,7 @@ export function deletionCandidates(db: Db, now: Date, limit: number, opts: { ign
   if (!opts.ignoreEnabled && !getSetting(db, 'deletion.enabled')) return [];
   const before = cutoff(now, getSetting(db, 'deletion.afterDays'));
   return (db.prepare(`SELECT m.id FROM memories m
-    WHERE m.status = 'archived' AND ${kindsIn(getSetting(db, 'deletion.kinds'))}
+    WHERE m.status = 'archived' AND m.damaged = 0 AND ${kindsIn(getSetting(db, 'deletion.kinds'))}
       AND ${LAST_STATUS('actor')} = 'policy' AND ${LAST_STATUS('at')} < ?
       AND m.last_used_at <= ${LAST_STATUS('at')} AND NOT ${PROTECTED_SQL}
     LIMIT ?`).all(before, limit) as Array<{ id: string }>).map((r) => r.id);

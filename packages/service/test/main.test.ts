@@ -88,7 +88,7 @@ test('host defaults sent right after hello apply before the first sweep', async 
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'hello', params: { clientProtocol: '1.1.0' } }),
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'settings.defaults', params: { values: { 'retention.enabled': false } } })
   ];
-  for (let i = 0; i < 10; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
+  for (let i = 0; i < 40; i += 1) lines.push(JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'housekeeping.status', params: {} }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'memory.get', params: { id: '01OLDEPISODE' } }));
   lines.push(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'shutdown', params: {} }));
   const r = await runAfterFirstReply(['--vault', vault, '--app', 'vy'], lines, 100);

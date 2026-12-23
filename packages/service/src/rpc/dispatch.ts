@@ -1,5 +1,6 @@
 import type { Db } from '../store/sqlite.js';
-import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type MethodName } from '@hypersynapse/protocol';
+import { METHODS, WRITE_METHODS, ERROR_CODES, VaultError, type HealthCheck, type MethodName } from '@hypersynapse/protocol';
+import { describe } from '../store/stored.js';
 import { isDamage } from '../repair/damage.js';
 import type { OpenVault } from '../store/db.js';
 
@@ -14,6 +15,8 @@ export interface Ctx {
   repair?: () => Promise<void>;
   /** Set while a repair is going: calls wait for it. */
   repairing?: Promise<void>;
+  /** Damage found and not repaired yet. It is kept here, as the file cannot be trusted with it. */
+  unsound?: { check: HealthCheck; failed?: { at: string; message: string } };
   now(): Date;
   /** The open vault behind `db`, for housekeeping that needs its file (backups, restore). */
   vault?: OpenVault;
@@ -90,7 +93,7 @@ export function createDispatcher(handlers: Handlers, ctx: Ctx): (req: unknown) =
         return errorResponse(id, ERROR_CODES.INTERNAL, 'the vault file is damaged', { reason: 'damaged' });
       }
       if (error instanceof VaultError) return errorResponse(id, error.code, error.message, error.data);
-      process.stderr.write(`[hypersynapse] internal error in ${method}: ${(error as Error)?.message ?? error}\n`);
+      process.stderr.write(`[hypersynapse] internal error in ${method}: ${describe(error)}\n`);
       return errorResponse(id, ERROR_CODES.INTERNAL, 'internal error');
     }
   };

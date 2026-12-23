@@ -103,6 +103,12 @@ test('fatal open error surfaces code', async () => {
   await expect(createVault({ ...SERVICE, vaultPath: path, appId: 'test' })).rejects.toMatchObject({ code: 1004 });
 }, 30000);
 
+test('a fatal open error says why', async () => {
+  const path = tmp('fatalwhy');
+  await (await open(path)).close();
+  await expect(createVault({ ...SERVICE, vaultPath: path, appId: 'another' })).rejects.toMatchObject({ code: 1004, data: { reason: 'appId mismatch' } });
+}, 30000);
+
 test('restarts after crash, then gives up after too many', async () => {
   const v = await open(tmp('crash'), { maxRestarts: 2 });
   const first = v.pid();

@@ -128,6 +128,8 @@ export function usableMemory(row: SalvagedRow): { row: SalvagedRow; changed: boo
     ['kind', among(KINDS), 'knowledge'], ['tags', (v) => json(v) && Array.isArray(JSON.parse(String(v))), '[]'], ['status', among(STATUSES), 'active'],
     ['origin', among(ORIGINS), 'model'], ['trust', among(TRUST), 'untrusted']
   ];
+  // A rule binds as soon as it is active, so one that may never have been approved waits for the user.
+  if (row.kind === 'rule') careful[2][2] = 'proposed';
   const wrong = careful.filter(([column, right]) => !right(row[column]));
   return { row: { ...row, ...Object.fromEntries(wrong.map(([column, , value]) => [column, value])) }, changed: wrong.length > 0 };
 }

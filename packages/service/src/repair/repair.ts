@@ -4,15 +4,16 @@ import { ERROR_CODES, VaultError, type RepairSummary } from '@hypersynapse/proto
 import { backupDir, backupFiles, newestGoodBackup } from '../backup/backups.js';
 import { checkFile } from '../health/check.js';
 import type { Ctx } from '../rpc/dispatch.js';
-import { openReadOnly, openVault, type OpenVault } from '../store/db.js';
+import { openReadOnly, openVault, readMeta, type OpenVault } from '../store/db.js';
 import { acquireLock } from '../store/lock.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
-import type { Key } from '../store/sqlite.js';
+import { Db, type Key } from '../store/sqlite.js';
+import { describe } from '../store/stored.js';
 import { isDamage } from './damage.js';
 import { PAGE_BYTES, readHead } from './head.js';
 import { rebuild } from './rebuild.js';
 import { salvage, type Salvage } from './salvage.js';
-import { damagedFiles, dropFresh, freshPath, nextDamagedName, swapIn, workDir } from './swap.js';
+import { damagedFiles, dropFresh, freshPath, isHeld, nextDamagedName, settleSwap, swapIn, workDir } from './swap.js';
 
 /** Tells the client that calls will wait, and when they no longer do. Resolves once it has been sent. */
 export type Notice = (state: 'started' | 'finished') => Promise<void>;
@@ -23,6 +24,8 @@ export interface RepairOptions {
   notice: Notice;
   /** Bytes free where the vault is. */
   freeBytes?: (dir: string) => number;
+  /** For tests: how the files are moved. */
+  swap?: Pick<NonNullable<Parameters<typeof swapIn>[3]>, 'rename' | 'waitMs'>;
 }
 
 const DAY_MS = 86_400_000;
@@ -32,6 +35,30 @@ const LIMIT = 2;
 const REPEATED = 'this vault was damaged again after two repairs in a week, so the disk may be failing; copy the vault folder to another disk';
 const repeated = () => new VaultError(ERROR_CODES.NOT_A_VAULT, REPEATED, { reason: 'repeated_damage' });
 export const isRepeated = (error: unknown) => error instanceof VaultError && (error.data as { reason?: string } | undefined)?.reason === 'repeated_damage';
+
+/** Put the repaired vault in place. A file another program will not let go of has an error of its own. */
+function place(path: string, fresh: string, o: RepairOptions, damagedFile: string): void {
+  try { swapIn(path, fresh, o.now, { ...o.swap, damagedFile }); } catch (error) {
+    throw isHeld(error) ? new VaultError(ERROR_CODES.INTERNAL, 'the vault is damaged, and another program holds its file, so it could not be repaired', { reason: 'file in use' }) : error;
+  }
+}
+
+/**
+ * Whether the vault's owner is only misread: its newest good backup is this app's, and was made from this very vault.
+ * Another app's vault was made at another moment.
+ */
+async function isOurs(path: string, appId: string, key: Key | undefined): Promise<boolean> {
+  const name = await newestGoodBackup(path, appId, key);
+  const [here, there] = [path, name && join(backupDir(path), name)].map((file) => (file ? createdAt(file, key) : null));
+  return here !== null && here === there;
+}
+
+function createdAt(path: string, key: Key | undefined): string | null {
+  let db: Db | null = null;
+  try { db = new Db(path, { readOnly: true, key }); return readMeta(db, 'createdAt'); } catch { return null; } finally { db?.close(); }
+}
+
+const isMismatch = (error: unknown) => error instanceof VaultError && (error.data as { reason?: string } | undefined)?.reason === 'appId mismatch';
 
 function tooOften(path: string, now: Date): boolean {
   return damagedFiles(path).filter((d) => Math.abs(now.getTime() - d.at.getTime()) < LIMIT_DAYS * DAY_MS).length >= LIMIT;
@@ -54,13 +81,14 @@ function needRoom(path: string, backup: string | null, freeBytes = freeOn): void
  */
 async function prepare(path: string, appId: string, o: RepairOptions, cause: unknown, read?: Salvage | null): Promise<{ fresh: string; summary: RepairSummary }> {
   if (tooOften(path, o.now)) throw repeated();
+  settleSwap(path);
   const name = await newestGoodBackup(path, appId, o.key);
   const backup = name && join(backupDir(path), name);
   needRoom(path, backup, o.freeBytes);
   const fresh = freshPath(path);
   const found = read === undefined ? salvage(path, workDir(path), o.key, { bytes: backup ? sizeOf(backup) : 0 }) : read;
   try {
-    if (found?.appId && found.appId !== appId) throw new VaultError(ERROR_CODES.VAULT_IN_USE, `this vault belongs to "${found.appId}"`, { reason: 'appId mismatch' });
+    if (found?.appId && found.appId !== appId && !(await isOurs(path, appId, o.key))) throw new VaultError(ERROR_CODES.VAULT_IN_USE, `this vault belongs to "${found.appId}"`, { reason: 'appId mismatch' });
     if ((found?.format ?? 0) > CURRENT_FORMAT || (!found && !backup)) throw cause;
     const summary = rebuild({ salvage: found, backup, backupName: name, target: fresh, appId, key: o.key, now: o.now, damagedFile: nextDamagedName(path, o.now) });
     return { fresh, summary };
@@ -110,7 +138,7 @@ export async function openOrRepair(path: string, appId: string, o: RepairOptions
   }
   const code = cause instanceof VaultError ? cause.code : undefined;
   const unclear = code === ERROR_CODES.KEY_WRONG || code === ERROR_CODES.KEY_REQUIRED;
-  if (!emptied && !unclear && !isDamage(cause)) throw cause;
+  if (!emptied && !unclear && !isDamage(cause) && !(isMismatch(cause) && await isOurs(full, appId, o.key))) throw cause;
 
   const release = acquireLock(full);
   let read: Salvage | null | undefined;
@@ -123,7 +151,7 @@ export async function openOrRepair(path: string, appId: string, o: RepairOptions
     try {
       const { fresh, summary } = await prepare(full, appId, o, cause, read);
       read = null; // closed by now
-      swapIn(full, fresh, o.now, { damagedFile: summary.damagedFile! });
+      place(full, fresh, o, summary.damagedFile!);
       report(summary);
       return openVault(full, appId, { heldLock: release, key: o.key });
     } finally {
@@ -166,9 +194,11 @@ export async function repairOpen(ctx: Ctx, o: Omit<RepairOptions, 'key'>): Promi
   const cause = new VaultError(ERROR_CODES.NOT_A_VAULT, 'the vault file is damaged', { reason: 'damaged' });
   if (ctx.readOnly) throw cause;
   // One bad query must not cost a whole vault its place.
-  if (!(await checkFile(vault.path, vault.key)).problems.length) {
+  const { problems } = await checkFile(vault.path, vault.key);
+  if (!problems.length) {
     throw new VaultError(ERROR_CODES.INTERNAL, 'the database reported damage that a full check of the vault does not find', { reason: 'sound' });
   }
+  ctx.unsound = { check: { at: o.now.toISOString(), ok: false, problems } };
   await o.notice('started');
   try {
     let made: { fresh: string; summary: RepairSummary };
@@ -182,7 +212,7 @@ export async function repairOpen(ctx: Ctx, o: Omit<RepairOptions, 'key'>): Promi
     try { release = vault.closeKeepingLock(true); } catch (error) { throw new VaultGone(`the damaged vault could not be closed: ${(error as Error).message}`); }
     let failure: unknown = null;
     try {
-      swapIn(vault.path, made.fresh, o.now, { damagedFile: made.summary.damagedFile! });
+      place(vault.path, made.fresh, { ...o, key: vault.key }, made.summary.damagedFile!);
       report(made.summary);
     } catch (error) {
       failure = error;
@@ -198,6 +228,10 @@ export async function repairOpen(ctx: Ctx, o: Omit<RepairOptions, 'key'>): Promi
     Object.assign(vault, reopened);
     Object.assign(ctx, { db: reopened.db, readOnly: reopened.readOnly, formatVersion: reopened.formatVersion });
     if (failure) throw failure;
+    ctx.unsound = undefined;
+  } catch (error) {
+    ctx.unsound!.failed = { at: o.now.toISOString(), message: describe(error) };
+    throw error;
   } finally {
     await o.notice('finished');
   }

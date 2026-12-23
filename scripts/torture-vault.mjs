@@ -27,7 +27,7 @@ export async function newVault(dir, { key, log = false }) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), bytes);
   }
-  return { path: join(dir, 'vault.db'), key, last: truth.last, live: new Map(truth.live), deleted: new Set(truth.deleted), inBackup: new Set(truth.inBackup), inLog: new Set(truth.inLog) };
+  return { path: join(dir, 'vault.db'), key, last: truth.last, size: files.find(([f]) => f === 'vault.db')[1].length, live: new Map(truth.live), deleted: new Set(truth.deleted), inBackup: new Set(truth.inBackup), inLog: new Set(truth.inLog) };
 }
 
 function make(dir, key, log) {

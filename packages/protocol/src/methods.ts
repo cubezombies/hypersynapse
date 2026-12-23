@@ -303,6 +303,8 @@ export const METHODS = {
       // Memories whose text is damaged and could not be put back.
       damaged: z.array(Id),
       repairs: z.array(RepairSummarySchema),
+      /** Why the damage in `lastCheck` is still there: the last repair that did not work. */
+      notRepaired: z.object({ at: Iso, message: z.string() }).nullable(),
       damagedFolder: z.string(),
       blocked: z.enum(['repeated_damage']).nullable()
     })

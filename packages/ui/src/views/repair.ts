@@ -95,11 +95,14 @@ export function createHealthNotes(o: { readOnly: boolean; open(ids: string[], to
     let h: Health;
     try { h = await api.healthStatus({}); } catch { return element.childElementCount ? 1 : 0; } // busy, restarting or too old
     const repairs = h.repairs.filter((r) => !r.dismissed);
-    const say = JSON.stringify([h.blocked, h.damaged, repairs, new Date().toDateString()]);
+    const say = JSON.stringify([h.blocked, h.notRepaired?.message, h.damaged, repairs, new Date().toDateString()]);
     if (say !== shown) {
       shown = say;
       element.replaceChildren(
         ...(h.blocked ? [note('This vault is read-only', el('p', {}, 'This vault was damaged again after two repairs in a week. The disk may be failing. Copy the vault folder to another disk. Until then the vault is read-only.'))] : []),
+        ...(h.notRepaired && !h.blocked ? [note('This vault is damaged',
+          el('p', {}, `It could not be repaired: ${h.notRepaired.message}.`),
+          el('p', {}, 'Nothing was removed. The repair is tried again every day and when the app starts. Until it works there are no new backups.'))] : []),
         ...repairs.map((r) => repairCard(r, {
           folder: h.damagedFolder, readOnly: o.readOnly || h.blocked !== null, open: o.open,
           dismiss: async (deleteFile) => { await api.dismissRepair({ id: r.id, ...(deleteFile ? { deleteFile } : {}) }); await refresh(); }

@@ -27,7 +27,7 @@ const scramble = (ctx: ReturnType<typeof ctxOf>, id: string) => ctx.db.prepare("
 
 test('housekeeping checks first, and a healthy vault says so', async () => {
   const { v, ctx } = open();
-  expect(healthStatus(ctx)).toEqual({ lastCheck: null, damaged: [], repairs: [], damagedFolder: expect.stringMatching(/damaged$/), blocked: null });
+  expect(healthStatus(ctx)).toEqual({ lastCheck: null, damaged: [], repairs: [], damagedFolder: expect.stringMatching(/damaged$/), blocked: null, notRepaired: null });
   expect((await runHousekeeping(ctx, NOW)).warnings).toEqual([]);
   expect(healthStatus(ctx).lastCheck).toEqual({ at: NOW.toISOString(), ok: true, problems: [] });
   v.close();

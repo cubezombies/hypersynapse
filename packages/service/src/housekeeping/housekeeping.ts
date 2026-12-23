@@ -4,6 +4,7 @@ import { readMeta, writeMeta } from '../store/db.js';
 import { tidyReflections } from '../reflection/tidy.js';
 import { getSetting } from '../settings/settings.js';
 import { takeCheckedBackup, backupDue, rotate, SCHEDULE_SLACK_MS } from '../backup/backups.js';
+import { describe, parsedOrNull } from '../store/stored.js';
 import { serialized } from './flight.js';
 import { runArchiveSweep, runDeletionSweep } from '../retention/sweep.js';
 import { startCheckpointer } from '../store/checkpointer.js';
@@ -32,8 +33,7 @@ const lastInMemory = new WeakMap<Ctx, HousekeepingResult>();
 function lastRun(ctx: Ctx): HousekeepingResult | null {
   const remembered = lastInMemory.get(ctx);
   if (remembered) return remembered;
-  const raw = readMeta(ctx.db, 'housekeeping.lastResult');
-  return raw ? (JSON.parse(raw) as HousekeepingResult) : null;
+  return parsedOrNull<HousekeepingResult>(readMeta(ctx.db, 'housekeeping.lastResult'));
 }
 
 /**
@@ -51,7 +51,7 @@ async function repairing(ctx: Ctx, run: () => Promise<HousekeepingResult>, again
   const result = await run();
   if (!damaged.has(result) || !ctx.repair || ctx.readOnly) return result;
   try { await ctx.repair(); } catch (error) {
-    result.warnings.push(`repair: ${(error as Error).message}`);
+    result.warnings.push(`repair: ${describe(error)}`);
     return result;
   }
   return again();
@@ -69,7 +69,7 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
 
   const result: HousekeepingResult = { at: now.toISOString(), skipped: false, backup: null, archived: 0, deleted: 0, compactedDays: 0, warnings: [] };
   const step = async (name: string, fn: () => Promise<void> | void) => {
-    try { await fn(); } catch (error) { result.warnings.push(`${name}: ${(error as Error).message}`); }
+    try { await fn(); } catch (error) { result.warnings.push(`${name}: ${describe(error)}`); }
   };
 
   // Checked before the backup: a damaged vault must not push out good ones.
@@ -78,7 +78,10 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
   if (!sound) {
     result.warnings.push('check: the vault file is damaged');
     damaged.add(result);
-    if (ctx.repair && !ctx.readOnly) return result;
+    if (ctx.repair && !ctx.readOnly) {
+      lastInMemory.set(ctx, result);
+      return result;
+    }
   }
 
   if (sound && ctx.vault && getSetting(ctx.db, 'backup.enabled') && (opts.force || backupDue(ctx.vault.path, now))) {
@@ -86,8 +89,8 @@ async function runOnce(ctx: Ctx, now: Date, opts: { force?: boolean }): Promise<
       result.backup = { file: (await takeCheckedBackup(ctx, now)).file };
       rotate(ctx, now);
     } catch (error) {
-      result.backup = { error: (error as Error).message };
-      result.warnings.push(`backup: ${(error as Error).message}`);
+      result.backup = { error: describe(error) };
+      result.warnings.push(`backup: ${describe(error)}`);
     }
   }
   if (sound && !ctx.readOnly) {

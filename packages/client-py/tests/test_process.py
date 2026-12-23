@@ -105,8 +105,8 @@ class Supervision(Base):
         p = self.make(command=d / "nothing.exe", vault_path=d / "vault.db")
         self.assertIn("could not be started", self.raises(p.start, reason="spawn failed").message)
         self.raises(lambda: p.call("ping"))
-        p = self.script("""print('{"fatal":{"code":1010,"message":"not a vault"}}', flush=True)""")
-        self.assertEqual(self.raises(p.start, code=1010).message, "not a vault")
+        p = self.script("""print('{"fatal":{"code":1010,"message":"not a vault","data":{"reason":"damaged"}}}', flush=True)""")
+        self.assertEqual(self.raises(p.start, code=1010, reason="damaged").message, "not a vault")
 
     def test_odd_lines_do_no_harm(self):
         logs = []

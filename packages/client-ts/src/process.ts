@@ -112,7 +112,7 @@ export class VaultProcess {
           let msg: any;
           try { msg = JSON.parse(line); } catch { onLog?.(`unparseable line from service: ${line.slice(0, 200)}`); continue; }
           if (msg && msg.fatal) {
-            fail(new VaultError(msg.fatal.code ?? ERROR_CODES.INTERNAL, msg.fatal.message ?? 'the service could not open the vault'));
+            fail(new VaultError(msg.fatal.code ?? ERROR_CODES.INTERNAL, msg.fatal.message ?? 'the service could not open the vault', msg.fatal.data));
             continue;
           }
           if (msg?.method === 'repair' && msg.id === undefined) {

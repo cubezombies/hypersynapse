@@ -20,7 +20,7 @@ export interface OpenVault {
   path: string;
   /** Set for an encrypted vault. Not enumerable, so it never lands in a log or in JSON. */
   readonly key?: Key;
-  close(): void;
+  close(asIs?: boolean): void;
   /**
    * Close the database but keep the lock; returns its release. A restore swaps the file under the lock.
    * With `asIs`, for a damaged vault, the write log stays beside the file instead of being worked into it.
@@ -43,6 +43,9 @@ function checkKey(path: string, key: Key | undefined): void {
   if (plain && key) throw new VaultError(ERROR_CODES.NOT_ENCRYPTED, 'a key was given, but this vault is not encrypted');
   if (!plain && !key) throw new VaultError(ERROR_CODES.KEY_REQUIRED, 'this vault is encrypted and needs its key (or the file is not a vault)');
 }
+
+/** Damage the engine does not see: every page is whole, but not what it says. */
+const damage = (message: string) => new VaultError(ERROR_CODES.NOT_A_VAULT, message, { reason: 'damaged' });
 
 /** Open a connection and make sure the key fits. */
 export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): Db {
@@ -95,7 +98,7 @@ function closer(handle: Db, release: () => void, renewHead: () => void = () => {
     renewHead();
   };
   return {
-    close: () => { try { closeDb(); } finally { if (lockHeld) { lockHeld = false; release(); } } },
+    close: (asIs) => { try { closeDb(asIs); } finally { if (lockHeld) { lockHeld = false; release(); } } },
     closeKeepingLock: (asIs) => { closeDb(asIs); lockHeld = false; return release; }
   };
 }
@@ -204,8 +207,8 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
       if (owner === null) writeMeta(db, 'appId', appId);
 
       const version = Number(readMeta(db, 'formatVersion') ?? '0');
-      if (!Number.isInteger(version) || version < 0) {
-        throw new VaultError(ERROR_CODES.INTERNAL, 'the vault format version cannot be read');
+      if (!Number.isInteger(version) || version < 0 || (version === 0 && tableExists(db, 'memories'))) {
+        throw damage('the vault format version cannot be read');
       }
       if (version > CURRENT_FORMAT) {
         db.close();

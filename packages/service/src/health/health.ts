@@ -10,6 +10,7 @@ import { keepHead } from '../repair/head.js';
 import { damagedDir, damagedFiles } from '../repair/swap.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 import { readMeta, tx, writeMeta } from '../store/db.js';
+import { parsedOrNull } from '../store/stored.js';
 import { Db } from '../store/sqlite.js';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -79,6 +80,8 @@ export async function runCheck(ctx: Ctx, now: Date): Promise<HealthCheck> {
   if (!problems.length && !ctx.readOnly) healText(ctx, badText, now);
   const stillBad = badText.filter((id) => textRow(ctx.db, id) && textIsDamaged(ctx.db, id));
   const result: HealthCheck = { at: now.toISOString(), ok: !problems.length && !stillBad.length, problems };
+  if (problems.length) ctx.unsound = { check: result, failed: ctx.unsound?.failed };
+  else ctx.unsound = undefined;
   if (!ctx.readOnly && !problems.length) {
     writeMeta(ctx.db, LAST, JSON.stringify(result));
     // The check has just read the first page, from the write log if it was there.
@@ -97,16 +100,16 @@ function readRepairs(ctx: Ctx): RepairSummary[] {
   const there = new Set(ctx.vault ? damagedFiles(ctx.vault.path).map((d) => d.file) : []);
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'repairs'").get()) return []; // read-only, from an older version
   return (db.prepare('SELECT id, summary_json, dismissed_at FROM repairs ORDER BY rowid DESC LIMIT ?').all(REPAIRS_SHOWN) as Array<{ id: string; summary_json: string; dismissed_at: string | null }>)
-    .map((r) => {
-      const s = JSON.parse(r.summary_json) as RepairSummary;
-      return { ...s, id: r.id, damagedFile: s.damagedFile && there.has(s.damagedFile) ? s.damagedFile : null, dismissed: r.dismissed_at !== null };
+    .flatMap((r) => {
+      const s = parsedOrNull<RepairSummary>(r.summary_json);
+      return !s ? [] : { ...s, id: r.id, damagedFile: s.damagedFile && there.has(s.damagedFile) ? s.damagedFile : null, dismissed: r.dismissed_at !== null };
     });
 }
 
 /** A vault that is no longer repaired must still say so: what cannot be read is left out. */
 function readable<T>(ctx: Ctx, read: () => T, otherwise: T): T {
   try { return read(); } catch (error) {
-    if (ctx.readOnly && isDamage(error)) return otherwise;
+    if ((ctx.readOnly || ctx.unsound) && isDamage(error)) return otherwise;
     throw error;
   }
 }
@@ -114,7 +117,8 @@ function readable<T>(ctx: Ctx, read: () => T, otherwise: T): T {
 export function healthStatus(ctx: Ctx): ResultOf<'health.status'> {
   const last = readable(ctx, () => readMeta(ctx.db, LAST), null);
   return {
-    lastCheck: last ? JSON.parse(last) : null,
+    lastCheck: ctx.unsound?.check ?? parsedOrNull(last),
+    notRepaired: ctx.unsound?.failed ?? null,
     damaged: readable(ctx, () => (ctx.db.prepare('SELECT id FROM memories WHERE damaged = 1 ORDER BY seq LIMIT ?').all(MOST_IDS) as Array<{ id: string }>).map((r) => r.id), []),
     repairs: listRepairs(ctx),
     damagedFolder: ctx.vault ? damagedDir(ctx.vault.path) : '',

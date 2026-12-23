@@ -1,5 +1,6 @@
 import type { Db } from '../store/sqlite.js';
 import { SETTING_DEFAULTS, SETTING_KEYS, SettingValuesSchema, VaultError, ERROR_CODES, type SettingKey, type RecallWeights } from '@hypersynapse/protocol';
+import { parsedOrNull } from '../store/stored.js';
 import { tx } from '../store/db.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
@@ -9,15 +10,24 @@ type Value<K extends SettingKey> = K extends 'recall.weights' ? RecallWeights : 
   ? string[]
   : (typeof SETTING_DEFAULTS)[K] extends boolean ? boolean : number;
 
+/** A stored value, or undefined if it is damaged: it then counts as not set. */
+function usable(key: string, text: string): unknown {
+  const parsed = SettingValuesSchema.safeParse({ [key]: parsedOrNull(text) });
+  return parsed.success ? (parsed.data as Record<string, unknown>)[key] : undefined;
+}
+
 function stored(db: Db): Map<string, { value: unknown; source: 'host' | 'user' }> {
   const rows = db.prepare('SELECT key, value_json, source FROM settings').all() as Array<{ key: string; value_json: string; source: 'host' | 'user' }>;
-  return new Map(rows.map((r) => [r.key, { value: JSON.parse(r.value_json), source: r.source }]));
+  return new Map(rows.flatMap((r) => {
+    const value = usable(r.key, r.value_json);
+    return value === undefined ? [] : [[r.key, { value, source: r.source }] as const];
+  }));
 }
 
 /** The value in force for one key: the user's, else the host's, else the built-in default. */
 export function getSetting<K extends SettingKey>(db: Db, key: K): Value<K> {
   const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as { value_json: string } | undefined;
-  return (row ? JSON.parse(row.value_json) : SETTING_DEFAULTS[key]) as Value<K>;
+  return ((row && usable(key, row.value_json)) ?? SETTING_DEFAULTS[key]) as Value<K>;
 }
 
 export function getSettings(db: Db) {

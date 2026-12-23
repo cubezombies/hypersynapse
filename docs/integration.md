@@ -251,12 +251,15 @@ a card in Catch up, and a Vault health section in the settings. An app without t
 - After two repairs within seven days there is no third one: the disk is probably failing. If the vault can still be read, it
   opens read-only, and `healthStatus().blocked` is `'repeated_damage'`. Ask the user to copy the vault folder to another disk.
 
-If a repair is not possible, the vault stays as it was, and the error's `data.reason` says why:
+If a repair is not possible, the vault stays as it was. A running service then says why in `healthStatus().notRepaired`, makes no
+new backups, and tries again every day; the vault window shows it. An app that cannot open the vault gets an error, and its
+`data.reason` says why:
 
 | `reason` | Meaning |
 |---|---|
 | `damaged` | nothing could be read, and there is no good backup |
 | `no space` | the repair needs `data.need` bytes of free space; it is tried again at the next start |
+| `file in use` | another program, such as a virus scanner, held the file for more than 5 s; try again |
 | `repeated_damage` | see above, and the vault cannot even be read |
 
 A wrong key looks like damage to an encrypted file. The service only repairs it if the key opens a part of the vault or one of

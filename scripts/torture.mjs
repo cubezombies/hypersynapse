@@ -58,8 +58,13 @@ const same = (a, b) => a.title === b.title && a.body === b.body;
 /** The reader that repair is measured against, and shares nothing with it: ask for each row by number, and keep what is true. */
 function readable(path, head, key, truth, work) {
   const copy = join(work, 'reader.db');
-  copyFileSync(path, copy);
-  if (existsSync(`${path}-wal`)) copyFileSync(`${path}-wal`, `${copy}-wal`);
+  const take = () => {
+    copyFileSync(path, copy);
+    // A file that was cut short can only be read again at its old length.
+    if (statSync(copy).size < truth.size) truncateSync(copy, truth.size);
+    if (existsSync(`${path}-wal`)) copyFileSync(`${path}-wal`, `${copy}-wal`);
+  };
+  take();
   const found = new Set();
   const read = () => {
     const db = new Db(copy, { key });
@@ -76,7 +81,7 @@ function readable(path, head, key, truth, work) {
   try { read(); } catch { /* nothing without a first page */ }
   if (!found.size && head) {
     try {
-      copyFileSync(path, copy);
+      take();
       put(copy, 0, head);
       read();
     } catch { /* nothing with it either */ }
@@ -94,6 +99,7 @@ async function checkRepaired(ctx, s, before, fail) {
   const fromBackup = new Set(repair?.fromBackup);
   for (const id of before.readable) {
     if (!has.has(id)) fail(`${id} could be read in the damaged file and is gone`);
+    else if (!same(has.get(id), s.live.get(id))) fail(`${id} could be read in the damaged file and has another text`);
   }
   for (const id of s.inBackup) if (s.live.has(id) && !has.has(id)) fail(`${id} is in the backup and is gone`);
   for (const [id, m] of has) {

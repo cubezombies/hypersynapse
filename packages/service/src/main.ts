@@ -1,3 +1,4 @@
+import { describe } from './store/stored.js';
 import { LIMITS, ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 import type { OpenVault } from './store/db.js';
 import { encryptVault } from './vault/encrypt.js';
@@ -74,10 +75,11 @@ function notice(state: 'started' | 'finished'): Promise<void> {
 /** One fatal line for the client; exit once it is flushed, with nothing else left to run. */
 function reportFatal(error: unknown): void {
   const code = error instanceof VaultError ? error.code : ERROR_CODES.INTERNAL;
-  const message = error instanceof Error ? error.message : String(error);
+  const message = describe(error);
+  const data = error instanceof VaultError ? error.data : undefined;
   log(`cannot open the vault: ${message}`);
   process.exitCode = 1;
-  process.stdout.write(JSON.stringify({ fatal: { code, message } }) + '\n', () => process.exit(1));
+  process.stdout.write(JSON.stringify({ fatal: { code, message, data } }) + '\n', () => process.exit(1));
 }
 
 function serve(vault: OpenVault, args: Args): void {
@@ -91,7 +93,7 @@ function serve(vault: OpenVault, args: Args): void {
       .then(() => repairOpen(ctx, { now: ctx.now(), notice }))
       .catch((error) => {
         failed = { at: Date.now(), error };
-        log(`the vault is damaged and was not repaired: ${(error as Error).message}`);
+        log(`the vault is damaged and was not repaired: ${describe(error)}`);
         if (error instanceof VaultGone) finish(1);
         throw error;
       })
@@ -102,7 +104,7 @@ function serve(vault: OpenVault, args: Args): void {
   const finish = (code: number) => {
     if (!closed) {
       closed = true;
-      try { vault.close(); } catch (error) { log(`close failed: ${(error as Error).message}`); }
+      try { vault.close(ctx.unsound !== undefined); } catch (error) { log(`close failed: ${describe(error)}`); }
     }
     process.exit(code);
   };
@@ -122,7 +124,7 @@ function serve(vault: OpenVault, args: Args): void {
   const housekeep = () => {
     runHousekeeping(ctx, ctx.now())
       .then((r) => { if (!r.skipped) log(`housekeeping: archived ${r.archived}, deleted ${r.deleted}${r.warnings.length ? `, warnings: ${r.warnings.join('; ')}` : ''}`); })
-      .catch((error) => log(`housekeeping failed: ${(error as Error).message}`));
+      .catch((error) => log(`housekeeping failed: ${describe(error)}`));
   };
   const startHousekeeping = () => {
     if (housekeepingStarted) return;

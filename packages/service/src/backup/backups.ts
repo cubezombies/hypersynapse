@@ -9,7 +9,8 @@ import { appendEvent } from '../events/events.js';
 import { getSetting } from '../settings/settings.js';
 import { checkFile, type FileCheck } from '../health/check.js';
 import { isDamage } from '../repair/damage.js';
-import { damagedDir, freshPath, swapIn, dropFresh as dropFreshFile } from '../repair/swap.js';
+import { damagedDir, freshPath, swapIn, dropFresh as dropFreshFile, settleSwap } from '../repair/swap.js';
+import { describe, parsedOrNull } from '../store/stored.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 const DAY_MS = 86_400_000;
@@ -75,7 +76,7 @@ const CHECKED = 'backup.checked';
 
 /** Which backups were checked, by file name. Only those still there. */
 function checkedBackups(ctx: Ctx): Record<string, boolean> {
-  const known = JSON.parse(readMeta(ctx.db, CHECKED) ?? '{}') as Record<string, boolean>;
+  const known = parsedOrNull<Record<string, boolean>>(readMeta(ctx.db, CHECKED)) ?? {};
   const here = new Set(backupFiles(vaultOf(ctx).path).map((b) => b.file));
   return Object.fromEntries(Object.entries(known).filter(([file]) => here.has(file)));
 }
@@ -218,6 +219,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   const fresh = freshPath(vault.path);
   const dropFresh = () => { for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(fresh + suffix, { force: true }); };
   dropFresh();
+  settleSwap(vault.path);
   let saved: string | null = freeName(vault.path, `${baseName(vault.path)}-before-restore`, now);
   try {
     copyFileSync(source, fresh);
@@ -235,7 +237,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   }
 
   // The lock is held from close to reopen, so no other process can take the vault in between.
-  const release = vault.closeKeepingLock();
+  const release = vault.closeKeepingLock(saved === null);
   let failure: unknown = null;
   let aside: string | null = null;
   try {
@@ -254,6 +256,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   Object.assign(vault, reopened);
   Object.assign(ctx, { db: reopened.db, readOnly: reopened.readOnly, readOnlyReason: reopened.readOnlyReason, formatVersion: reopened.formatVersion });
   if (failure) throw failure;
+  ctx.unsound = undefined;
   // The before-restore copy already holds everything the moved file did.
   if (saved) for (const suffix of ['', '-wal']) try { rmSync(join(damagedDir(vault.path), aside! + suffix), { force: true }); } catch { /* held: housekeeping clears it later */ }
   const savedCurrentAs = saved ?? aside!;
@@ -278,10 +281,14 @@ export function backupHandlers(): Handlers {
       if (problems.length && existsSync(join(backupDir(vaultOf(ctx).path), basename(p.file)))) {
         throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this backup is damaged; restore another one', { reason: 'damaged' });
       }
-      await housekeepingIdle(ctx);
+      // Nothing may come between the last of these checks and the restore: a repair would take the restored vault for the damaged one.
+      do {
+        await ctx.repairing?.catch(() => { /* told to the call that started it */ });
+        await housekeepingIdle(ctx);
+      } while (ctx.repairing);
       const result = restoreBackup(ctx, p.file, ctx.now());
       // From here on this is the vault's history: a later repair must not fill gaps from what was turned down.
-      await takeCheckedBackup(ctx, ctx.now()).catch((error) => process.stderr.write(`[hypersynapse] no backup after the restore: ${(error as Error).message}\n`));
+      await takeCheckedBackup(ctx, ctx.now()).catch((error) => process.stderr.write(`[hypersynapse] no backup after the restore: ${describe(error)}\n`));
       return result;
     }
   };

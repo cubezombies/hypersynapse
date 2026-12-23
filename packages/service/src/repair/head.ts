@@ -2,7 +2,7 @@ import { closeSync, openSync, readFileSync, readSync, renameSync, rmSync, writeF
 
 /** The engine's page size, plain or encrypted. */
 export const PAGE_BYTES = 4096;
-const headPath = (vaultPath: string) => `${vaultPath}.head`;
+export const headPath = (vaultPath: string) => `${vaultPath}.head`;
 
 /**
  * Keep a copy of the vault's own first page beside it. Without that page nothing in the file can be read, and a backup's
