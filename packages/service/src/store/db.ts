@@ -56,7 +56,7 @@ export function connect(path: string, opts: { readOnly?: boolean; key?: Key }): 
     db.prepare('SELECT count(*) FROM sqlite_master').get();
     return db;
   } catch (error) {
-    db?.close();
+    if (db) closeAsIs(db, path, opts.key);
     // A file too short to hold even the cipher's salt fails while the key is set, not at the first read.
     if (opts.key && ['SQLITE_NOTADB', 'SQLITE_IOERR_SHORT_READ'].includes((error as { code?: string }).code ?? '')) {
       throw wrong();

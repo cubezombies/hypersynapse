@@ -34,6 +34,11 @@ jobs:
       # The limits for 50,000 and more memories are measured on a real computer: shared ones are too uneven.
       - run: npx vitest run -t "^(?!.*(50,000|100,000)).*$"
         shell: bash
+      # A disk of 16 MB that really runs full, in the middle of writes, backups, restores and repairs.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo mkdir /mnt/small && sudo mount -t tmpfs -o size=16m,mode=1777 tmpfs /mnt/small
+          npm run torture -- --disk /mnt/small --full 100
   python:
     strategy:
       fail-fast: false

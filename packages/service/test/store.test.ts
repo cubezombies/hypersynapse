@@ -1,4 +1,5 @@
 import { test, expect, beforeEach } from 'vitest';
+import { spawn } from 'node:child_process';
 import { writeFileSync, readdirSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Db } from '../src/store/sqlite.js';
@@ -35,8 +36,18 @@ test('stale lock from dead pid is replaced', () => {
 // Review 2026-12-22, item 13: lock races and PID reuse.
 test('a just-created empty lock is not stolen', () => {
   writeFileSync(p + '.lock', '');
-  expect(() => openVault(p, 'vy')).toThrow(expect.objectContaining({ code: 1004 }));
+  // Its owner is still writing it, and is another process.
+  const script = "setTimeout(() => require('fs').writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid })), 300); setTimeout(() => {}, 8000)";
+  const owner = spawn(process.execPath, ['-e', script, p + '.lock'], { windowsHide: true });
+  try {
+    expect(() => openVault(p, 'vy')).toThrow(expect.objectContaining({ code: 1004, data: { pid: owner.pid } }));
+  } finally { owner.kill(); }
 });
+
+test('an empty lock left by a process killed while writing it is waited out, not reported', () => {
+  writeFileSync(p + '.lock', '');
+  expect(() => openVault(p, 'vy').close()).not.toThrow();
+}, 15_000);
 
 test('an empty lock older than the grace period is stale', () => {
   writeFileSync(p + '.lock', '');

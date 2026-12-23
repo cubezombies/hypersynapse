@@ -1,7 +1,7 @@
 {
   "name": "hypersynapse",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "Apache-2.0",
   "workspaces": [
     "packages/*"
@@ -21,7 +21,8 @@
     "build:ui": "vite build packages/ui",
     "build:client": "esbuild packages/client-ts/src/index.ts --bundle --platform=node --format=cjs --target=node22 --outfile=packages/client-ts/dist/hypersynapse-client.cjs",
     "notices": "node scripts/notices.mjs",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "torture": "node --import tsx scripts/torture.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

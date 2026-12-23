@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 import { VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 
-/** An empty or unreadable lock this young may be one another process is still writing. */
+/** An empty or unreadable lock this young may be one another process is still writing, or was killed while writing. */
 const UNREADABLE_GRACE_MS = 5000;
 
 interface Holder { pid: number; exe?: string; raw: string }
@@ -55,6 +55,19 @@ function youngerThanGrace(lockPath: string): boolean {
   try { return Date.now() - statSync(lockPath).mtimeMs < UNREADABLE_GRACE_MS; } catch { return false; }
 }
 
+const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** The lock, once it can be read or has stayed unreadable for too long to be still in the writing. */
+function settledLock(lockPath: string): ReturnType<typeof readLock> {
+  const end = Date.now() + UNREADABLE_GRACE_MS + 1000; // a clock set back must not make this wait for ever
+  let lock = readLock(lockPath);
+  while (!lock.holder && youngerThanGrace(lockPath) && Date.now() < end) {
+    sleep(50);
+    lock = readLock(lockPath);
+  }
+  return lock;
+}
+
 /**
  * Take the vault's lockfile (`${dbPath}.lock`). A lock left by a process that no longer exists (or whose pid
  * now runs another program), or one that stays unreadable past a short grace period, is stale and is
@@ -74,7 +87,7 @@ export function acquireLock(dbPath: string): () => void {
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const { holder, raw } = readLock(lockPath);
+      const { holder, raw } = settledLock(lockPath);
       if (holder ? alive(holder) : youngerThanGrace(lockPath)) {
         throw new VaultError(ERROR_CODES.VAULT_IN_USE, 'the vault is open in another process', holder ? { pid: holder.pid } : { reason: 'lock being written' });
       }

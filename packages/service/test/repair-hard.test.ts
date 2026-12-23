@@ -289,3 +289,25 @@ test('encrypting first completes a swap that a crash cut short', () => {
   expect(count(again.db)).toBe(10);
   again.close();
 });
+
+test.each([undefined, DAMAGE_KEY])('a damaged table list does not make closing work the write log into the original (key %s)', async (key) => {
+  const s = vault(50, key);
+  const list = new Db(s.path, { readOnly: true, key });
+  const pages = (list.prepare("SELECT pageno FROM dbstat WHERE name IN ('sqlite_schema', 'sqlite_master') AND pageno > 1").all() as Array<{ pageno: number }>).map((r) => r.pageno);
+  list.close();
+  expect(pages.length).toBeGreaterThan(0);
+  const v = openVault(s.path, APP, { key });
+  fill(ctxOf(v), 20, 50);
+  const crashed = join(freshDir('hardlog'), 'vault.db');
+  for (const suffix of ['', '-wal', '.head']) copyFileSync(s.path + suffix, crashed + suffix);
+  v.close();
+  for (const page of pages) put(crashed, (page - 1) * PAGE, Buffer.alloc(PAGE));
+  const [file, log] = [readFileSync(crashed), readFileSync(`${crashed}-wal`)];
+  const after = await repaired({ ...s, path: crashed });
+  try {
+    expect(count(after.ctx.db)).toBe(70);
+    const kept = join(damagedDir(crashed), after.repairs[0].damagedFile!);
+    expect(readFileSync(kept).equals(file)).toBe(true);
+    expect(readFileSync(`${kept}-wal`).equals(log)).toBe(true);
+  } finally { after.close(); }
+});
