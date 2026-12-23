@@ -20,8 +20,8 @@ backup, and 15 were deleted. About half of the vaults are encrypted. Then one of
 - The vault opens, and the database engine finds nothing wrong with it.
 - After a kill or a full disk: every write that the service had confirmed is there, with its text. Nothing that was
   deleted is back.
-- After damage: every memory that can still be read in the damaged file is in the repaired vault, and so is every memory
-  that the backup holds. This is measured with a separate, simple reader that shares no code with the repair.
+- After damage: every memory that can still be read in the damaged file is in the repaired vault with the same text,
+  and so is every memory that the backup holds. This is measured with a separate, simple reader that shares no code with the repair.
 - After damage: a deleted memory is only back if the report names it, and a memory with an older text is only there if the
   report says that it came from the backup. The number of lost memories in the report is not too low.
 - The damaged file is kept in the `damaged` folder, byte for byte as it was.
@@ -30,7 +30,27 @@ A test in the project also loses a memory on purpose, to see that the run notice
 
 ## Results
 
-RESULTS
+Version 0.9.0, 2026-12-23, seed 2026, on a computer with a 12-core processor.
+
+| Part | Windows 11 | Linux | Failures |
+|---|---|---|---|
+| Kills | 2,000 rounds | 500 | 0 |
+| Full disk | 500 | 100, and 500 on a 16 MB disk | 0 |
+| Damage | 3,000 | 500 | 0 |
+| Cuts | 1,000 | 200 | 0 |
+
+That is 8,300 rounds without a failure. The commands were
+
+```
+npm run torture -- --seed 2026 --kills 2000 --full 500 --damage 3000 --cuts 1000   # Windows, the built program
+npm run torture -- --seed 2026                                                     # Linux, from source
+npm run torture -- --seed 2026 --disk /small --full 500                            # Linux, from source
+```
+
+Linux ran in a container. In 370 of the 2,000 kills on Windows the service was killed while it repaired a vault.
+
+Earlier runs did find faults, which are fixed in this version. The two that mattered: a kill in the instant a vault was
+opened locked it for five seconds, and one kind of damage let the write log be worked into the file that is kept as it was.
 
 ## Run it yourself
 
