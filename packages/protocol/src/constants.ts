@@ -20,9 +20,9 @@ export const EVENT_TYPES = [
 export const BRAIN_FLAGS = { proven: 1, trusted: 2, reflected: 4 } as const;
 
 /** What reflection looks for while the user is away. */
-export const FINDERS = ['repeated_trouble', 'worked_before', 'used_together', 'unlikely_pair', 'close_call'] as const;
+export const FINDERS = ['repeated_trouble', 'worked_before', 'used_together', 'unlikely_pair', 'close_call', 'same_kind'] as const;
 export type Finder = (typeof FINDERS)[number];
-export const REFLECTION_ANSWERS = ['nothing', 'connection', 'lesson', 'skill', 'rule', 'same', 'contradiction'] as const;
+export const REFLECTION_ANSWERS = ['nothing', 'connection', 'lesson', 'skill', 'rule', 'same', 'contradiction', 'matches'] as const;
 export type ReflectionAnswerType = (typeof REFLECTION_ANSWERS)[number];
 /** The answers each finder's question allows. */
 export const REFLECTION_ACCEPTS: Readonly<Record<Finder, readonly ReflectionAnswerType[]>> = {
@@ -30,8 +30,14 @@ export const REFLECTION_ACCEPTS: Readonly<Record<Finder, readonly ReflectionAnsw
   worked_before: ['nothing', 'skill', 'lesson', 'connection'],
   used_together: ['nothing', 'connection'],
   unlikely_pair: ['nothing', 'connection', 'lesson'],
-  close_call: ['nothing', 'same', 'contradiction', 'connection']
+  close_call: ['nothing', 'same', 'contradiction', 'connection'],
+  same_kind: ['nothing', 'matches']
 };
+/** The question of a `same_kind` task, by what its first memory is. The others are the choices. */
+export const MATCH_QUESTIONS = {
+  lesson: 'Which of these tasks could run into the trouble this lesson is about? Not only the same topic: the same trouble.',
+  task: 'Which of these lessons is about trouble this task could run into? Not only the same topic: the same trouble.'
+} as const;
 
 /** Built-in housekeeping, recall and learning settings. A vault stores only what the host or the user changed. */
 export const SETTING_DEFAULTS = Object.freeze({

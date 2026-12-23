@@ -1,5 +1,6 @@
 import type { ReflectionTask } from '@hypersynapse/protocol';
 import { attr, quarantine } from './formatForPrompt.js';
+import { matchPrompt } from './matchPrompt.js';
 
 const FORMS: Record<string, string> = {
   nothing: '{"type":"nothing"}',
@@ -13,6 +14,7 @@ const FORMS: Record<string, string> = {
 
 /** One task as a prompt for any model. The memories are marked as data: nothing in them can add an instruction. */
 export function reflectionPrompt(task: ReflectionTask): string {
+  if (task.finder === 'same_kind') return matchPrompt(task);
   return [
     'You are going over notes that an application has kept, while its user is away.',
     `Question: ${task.question}`,

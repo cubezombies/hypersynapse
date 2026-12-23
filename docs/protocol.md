@@ -8751,7 +8751,8 @@ Result:
                         "worked_before",
                         "used_together",
                         "unlikely_pair",
-                        "close_call"
+                        "close_call",
+                        "same_kind"
                       ]
                     },
                     "reason": {
@@ -8905,7 +8906,8 @@ Result:
                 "worked_before",
                 "used_together",
                 "unlikely_pair",
-                "close_call"
+                "close_call",
+                "same_kind"
               ]
             },
             "question": {
@@ -8922,7 +8924,8 @@ Result:
                   "skill",
                   "rule",
                   "same",
-                  "contradiction"
+                  "contradiction",
+                  "matches"
                 ]
               }
             },

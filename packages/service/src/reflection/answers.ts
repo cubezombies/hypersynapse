@@ -35,6 +35,7 @@ const idsOf = (a: ReflectionAnswer): string[] => {
     case 'connection': return [a.from, a.to];
     case 'same': return [a.keep, a.drop];
     case 'contradiction': return [a.a, a.b];
+    case 'matches': return [...new Set(a.ids)];
     default: return [...new Set(a.sources)];
   }
 };
@@ -74,6 +75,7 @@ function check(ctx: Ctx, task: TaskRow, raw: unknown): { answer: ReflectionAnswe
 function store(ctx: Ctx, task: TaskRow, answer: ReflectionAnswer, members: Memory[], embedding?: Embedding): Result & { type: string; ids: string[] } {
   const { db } = ctx;
   if (answer.type === 'nothing') return { stored: 'nothing', type: 'nothing', ids: [] };
+  if (answer.type === 'matches') throw new Refusal('nothing asked which of these belong together'); // no such question is handed out yet
   const ids = idsOf(answer);
   const label = { reflectionId: task.id, reason: answer.reason, at: ctx.now().toISOString() };
   const link = (from: string, to: string, type: Parameters<typeof addLink>[1]['type']) => {

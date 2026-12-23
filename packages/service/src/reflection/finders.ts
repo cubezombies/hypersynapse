@@ -1,4 +1,4 @@
-import type { Finder } from '@hypersynapse/protocol';
+import { MATCH_QUESTIONS, type Finder } from '@hypersynapse/protocol';
 import { getSetting } from '../settings/settings.js';
 import { ON_TRIAL_SQL } from './labels.js';
 import { mayAsk } from './ledger.js';
@@ -10,7 +10,8 @@ export const QUESTIONS: Readonly<Record<Finder, string>> = {
   worked_before: 'These attempts all worked. Is there one method behind them that is worth writing down?',
   used_together: 'These two memories keep being useful together. How are they related, if they are?',
   unlikely_pair: 'These two memories are of different kinds and nothing connects them yet. Does one of them help with the other?',
-  close_call: 'These two memories are nearly alike. Do they say the same thing, contradict each other, or are both true?'
+  close_call: 'These two memories are nearly alike. Do they say the same thing, contradict each other, or are both true?',
+  same_kind: MATCH_QUESTIONS.lesson
 };
 
 const GROUP = 6;
@@ -154,7 +155,8 @@ function closeCall(ctx: Ctx): Candidate[] | null {
 }
 
 const LOOK: Readonly<Record<Finder, (ctx: Ctx) => Candidate[] | null>> = {
-  repeated_trouble: repeatedTrouble, worked_before: workedBefore, used_together: usedTogether, unlikely_pair: unlikelyPair, close_call: closeCall
+  repeated_trouble: repeatedTrouble, worked_before: workedBefore, used_together: usedTogether, unlikely_pair: unlikelyPair, close_call: closeCall,
+  same_kind: () => null // not handed out yet
 };
 
 /** A group worth asking about, or null. Bodies are whole: `fitToBudget` cuts what is sent. */

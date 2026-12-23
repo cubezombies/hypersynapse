@@ -248,7 +248,8 @@ export const ReflectionAnswerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('skill'), ...Finding }),
   z.object({ type: z.literal('rule'), ...Finding }),
   z.object({ type: z.literal('same'), keep: Id, drop: Id, reason: Reason }),
-  z.object({ type: z.literal('contradiction'), a: Id, b: Id, reason: Reason })
+  z.object({ type: z.literal('contradiction'), a: Id, b: Id, reason: Reason }),
+  z.object({ type: z.literal('matches'), ids: z.array(Id).min(1).max(20) })
 ]);
 export type ReflectionAnswer = z.infer<typeof ReflectionAnswerSchema>;
 

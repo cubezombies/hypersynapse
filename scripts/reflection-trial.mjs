@@ -8,10 +8,10 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { askModel, modelUrl } from './ask-model.mjs';
 import { fillDemoVault } from './reflection-demo.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const ANSWER_MS = 10 * 60_000;
 const USAGE = 'Usage: node scripts/reflection-trial.mjs --url <base URL> --model <name> [--tasks 20] [--out <folder>] [--allow-remote]';
 
 const refuse = (why) => { console.error(why); process.exit(2); };
@@ -28,10 +28,7 @@ if (!args.url || !args.model) refuse(USAGE);
 const tasks = Number(args.tasks);
 if (!Number.isInteger(tasks) || tasks < 1 || tasks > 100) refuse('--tasks must be a whole number from 1 to 100');
 
-const url = URL.canParse(args.url) ? new URL(args.url) : null;
-if (!url || !/^https?:$/.test(url.protocol)) refuse(`${args.url} is not a web address`);
-const here = url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
-if (!here && !args['allow-remote']) refuse(`${url.hostname} is not this computer. The memories are made up, but if you want to send them there, add --allow-remote.`);
+const url = modelUrl(args.url, args['allow-remote'], refuse);
 
 const out = resolve(args.out ?? join(ROOT, 'tmp', `reflection-trial-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`));
 const vaultPath = join(out, 'vault.db');
@@ -42,20 +39,7 @@ if (!args.source && !(existsSync(built.client) && existsSync(built.service))) re
 const { createVault, reflectionPrompt, readAnswer } = args.source ? await import('../packages/client-ts/src/index.ts') : createRequire(import.meta.url)(built.client);
 const service = args.source ? { command: process.execPath, args: ['--import', 'tsx', join(ROOT, 'packages/service/src/main.ts')] } : { command: built.service };
 
-async function ask(prompt) {
-  const res = await fetch(`${url.href.replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST',
-    redirect: 'error', // a local server must not pass the memories on
-    signal: AbortSignal.timeout(ANSWER_MS),
-    headers: { 'content-type': 'application/json', ...(process.env.TRIAL_API_KEY && { authorization: `Bearer ${process.env.TRIAL_API_KEY}` }) },
-    body: JSON.stringify({ model: args.model, messages: [{ role: 'user', content: prompt }] })
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`the model's server answered ${res.status}: ${text.slice(0, 500)}`);
-  const reply = JSON.parse(text)?.choices?.[0]?.message?.content;
-  if (typeof reply !== 'string') throw new Error('the reply is not in the OpenAI chat format');
-  return reply;
-}
+const ask = (prompt) => askModel(url, args.model, prompt);
 
 // ---- the report -----------------------------------------------------------------------------------
 

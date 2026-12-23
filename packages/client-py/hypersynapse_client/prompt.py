@@ -79,8 +79,28 @@ _MOSTLY_NOTHING = 'Most of the time the right answer is {"type":"nothing"}. Give
 _LESSON_FIRST = 'Prefer a lesson to a rule. A rule is only for what must hold every time, without exception.'
 _LIMITS = 'Use only the ids above, and only where a form asks for one: never write an id in a title, body or reason. Keep a title under 300 characters, a body under 2000 and a reason under 500.'
 
+_SORTING = 'You are sorting notes that an application has kept, while its user is away.'
+_SAME_TROUBLE = 'Compare the trouble, not the topic. Notes about the same tool can be about different troubles, and notes about different tools can be about the same one. A choice belongs only if the advice in the lesson would help with that very task.'
+_ONE_AT_A_TIME = 'Go through the choices one at a time. Several can belong, or one, or none. Leave out a choice you are not sure of.'
+_WHICH = 'Answer with one JSON object and nothing else: {"type":"matches","ids":["c1"]} with the id of every choice that belongs, or {"type":"nothing"} if none does.'
+
+
+def _match_prompt(task: Mapping[str, Any]) -> str:
+    """Which of these are of the same kind as the first note? The model is not told how anything ended."""
+    def block(m: Mapping[str, Any]) -> str:
+        body = f'\n{_quarantine(m["body"])}' if m["body"] else ""
+        return f'<memory id="{_attr(m["id"])}" kind="{_attr(m["kind"])}">\n{_quarantine(m["title"])}{body}\n</memory>'
+
+    subject, *choices = map(block, task["memories"])
+    return "\n\n".join([_SORTING, f"Question: {task['question']}", _DATA_ONLY, "The note that the question is about:", subject,
+                        "The choices:", *choices, _SAME_TROUBLE, _ONE_AT_A_TIME, _WHICH])
+
+
 def reflection_prompt(task: Mapping[str, Any]) -> str:
     """One reflection task as a prompt for any model. Nothing in the memories can add an instruction."""
+    if task.get("finder") == "same_kind":
+        return _match_prompt(task)
+
     def block(m: Mapping[str, Any]) -> str:
         outcome = f' outcome="{_attr(m["outcome"])}"' if m.get("outcome") else ""
         return f'<memory id="{_attr(m["id"])}" kind="{_attr(m["kind"])}"{outcome}>\n{_quarantine(m["title"])}\n{_quarantine(m["body"])}\n</memory>'
