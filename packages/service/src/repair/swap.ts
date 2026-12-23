@@ -21,13 +21,13 @@ export function damagedFiles(vaultPath: string): DamagedFile[] {
   let names: string[];
   try { names = readdirSync(dir); } catch { return []; }
   const out: DamagedFile[] = [];
-  for (const file of names) {
+  // A write log can be left without its file.
+  for (const file of new Set(names.map((n) => n.replace(/-(wal|shm)$/, '')))) {
     const m = file.startsWith(prefix) ? /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\.db$/.exec(file.slice(prefix.length)) : null;
     const size = (name: string) => statSync(join(dir, name), { throwIfNoEntry: false })?.size;
-    const bytes = m ? size(file) : undefined;
-    if (!m || bytes === undefined) continue;
+    if (!m) continue;
     const [y, mo, d, h, mi, s] = m.slice(1).map(Number);
-    out.push({ file, at: new Date(Date.UTC(y, mo - 1, d, h, mi, s)), bytes: bytes + (size(`${file}-wal`) ?? 0) });
+    out.push({ file, at: new Date(Date.UTC(y, mo - 1, d, h, mi, s)), bytes: (size(file) ?? 0) + (size(`${file}-wal`) ?? 0) });
   }
   return out.sort((a, b) => b.at.getTime() - a.at.getTime());
 }
@@ -42,6 +42,9 @@ export function nextDamagedName(vaultPath: string, now: Date): string {
 
 const HELD = new Set(['EBUSY', 'EPERM', 'EACCES']);
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Files are half moved. The note and the new file stay, so that the next start can complete the swap. */
+class Stuck extends Error {}
 
 type Rename = (from: string, to: string) => void;
 
@@ -72,12 +75,20 @@ function flushDir(dir: string): void {
   } catch { /* not every file system allows it */ }
 }
 
-/** Move the vault and its write log aside. Undone if any part of it cannot be moved. */
+/** Remove the new file, unless a swap that got stuck still needs it. */
+export function dropFresh(vaultPath: string): void {
+  if (existsSync(notePath(vaultPath))) return;
+  for (const suffix of ['', '-journal', ...SIDE, '.head']) rmSync(freshPath(vaultPath) + suffix, { force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+/** Move the vault and its write log aside. Undone if any part of it cannot be moved; `Stuck` if that fails too. */
 function setAside(vaultPath: string, damagedFile: string, rename: Rename): () => void {
   const target = join(damagedDir(vaultPath), damagedFile);
   mkdirSync(dirname(target), { recursive: true });
   const moved: Array<[string, string]> = [];
-  const undo = () => { for (const [from, to] of moved.splice(0).reverse()) rename(to, from); };
+  const undo = () => {
+    try { for (const [from, to] of moved.splice(0).reverse()) rename(to, from); } catch (error) { throw new Stuck('the vault could neither be replaced nor put back; the next start completes it', { cause: error }); }
+  };
   try {
     for (const suffix of ['', '-wal']) {
       if (!existsSync(vaultPath + suffix)) continue;
@@ -111,9 +122,8 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
   let undo: (() => void) | null = null;
   try {
     undo = setAside(vaultPath, damagedFile, rename);
-    dropHead(vaultPath);
   } catch (error) {
-    rmSync(note, { force: true });
+    if (!(error instanceof Stuck)) rmSync(note, { force: true });
     throw error;
   }
   o.onStep?.('moved');
@@ -127,10 +137,14 @@ export function swapIn(vaultPath: string, fresh: string, now: Date, o: {
   flushDir(dirname(vaultPath));
   flushDir(damagedDir(vaultPath));
   o.onStep?.('placed');
+  dropHead(vaultPath);
   keepHead(vaultPath);
   rmSync(note, { force: true });
   return { damagedFile };
 }
+
+/** Whether a crash cut a swap short. */
+export const swapPending = (vaultPath: string) => existsSync(notePath(vaultPath));
 
 /** Complete a swap that a crash cut short, and clear what an unfinished one left. True if there was one to complete. */
 export function finishSwap(vaultPath: string): boolean {
@@ -147,10 +161,17 @@ export function finishSwap(vaultPath: string): boolean {
   if (existsSync(fresh)) {
     const rename = patient(renameSync, 5000);
     setAside(vaultPath, damagedFile, rename);
-    dropHead(vaultPath);
     rename(fresh, vaultPath);
     flushDir(dirname(vaultPath));
+  } else if (!existsSync(vaultPath)) {
+    // Nothing to take its place: a damaged vault is better than an empty one.
+    const aside = join(damagedDir(vaultPath), damagedFile);
+    const rename = patient(renameSync, 5000);
+    for (const suffix of ['-wal', '']) if (existsSync(aside + suffix)) rename(aside + suffix, vaultPath + suffix);
+    rmSync(note, { force: true });
+    return true;
   }
+  dropHead(vaultPath);
   keepHead(vaultPath);
   rmSync(note, { force: true });
   return true;

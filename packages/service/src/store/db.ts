@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { FORMAT_VERSION, VaultError, ERROR_CODES } from '@hypersynapse/protocol';
 import { acquireLock } from './lock.js';
 import { MIGRATIONS, CURRENT_FORMAT } from './migrations.js';
+import { isDamage } from '../repair/damage.js';
 import { keepHead, PAGE_BYTES } from '../repair/head.js';
 import { finishSwap } from '../repair/swap.js';
 
@@ -20,8 +21,11 @@ export interface OpenVault {
   /** Set for an encrypted vault. Not enumerable, so it never lands in a log or in JSON. */
   readonly key?: Key;
   close(): void;
-  /** Close the database but keep the lock; returns its release. A restore swaps the file under the lock. */
-  closeKeepingLock(): () => void;
+  /**
+   * Close the database but keep the lock; returns its release. A restore swaps the file under the lock.
+   * With `asIs`, for a damaged vault, the write log stays beside the file instead of being worked into it.
+   */
+  closeKeepingLock(asIs?: boolean): () => void;
 }
 
 /** Whether the file is an ordinary, readable SQLite database: an encrypted one starts with random bytes. */
@@ -69,14 +73,30 @@ function renewHead(path: string, key?: Key): void {
   keepHead(path);
 }
 
+/** Close without changing the file. The last connection to close works the write log into it, and one that only reads cannot. */
+function closeAsIs(db: Db, path: string, key?: Key): void {
+  let last: Db | null = null;
+  try {
+    last = new Db(path, { readOnly: true, key });
+    last.prepare('SELECT count(*) FROM sqlite_master').get();
+  } catch { /* then neither can the other one */ }
+  try { db.close(); } finally { last?.close(); }
+}
+
 /** Close once: a second close (a restore rolling back, say) does nothing. */
-function closer(handle: Db, release: () => void, renewHead: () => void = () => {}): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
+function closer(handle: Db, release: () => void, renewHead: () => void = () => {}, untouched: () => void = () => handle.close()): Pick<OpenVault, 'close' | 'closeKeepingLock'> {
   let closed = false;
   let lockHeld = true;
-  const closeDb = () => { if (!closed) { closed = true; handle.close(); renewHead(); } };
+  const closeDb = (asIs = false) => {
+    if (closed) return;
+    closed = true;
+    if (asIs) return untouched();
+    handle.close();
+    renewHead();
+  };
   return {
     close: () => { try { closeDb(); } finally { if (lockHeld) { lockHeld = false; release(); } } },
-    closeKeepingLock: () => { closeDb(); lockHeld = false; return release; }
+    closeKeepingLock: (asIs) => { closeDb(asIs); lockHeld = false; return release; }
   };
 }
 
@@ -197,17 +217,17 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
       if (version < CURRENT_FORMAT) {
         if (!opts.temporary) {
           const backup = `${full}.bak-${version}-${stamp(new Date())}`;
-          db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
           try { db.prepare('VACUUM INTO ?').run(backup); } catch (error) { rmSync(backup, { force: true }); throw error; }
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
         }
         migrate(db, version);
       }
     }
 
     const handle = db;
-    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release, () => { if (!opts.temporary) renewHead(full, opts.key); }) }, opts.key);
+    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release, () => { if (!opts.temporary) renewHead(full, opts.key); }, () => closeAsIs(handle, full, opts.key)) }, opts.key);
   } catch (error) {
-    try { db?.close(); } catch { /* already closed */ }
+    try { if (db && isDamage(error)) closeAsIs(db, full, opts.key); else db?.close(); } catch { /* already closed */ }
     releaseOnFailure();
     throw error;
   }

@@ -8,7 +8,7 @@ import { rebuildSearch } from '../memory/memories.js';
 import { openVault, writeMeta } from '../store/db.js';
 import { CURRENT_FORMAT, fillHashes } from '../store/migrations.js';
 import { Db, type Key, type SqlValue } from '../store/sqlite.js';
-import { looksRight, ROWID, type Salvage, type SalvagedRow, type SalvagedTable } from './salvage.js';
+import { looksRight, ROWID, usableMemory, type Salvage, type SalvagedRow, type SalvagedTable } from './salvage.js';
 
 export interface RebuildOptions {
   salvage: Salvage | null;
@@ -24,6 +24,9 @@ export interface RebuildOptions {
 
 const all = <T>(db: Db, sql: string, ...args: SqlValue[]) => db.prepare(sql).all(...args) as T[];
 const idSet = (db: Db, sql: string) => new Set(all<{ id: string }>(db, sql).map((r) => r.id));
+/** For each memory that was ever deleted, the event that says so last. */
+const lastDeletions = (db: Db) => new Map(all<{ id: string; event: string }>(db,
+  "SELECT memory_id AS id, max(id) AS event FROM events WHERE type = 'deleted' AND memory_id IS NOT NULL GROUP BY memory_id").map((r) => [r.id, r.event]));
 const columnsOf = (db: Db, name: string) => all<{ name: string }>(db, `PRAGMA table_info("${name}")`).map((c) => c.name);
 
 /** An INSERT for `columns`; null where a row lacks one, so that the column's own default is not needed. */
@@ -63,25 +66,32 @@ function mergeTable(db: Db, name: string, from: SalvagedTable): void {
 }
 
 /** Events are merged before this runs, so `events` in the new vault holds every one known. */
-function mergeMemories(db: Db, from: SalvagedTable, o: { eventsWhole: boolean; looseAreLive: boolean; deletedAtBackup: Set<string> }) {
+function mergeMemories(db: Db, from: SalvagedTable, o: { eventsWhole: boolean; looseAreLive: boolean; deletedAtBackup: Map<string, string> }) {
   const columns = columnsOf(db, 'memories').filter((c) => from.columns.includes(c));
   drain(from.rows());
   db.exec('DROP TABLE IF EXISTS temp.old_memories; CREATE TEMP TABLE old_memories AS SELECT * FROM memories; CREATE UNIQUE INDEX temp.old_memories_id ON old_memories(id); DELETE FROM memories');
-  const backupHas = db.prepare('SELECT seq, kind, title, body, tags, content_hash FROM temp.old_memories WHERE id = ?');
-  const deleted = idSet(db, "SELECT memory_id AS id FROM events WHERE type = 'deleted' AND memory_id IS NOT NULL");
+  const backupHas = db.prepare('SELECT seq, kind, title, body, tags, status, origin, trust, updated_at, content_hash FROM temp.old_memories WHERE id = ?');
+  const deletions = lastDeletions(db);
+  /** Deleted, and not only before the backup, which has it all the same: then it was imported again. */
+  const deleted = (id: string, inBackup: boolean) => deletions.has(id) && !(inBackup && deletions.get(id) === o.deletedAtBackup.get(id));
   const put = inserter(db, 'memories', columns);
   const mark = db.prepare('UPDATE memories SET damaged = 1 WHERE id = ?');
   const maybeDeleted: string[] = [];
 
   const take = (row: SalvagedRow): boolean => {
-    if (!looksRight('memories', from.columns, row)) return false;
+    const usable = usableMemory(row);
+    if (!usable) return false;
     const m = row as { id: string; kind: string; title: string; body: string; tags: string; content_hash?: string };
-    const sound = !m.content_hash || m.content_hash === memoryHash(m);
+    const sound = !usable.changed && (!m.content_hash || m.content_hash === memoryHash(m));
     if (sound) return put(row);
     // The text is not what was written. The backup may have exactly that; an older text would pass for the current one.
-    const old = backupHas.get(m.id) as { kind: string; title: string; body: string; tags: string } | undefined;
-    if (old && memoryHash(old) === m.content_hash) return put({ ...row, kind: old.kind, title: old.title, body: old.body, tags: old.tags });
-    const added = put(row);
+    const old = backupHas.get(m.id) as { kind: string; title: string; body: string; tags: string; status: string; origin: string; trust: string } | undefined;
+    if (old && memoryHash(old) === m.content_hash) {
+      // Of the rest, only what is broken comes from the backup.
+      const rest = Object.fromEntries((['status', 'origin', 'trust'] as const).filter((c) => usable.row[c] !== row[c]).map((c) => [c, old[c]]));
+      return put({ ...row, kind: old.kind, title: old.title, body: old.body, tags: old.tags, ...rest });
+    }
+    const added = put(usable.row);
     if (added) mark.run(m.id);
     return added;
   };
@@ -90,22 +100,40 @@ function mergeMemories(db: Db, from: SalvagedTable, o: { eventsWhole: boolean; l
   if (!from.complete()) {
     for (const row of from.loose()) {
       const id = String(row.id);
-      const inBackup = backupHas.get(id) !== undefined;
-      // Deleted before the backup and in it all the same: it was imported again.
-      if (deleted.has(id) && !(inBackup && o.deletedAtBackup.has(id))) continue;
+      const old = backupHas.get(id) as { updated_at: string } | undefined;
+      const inBackup = old !== undefined;
+      if (deleted(id, inBackup)) continue;
+      // A page the vault gave up long ago may hold it as it once was.
+      if (old && old.updated_at > String(row.updated_at)) continue;
       if (take(row) && !o.eventsWhole && !o.looseAreLive && !inBackup) maybeDeleted.push(id);
     }
     const here = db.prepare('SELECT 1 FROM memories WHERE id = ?');
     const fill = db.prepare('INSERT OR IGNORE INTO memories SELECT * FROM temp.old_memories WHERE id = ?');
     for (const { id } of all<{ id: string }>(db, 'SELECT id FROM temp.old_memories ORDER BY seq')) {
-      if (here.get(id) || (deleted.has(id) && !o.deletedAtBackup.has(id))) continue;
+      if (here.get(id) || deleted(id, true)) continue;
       if (!Number(fill.run(id).changes)) continue;
       fromBackup.push(id);
       if (!o.eventsWhole) maybeDeleted.push(id);
     }
   }
+  dropMisnamed(db, fromBackup);
   db.exec('DROP TABLE temp.old_memories');
   return { fromBackup, maybeDeleted };
+}
+
+/** Damage inside an id makes another memory of it. Where the backup gave the real one back, the other goes. */
+function dropMisnamed(db: Db, fromBackup: readonly string[]): void {
+  if (!fromBackup.length) return;
+  type Row = { id: string; title: string; body: string; at: string };
+  const strange = all<Row>(db, `SELECT id, title, body, created_at AS at FROM memories m WHERE NOT EXISTS (SELECT 1 FROM temp.old_memories o WHERE o.id = m.id)
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.memory_id = m.id)`);
+  if (!strange.length) return;
+  const real = db.prepare('SELECT id, title, body, created_at AS at FROM memories WHERE id = ?');
+  const byTime = new Map<string, Row[]>();
+  for (const id of fromBackup) { const r = real.get(id) as Row; byTime.set(r.at, [...(byTime.get(r.at) ?? []), r]); }
+  const drop = db.prepare('DELETE FROM memories WHERE id = ?');
+  const near = (a: string, b: string) => { let n = 0; while (n < a.length && a[n] === b[n]) n += 1; return n >= 10; };
+  for (const s of strange) if (byTime.get(s.at)?.some((r) => near(r.id, s.id) && (r.title === s.title || r.body === s.body))) drop.run(s.id);
 }
 
 /** Remove what refers to rows that are gone, until nothing does. */
@@ -158,7 +186,7 @@ function merge(db: Db, o: RebuildOptions): RepairSummary {
   const tables = o.salvage?.tables;
   const events = tables?.get('events');
   const memories = tables?.get('memories');
-  const deletedAtBackup = idSet(db, "SELECT memory_id AS id FROM events WHERE type = 'deleted' AND memory_id IS NOT NULL");
+  const deletedAtBackup = lastDeletions(db);
   let fromBackup: string[] = [];
   let maybeDeleted: string[] = [];
   if (events) mergeTable(db, 'events', events);

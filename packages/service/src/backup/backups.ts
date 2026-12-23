@@ -9,7 +9,7 @@ import { appendEvent } from '../events/events.js';
 import { getSetting } from '../settings/settings.js';
 import { checkFile, type FileCheck } from '../health/check.js';
 import { isDamage } from '../repair/damage.js';
-import { damagedDir, freshPath, swapIn } from '../repair/swap.js';
+import { damagedDir, freshPath, swapIn, dropFresh as dropFreshFile } from '../repair/swap.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 const DAY_MS = 86_400_000;
@@ -241,8 +241,8 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   try {
     aside = swapIn(vault.path, fresh, now).damagedFile;
   } catch (error) {
-    failure = error; // the swap has put the vault back
-    dropFresh();
+    failure = error; // the swap has put the vault back, or will be completed below
+    dropFreshFile(vault.path);
   }
   let reopened: OpenVault;
   try {

@@ -133,7 +133,7 @@ export function readPages(path: string, key?: Key): PageReader {
   const free = freePages();
 
   const payload = (p: Buffer, at: number, size: number): Buffer => {
-    if (size > MOST_PAYLOAD) throw new RangeError('too long');
+    if (size > Math.min(MOST_PAYLOAD, (inFile + log.size) * PAGE_BYTES)) throw new RangeError('too long');
     const most = usable - 35;
     if (size <= most) {
       if (at + size > usable) throw new RangeError('past the end');
@@ -143,8 +143,11 @@ export function readPages(path: string, key?: Key): PageReader {
     const fit = least + ((size - least) % (usable - 4));
     const local = fit <= most ? fit : least;
     const parts = [p.subarray(at, at + local)];
+    const been = new Set<number>();
     let left = size - local;
     for (let next = p.readUInt32BE(at + local); left > 0;) {
+      if (been.has(next)) throw new RangeError('runs in a circle');
+      been.add(next);
       const more = page(next);
       const take = Math.min(left, usable - 4);
       parts.push(more.subarray(4, 4 + take));

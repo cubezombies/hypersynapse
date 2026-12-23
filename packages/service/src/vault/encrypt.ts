@@ -1,5 +1,5 @@
 import { dropHead, keepHead } from '../repair/head.js';
-import { damagedDir, damagedFiles } from '../repair/swap.js';
+import { damagedDir, damagedFiles, finishSwap, swapPending } from '../repair/swap.js';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -83,10 +83,10 @@ function plainCopies(vaultPath: string, appId: string): Array<{ path: string; ou
   try { beside = readdirSync(dir); } catch { /* nothing to list */ }
   const candidates = [
     ...backupFiles(vaultPath).map((b) => join(backupDir(vaultPath), b.file)),
-    ...damagedFiles(vaultPath).map((d) => join(damagedDir(vaultPath), d.file)),
     ...beside.filter((f) => f.startsWith(upgrade) && /^\d+-\d{14}$/.test(f.slice(upgrade.length))).map((f) => join(dir, f))
   ];
-  const out: Array<{ path: string; ours: boolean }> = [];
+  // A repair put these there while the vault was plain. A damaged one may not look like a vault any more.
+  const out = damagedFiles(vaultPath).map((d) => ({ path: join(damagedDir(vaultPath), d.file), ours: true }));
   for (const path of candidates.sort()) {
     let owner: string | null | undefined;
     try {
@@ -106,11 +106,12 @@ function plainCopies(vaultPath: string, appId: string): Array<{ path: string; ou
  */
 export function encryptVault(path: string, appId: string, key: Key, opts: { removePlainBackups?: boolean; onStep?: (step: EncryptStep) => void } = {}): EncryptResult {
   const full = resolve(path);
-  if (!existsSync(full)) throw notAVault('there is no vault at this path');
+  if (!existsSync(full) && !swapPending(full)) throw notAVault('there is no vault at this path');
   const release = acquireLock(full);
   const copy = `${full}.encrypting`;
   const dropCopy = () => { for (const s of ['', '-journal', '-wal', '-shm']) rmSync(copy + s, { force: true }); };
   try {
+    finishSwap(full);
     if (statSync(full).size === 0) throw notAVault('this file is not a HyperSynapse vault');
     if (!isPlainDatabase(full)) throw alreadyEncrypted(full, key);
 
@@ -159,7 +160,7 @@ function sweepPlainCopies(full: string, appId: string, remove: boolean): Pick<En
   const removed: string[] = [];
   for (const { path, ours } of remove ? found : []) {
     if (!ours) continue;
-    try { rmSync(path); removed.push(path); } catch { /* still listed */ }
+    try { for (const s of ['', '-wal', '-shm']) rmSync(path + s, { force: true }); removed.push(path); } catch { /* still listed */ }
   }
   return { plainBackups: found.map((f) => f.path), removed };
 }

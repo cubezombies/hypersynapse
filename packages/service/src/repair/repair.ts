@@ -2,16 +2,17 @@ import { closeSync, existsSync, openSync, readSync, rmSync, statSync, statfsSync
 import { dirname, join, resolve } from 'node:path';
 import { ERROR_CODES, VaultError, type RepairSummary } from '@hypersynapse/protocol';
 import { backupDir, backupFiles, newestGoodBackup } from '../backup/backups.js';
+import { checkFile } from '../health/check.js';
 import type { Ctx } from '../rpc/dispatch.js';
 import { openReadOnly, openVault, type OpenVault } from '../store/db.js';
 import { acquireLock } from '../store/lock.js';
 import { CURRENT_FORMAT } from '../store/migrations.js';
 import type { Key } from '../store/sqlite.js';
 import { isDamage } from './damage.js';
-import { readHead } from './head.js';
-import { dropFile, rebuild } from './rebuild.js';
+import { PAGE_BYTES, readHead } from './head.js';
+import { rebuild } from './rebuild.js';
 import { salvage, type Salvage } from './salvage.js';
-import { damagedFiles, freshPath, nextDamagedName, swapIn, workDir } from './swap.js';
+import { damagedFiles, dropFresh, freshPath, nextDamagedName, swapIn, workDir } from './swap.js';
 
 /** Tells the client that calls will wait, and when they no longer do. Resolves once it has been sent. */
 export type Notice = (state: 'started' | 'finished') => Promise<void>;
@@ -71,11 +72,24 @@ async function prepare(path: string, appId: string, o: RepairOptions, cause: unk
 
 const report = (s: RepairSummary) => process.stderr.write(`[hypersynapse] the vault was damaged and has been repaired: kept ${s.kept}, lost ${s.lostAtLeast ? 'at least ' : ''}${s.lost}, from the backup ${s.fromBackupCount}\n`);
 
-/** Whether the file starts with nothing at all. An encrypted vault starts with random bytes, so this is damage. */
-function startsBlank(path: string): boolean {
-  const head = Buffer.alloc(64);
-  const fd = openSync(path, 'r');
-  try { return readSync(fd, head, 0, 64, 0) === 64 && head.every((b) => b === 0); } finally { closeSync(fd); }
+const PLAIN = 'SQLite format 3\0';
+
+/**
+ * Whether the vault is one that `key`, or no key, belongs to, so that what looks like the wrong key is damage. A vault with
+ * its first page as it was kept is not damaged there. Without a key only readable rows will do, or a plain first page
+ * beside a file with nothing left in it: an old plain backup must never take the place of an encrypted vault.
+ */
+async function keyFits(path: string, appId: string, key: Key | undefined, read: Salvage | null): Promise<boolean> {
+  if (read) return true;
+  const head = readHead(path);
+  if (!key) return isPlainHead(path) && nothingIn(path);
+  if (head) {
+    const first = Buffer.alloc(PAGE_BYTES);
+    const fd = openSync(path, 'r');
+    try { readSync(fd, first, 0, PAGE_BYTES, 0); } finally { closeSync(fd); }
+    if (first.equals(head) || head.toString('latin1', 0, 16) === PLAIN) return false;
+  }
+  return (await newestGoodBackup(path, appId, key)) !== null;
 }
 
 /**
@@ -86,9 +100,11 @@ export async function openOrRepair(path: string, appId: string, o: RepairOptions
   const full = resolve(path);
   let cause: unknown;
   // An existing file of no length would be taken for a new vault.
-  const emptied = existsSync(full) && sizeOf(full) === 0 && !sizeOf(`${full}-wal`) && (readHead(full) !== null || backupFiles(full).length > 0);
+  const emptied = existsSync(full) && sizeOf(full) === 0 && (sizeOf(`${full}-wal`) > 0 || readHead(full) !== null || backupFiles(full).length > 0);
   if (emptied) {
-    cause = new VaultError(ERROR_CODES.NOT_A_VAULT, 'the vault file is empty');
+    cause = o.key || isPlainHead(full)
+      ? new VaultError(ERROR_CODES.NOT_A_VAULT, 'the vault file is empty')
+      : new VaultError(ERROR_CODES.KEY_REQUIRED, 'the vault file is empty, and the vault may have been encrypted: it needs its key');
   } else {
     try { return openVault(full, appId, { key: o.key }); } catch (error) { cause = error; }
   }
@@ -99,9 +115,9 @@ export async function openOrRepair(path: string, appId: string, o: RepairOptions
   const release = acquireLock(full);
   let read: Salvage | null | undefined;
   try {
-    if (unclear && !startsBlank(full)) {
+    if (unclear || emptied) {
       read = salvage(full, workDir(full), o.key);
-      if (!read && !(o.key && (await newestGoodBackup(full, appId, o.key)))) throw cause;
+      if (!(await keyFits(full, appId, o.key, read))) throw cause;
     }
     await o.notice('started');
     try {
@@ -116,7 +132,7 @@ export async function openOrRepair(path: string, appId: string, o: RepairOptions
   } catch (error) {
     read?.close();
     try { rmSync(workDir(full), { recursive: true, force: true }); } catch { /* cleared at the next start */ }
-    dropFile(freshPath(full));
+    dropFresh(full);
     if (isRepeated(error)) {
       const readable = openReadOnly(full, appId, { heldLock: release, key: o.key });
       if (readable) return readable;
@@ -124,6 +140,18 @@ export async function openOrRepair(path: string, appId: string, o: RepairOptions
     release();
     throw error;
   }
+}
+
+const isPlainHead = (path: string) => readHead(path)?.toString('latin1', 0, 16) === PLAIN;
+
+/** Whether every byte is zero, or there is none. */
+function nothingIn(path: string): boolean {
+  const part = Buffer.alloc(1024 * 1024);
+  const fd = openSync(path, 'r');
+  try {
+    for (let n = readSync(fd, part); n > 0; n = readSync(fd, part)) if (part.subarray(0, n).some((b) => b !== 0)) return false;
+    return true;
+  } finally { closeSync(fd); }
 }
 
 /** The vault could not be opened again after a repair did not work out: the service cannot go on. */
@@ -137,6 +165,10 @@ export async function repairOpen(ctx: Ctx, o: Omit<RepairOptions, 'key'>): Promi
   const vault = ctx.vault!;
   const cause = new VaultError(ERROR_CODES.NOT_A_VAULT, 'the vault file is damaged', { reason: 'damaged' });
   if (ctx.readOnly) throw cause;
+  // One bad query must not cost a whole vault its place.
+  if (!(await checkFile(vault.path, vault.key)).problems.length) {
+    throw new VaultError(ERROR_CODES.INTERNAL, 'the database reported damage that a full check of the vault does not find', { reason: 'sound' });
+  }
   await o.notice('started');
   try {
     let made: { fresh: string; summary: RepairSummary };
@@ -147,14 +179,14 @@ export async function repairOpen(ctx: Ctx, o: Omit<RepairOptions, 'key'>): Promi
       throw error;
     }
     let release: () => void;
-    try { release = vault.closeKeepingLock(); } catch (error) { throw new VaultGone(`the damaged vault could not be closed: ${(error as Error).message}`); }
+    try { release = vault.closeKeepingLock(true); } catch (error) { throw new VaultGone(`the damaged vault could not be closed: ${(error as Error).message}`); }
     let failure: unknown = null;
     try {
       swapIn(vault.path, made.fresh, o.now, { damagedFile: made.summary.damagedFile! });
       report(made.summary);
     } catch (error) {
       failure = error;
-      dropFile(made.fresh);
+      dropFresh(vault.path);
     }
     let reopened: OpenVault;
     try {
@@ -175,7 +207,7 @@ const KEEP_DAYS = 90;
 const KEEP_FILES = 3;
 
 export function removeDamaged(path: string, file: string): void {
-  for (const suffix of ['', '-wal']) rmSync(join(dirname(path), 'damaged', file + suffix), { force: true });
+  for (const suffix of ['', '-wal', '-shm']) rmSync(join(dirname(path), 'damaged', file + suffix), { force: true });
 }
 
 /** Damaged files hold memories: they are not kept for ever. */

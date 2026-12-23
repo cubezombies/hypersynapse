@@ -33,6 +33,7 @@ function healText(ctx: Ctx, ids: readonly string[], now: Date): void {
   // It may have been edited or deleted while the check ran.
   const left = new Set(ids.filter((id) => textRow(ctx.db, id) && textIsDamaged(ctx.db, id)));
   if (!left.size) return;
+  const put: Array<() => void> = [];
   for (const { file } of backupFiles(vault.path)) {
     if (!left.size) break;
     let db: Db | null = null;
@@ -45,7 +46,7 @@ function healText(ctx: Ctx, ids: readonly string[], now: Date): void {
         const old = textRow(db, id);
         if (!old) continue;
         const hash = memoryHash(old);
-        if (hash === live.hash) putBack(ctx, id, old, now);
+        if (hash === live.hash) put.push(() => putBack(ctx, id, old, now));
         // The text is what the backup says, so it is the fingerprint that was damaged.
         else if (hash === old.hash && hash === memoryHash(live)) ctx.db.prepare('UPDATE memories SET content_hash = ?, damaged = 0 WHERE id = ?').run(hash, id);
         else continue;
@@ -55,18 +56,16 @@ function healText(ctx: Ctx, ids: readonly string[], now: Date): void {
       db?.close();
     }
   }
+  if (put.length) tx(ctx.db, () => { for (const p of put) p(); rebuildSearch(ctx.db); });
   const mark = ctx.db.prepare('UPDATE memories SET damaged = 1 WHERE id = ? AND damaged = 0');
   for (const id of left) mark.run(id);
 }
 
 function putBack(ctx: Ctx, id: string, text: TextRow, now: Date): void {
-  tx(ctx.db, () => {
-    ctx.db.prepare('UPDATE memories SET kind = ?, title = ?, body = ?, tags = ?, damaged = 0 WHERE id = ?').run(text.kind, text.title, text.body, text.tags, id);
-    rebuildSearch(ctx.db);
-    // No old text: it was never anybody's.
-    recordRevision(ctx.db, id, now, 'policy', {}, 'text restored from a backup');
-    appendEvent(ctx.db, { type: 'revised', memoryId: id, data: { fields: ['text'], actor: 'policy' }, at: now });
-  });
+  ctx.db.prepare('UPDATE memories SET kind = ?, title = ?, body = ?, tags = ?, damaged = 0 WHERE id = ?').run(text.kind, text.title, text.body, text.tags, id);
+  // No old text: it was never anybody's.
+  recordRevision(ctx.db, id, now, 'policy', {}, 'text restored from a backup');
+  appendEvent(ctx.db, { type: 'revised', memoryId: id, data: { fields: ['text'], actor: 'policy' }, at: now });
 }
 
 /**

@@ -40,7 +40,9 @@ function lastRun(ctx: Ctx): HousekeepingResult | null {
  * Check → backup (when due) → archive sweep → deletion sweep → recall compaction. Skipped if a run happened in the
  * last 24 h, unless forced. Each step's failure is a warning, never fatal. A read-only vault is only backed up.
  */
-export function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
+export async function runHousekeeping(ctx: Ctx, now: Date, opts: { force?: boolean } = {}): Promise<HousekeepingResult> {
+  // Before it queues: a repair waits for whatever is in the queue.
+  while (ctx.repairing) await ctx.repairing.catch(() => { /* told to the call that started it */ });
   return repairing(ctx, () => serialized(ctx, () => runOnce(ctx, now, opts)), () => serialized(ctx, () => runOnce(ctx, now, { force: true })));
 }
 

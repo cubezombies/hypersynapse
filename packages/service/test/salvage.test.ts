@@ -72,7 +72,8 @@ for (const key of [undefined, DAMAGE_KEY]) {
   test(`a bad index page loses nothing (${how})`, () => {
     const s = vault(key);
     hurt.indexPage(s);
-    expect(read(s)).toMatchObject({ found: N, complete: true });
+    // Not complete: with the index gone, a memory damaged in its very id could not be told.
+    expect(read(s)).toMatchObject({ found: N, extra: 0, complete: false });
   });
   test(`a wiped start is read with the kept first page (${how})`, () => {
     const s = vault(key);

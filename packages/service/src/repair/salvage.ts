@@ -97,7 +97,7 @@ function maybe<T>(fn: () => T): T | null {
 }
 
 const text = (v: unknown): v is string => typeof v === 'string';
-const id = (v: unknown): v is string => text(v) && v.length > 0 && v.length <= 64;
+const id = (v: unknown): v is string => text(v) && v.length > 0 && v.length <= 64 && !/[\0-\x1f\ufffd]/.test(v);
 const time = (v: unknown) => text(v) && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v);
 const json = (v: unknown) => { try { JSON.parse(String(v)); return text(v); } catch { return false; } };
 const among = (list: readonly string[]) => (v: unknown) => text(v) && list.includes(v);
@@ -116,6 +116,20 @@ export function looksRight(name: string, columns: readonly string[], row: Salvag
   const look = LOOKS[name];
   if (!look || name === 'meta') return true;
   return look.test(columns.map((c, i) => (name === 'memories' && i === 0 ? null : row[c] ?? null)));
+}
+
+/**
+ * A memory that can still be used although a part of it is damaged: with an id and its text. What cannot be right is
+ * replaced by the most careful value, and `changed` says so.
+ */
+export function usableMemory(row: SalvagedRow): { row: SalvagedRow; changed: boolean } | null {
+  if (!id(row.id) || !text(row.title) || !text(row.body)) return null;
+  const careful: Array<[string, (v: unknown) => boolean, SqlValue]> = [
+    ['kind', among(KINDS), 'knowledge'], ['tags', (v) => json(v) && Array.isArray(JSON.parse(String(v))), '[]'], ['status', among(STATUSES), 'active'],
+    ['origin', among(ORIGINS), 'model'], ['trust', among(TRUST), 'untrusted']
+  ];
+  const wrong = careful.filter(([column, right]) => !right(row[column]));
+  return { row: { ...row, ...Object.fromEntries(wrong.map(([column, , value]) => [column, value])) }, changed: wrong.length > 0 };
 }
 
 /** Every table's columns in the current format. An older vault has the first of them: columns are only ever added. */
@@ -151,6 +165,25 @@ function looseRows(pages: PageReader): Map<string, Map<string, SalvagedRow>> {
 
 const columnsOf = (db: Db, name: string) => (db.prepare(`PRAGMA table_info("${name}")`).all() as Array<{ name: string }>).map((c) => c.name);
 
+/** More rows than one page can hold. A gap longer than this is a lost part of the tree: it is crossed in growing steps. */
+const NEARBY = 512;
+/** Looks from a new place that brought nothing new, before the steps grow. What is passed over is found on the pages. */
+const FRUITLESS = 8;
+
+/**
+ * Whether an index of the table has more entries than there are rows, so that rows are missing without a trace. Pages can
+ * be damaged so that they lead back to themselves, and then a walk through them has no end: every one here has a limit.
+ */
+function rowsMissing(db: Db, name: string, rows: number): boolean {
+  const names = maybe(() => (db.prepare(`PRAGMA index_list("${name}")`).all() as Array<{ name: string; partial: number }>).filter((i) => !i.partial).map((i) => i.name)) ?? [];
+  for (const index of names) {
+    try {
+      if ((db.prepare(`SELECT count(*) AS n FROM (SELECT 1 FROM "${name}" INDEXED BY "${index}" LIMIT ?)`).get(rows + 1) as { n: number }).n > rows) return true;
+    } catch { /* it cannot be read, or not be used for this */ }
+  }
+  return false;
+}
+
 function table(db: Db, name: string, atLeast: number, allLoose: () => Map<string, Map<string, SalvagedRow>>): SalvagedTable {
   const columns = columnsOf(db, name);
   const key = LOOKS[name]?.key;
@@ -161,36 +194,87 @@ function table(db: Db, name: string, atLeast: number, allLoose: () => Map<string
     const known = [atLeast];
     known.push(Number(maybe(() => (db.prepare(`SELECT max(rowid) AS n FROM "${name}"`).get() as { n: number | null }).n) ?? 0));
     known.push(Number(maybe(() => (db.prepare('SELECT seq FROM sqlite_sequence WHERE name = ?').get(name) as { seq: number } | undefined)?.seq) ?? 0));
-    let end = Math.max(...known) + BEYOND;
+    let end = Math.min(Math.max(...known) + BEYOND, Number.MAX_SAFE_INTEGER);
+    const sane = end;
     const one = db.prepare(`${select} = ?`);
     const after = db.prepare(`${select} > ? ORDER BY rowid`);
-    let at = -1;
+    const given = new Set<number>();
+    seen.clear();
+    /** A row as the engine gave it: whether it can be true, and has not been given before. */
+    const good = (row: SalvagedRow): boolean => {
+      const n = Number(row[ROWID]);
+      if (!Number.isSafeInteger(n) || n < 1) { whole = false; return false; }
+      if (given.has(n)) return false;
+      given.add(n);
+      if (looksRight(name, columns, row)) { if (key) seen.add(String(row[key])); } else whole = false;
+      return true;
+    };
+    // Where to go on after trouble. It only ever grows, or the same trouble would be met for ever.
+    let from = 0;
+    // Counted from the last row found: the file may go on saying that there is nothing, up to a number that is nonsense.
+    let tries = 0;
+    let step = 1;
+    let rounds = 0;
+    const found = (n: number) => {
+      tries = 0;
+      step = 1;
+      rounds = 0;
+      end = Math.min(Math.max(end, n + BEYOND), Number.MAX_SAFE_INTEGER);
+    };
     for (;;) {
+      // Rows come in order. One that is followed by a lower one has a broken number, which must not move us past others.
+      let at = from;
+      let latest = from;
+      let again = 0;
+      let circles = false;
       try {
-        for (const row of after.iterate(at) as Iterable<SalvagedRow>) {
-          at = Number(row[ROWID]);
-          if (key) seen.add(String(row[key]));
-          yield row;
+        for (const row of after.iterate(from) as Iterable<SalvagedRow>) {
+          const n = Number(row[ROWID]);
+          if (n > latest) at = latest; else whole = false;
+          if (n > at && Number.isSafeInteger(n)) latest = n;
+          if (good(row)) { found(n); yield row; }
+          else if (++again > NEARBY) { circles = true; break; }
         }
-        return;
+        if (!circles) break;
       } catch (error) {
         if (!isDamage(error)) throw error;
         whole = false;
       }
+      from = Math.max(from, latest <= sane ? latest : at);
       // Something in the way: go on one by one until the file answers again, with a row or by saying there is none.
-      end = Math.max(end, at + BEYOND);
-      let answered = false;
-      while (!answered) {
-        at += 1;
-        if (at > end) return;
-        try {
-          const row = one.get(at) as SalvagedRow | undefined;
-          answered = true;
-          if (row && key) seen.add(String(row[key]));
-          if (row) yield row;
-        } catch (error) {
+      const ask = (n: number): SalvagedRow | null | 'lost' => {
+        try { return (one.get(n) as SalvagedRow | undefined) ?? null; } catch (error) {
           if (!isDamage(error)) throw error;
+          return 'lost';
         }
+      };
+      let lost: number | null = null;
+      let answer: SalvagedRow | null | 'lost' = 'lost';
+      if (++rounds > FRUITLESS) step *= 2;
+      while (answer === 'lost') {
+        if (++tries > NEARBY) step *= 2;
+        if (from >= end) return;
+        const next = Math.min(from + step, end);
+        answer = ask(next);
+        if (answer === 'lost') lost = next;
+        from = next;
+      }
+      // Back to where the gap ended.
+      while (lost !== null && from - lost > 1) {
+        const middle = lost + Math.floor((from - lost) / 2);
+        const there = ask(middle);
+        if (there === 'lost') lost = middle; else { from = middle; answer = there; }
+      }
+      if (answer !== null && good(answer as SalvagedRow)) { found(from); yield answer as SalvagedRow; }
+    }
+    if (whole && rowsMissing(db, name, given.size)) whole = false;
+    // A row whose key was damaged into another key stands in for one that is missing.
+    if (whole && key) {
+      try {
+        for (const { k } of db.prepare(`SELECT "${key}" AS k FROM "${name}" INDEXED BY "sqlite_autoindex_${name}_1" ORDER BY 1 LIMIT ?`).iterate(given.size) as Iterable<{ k: string }>) if (!seen.has(String(k))) { whole = false; break; }
+      } catch {
+        // The index is what is damaged. For memories that is enough to look at the backup: whether one was deleted is known.
+        if (name === 'memories') whole = false;
       }
     }
   }
@@ -219,7 +303,14 @@ export function salvage(vaultPath: string, workDir: string, key?: Key, atLeast: 
   let looked: ReturnType<typeof looseRows> | null = null;
   const allLoose = () => (looked ??= looseRows(pages));
   let db: Db | null = null;
-  const close = () => { db?.close(); pages.close(); drop(); };
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    db?.close();
+    pages.close();
+    drop();
+  };
   try {
     db = openCopy(copy, readHead(vaultPath), key, atLeast.bytes ?? 0);
     const tables = db ? tablesOf(db, atLeast.rowids ?? {}, allLoose) : looseOnly(allLoose());
