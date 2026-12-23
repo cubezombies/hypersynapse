@@ -2,7 +2,7 @@ import type { Finder } from '@engram/protocol';
 import { getSetting } from '../settings/settings.js';
 import { ON_TRIAL_SQL } from './labels.js';
 import { mayAsk } from './ledger.js';
-import { alike, loadCandidates, pool, USABLE_SQL, type Candidate } from './pool.js';
+import { alike, loadCandidates, pool, USABLE_SQL, WELL_USED, type Candidate } from './pool.js';
 import type { Ctx } from '../rpc/dispatch.js';
 
 export const QUESTIONS: Readonly<Record<Finder, string>> = {
@@ -19,7 +19,6 @@ const MAX_CHARS = 8000; // about 2,000 tokens
 const ALIKE = 0.45;
 const NEARLY_SAME = 0.6;
 const TIED = 0.4;
-const WELL_USED = 3;
 const RARE = 5;
 const PAIRS_READ = 1000;
 
@@ -61,7 +60,7 @@ function gather(ctx: Ctx, finder: Finder, all: Candidate[], least: number, skip:
 }
 
 function repeatedTrouble(ctx: Ctx): Candidate[] | null {
-  const all = pool(ctx, 'repeated_trouble', "x.outcome IN ('failure', 'partial') OR json_array_length(x.data_json, '$.failed') > 0");
+  const all = pool(ctx, 'repeated_trouble', 'experiences', "x.outcome IN ('failure', 'partial') OR json_array_length(x.data_json, '$.failed') > 0");
   // One lesson over two of them: that trouble is understood.
   const covered = ctx.db.prepare(`SELECT 1 FROM links l JOIN memories m ON m.id = l.from_id AND m.kind = 'lesson' AND m.status = 'active'
     WHERE l.to_id IN (SELECT value FROM json_each(?)) AND l.type IN ('learned_from', 'derived_from', 'about')
@@ -70,7 +69,7 @@ function repeatedTrouble(ctx: Ctx): Candidate[] | null {
 }
 
 function workedBefore(ctx: Ctx): Candidate[] | null {
-  const all = pool(ctx, 'worked_before', "x.outcome = 'success'");
+  const all = pool(ctx, 'worked_before', 'experiences', "x.outcome = 'success'");
   const covered = ctx.db.prepare(`SELECT 1 FROM links l JOIN memories m ON m.id = l.from_id AND m.kind = 'skill' AND m.status = 'active'
     WHERE l.to_id IN (SELECT value FROM json_each(?)) AND l.type = 'derived_from' LIMIT 1`);
   return gather(ctx, 'worked_before', all, 3, (ids) => covered.get(JSON.stringify(ids)) !== undefined);
@@ -102,7 +101,7 @@ function firstPair(ctx: Ctx, finder: Finder, pairs: Array<{ a: Candidate; b: Can
 }
 
 function unlikelyPair(ctx: Ctx): Candidate[] | null {
-  const all = pool(ctx, 'unlikely_pair', `m.recall_count >= ${WELL_USED}`);
+  const all = pool(ctx, 'unlikely_pair', 'wellUsed', `m.recall_count >= ${WELL_USED}`);
   // What two memories may share, and how much each kind of sharing says. The fewer share it, the more it says.
   const holders = new Map<string, { weight: number; who: Set<Candidate> }>();
   const hold = (key: string, weight: number, c: Candidate) => {
@@ -137,7 +136,7 @@ function unlikelyPair(ctx: Ctx): Candidate[] | null {
 }
 
 function closeCall(ctx: Ctx): Candidate[] | null {
-  const all = pool(ctx, 'close_call', "+m.kind IN ('lesson', 'knowledge')");
+  const all = pool(ctx, 'close_call', 'statements', "+m.kind IN ('lesson', 'knowledge')");
   const pairs: Array<{ a: Candidate; b: Candidate; score: number }> = [];
   for (let i = 0; i < all.length; i += 1) {
     for (let j = i + 1; j < all.length; j += 1) {

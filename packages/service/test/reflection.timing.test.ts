@@ -57,6 +57,7 @@ test.each([['without vectors', false, false], ['with vectors', true, false], ['w
   const from = performance.now();
   for (const f of FINDERS) find(v.ctx, f);
   const all = performance.now() - from;
+  if (process.env.SHOW) appendFileSync(process.env.SHOW, `${_name} all ${Math.round(all)}\n`);
   if (all > 300) slow.push(`all five ${Math.round(all)} ms`);
   expect(slow).toEqual([]);
   v.close();

@@ -9,6 +9,8 @@ import type { Ctx } from '../rpc/dispatch.js';
 const NEWEST = 150;
 const MOST_USED = 100;
 const OLDER = 50;
+/** Recalled this often, a memory counts as well used. */
+export const WELL_USED = 3;
 /** Likeness looks at the start of a text: enough to tell what it is about, and never slow. */
 const COMPARED = 2000;
 
@@ -74,21 +76,41 @@ export function loadCandidates(ctx: Ctx, ids: readonly string[]): Candidate[] {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
+/** Below this many it is quicker to read those that qualify, by index, than to walk back through the vault. */
+const FEW = 5000;
+/** Where a finder's memories come from: how many there are at most, and how to read them when they are few. */
+const SOURCES = {
+  experiences: {
+    count: 'SELECT count(*) AS n FROM experiences',
+    few: "FROM experiences x CROSS JOIN memories m ON m.id = x.memory_id WHERE m.status = 'active' AND"
+  },
+  statements: {
+    count: "SELECT count(*) AS n FROM memories WHERE status = 'active' AND kind IN ('lesson', 'knowledge')",
+    few: "FROM memories m INDEXED BY memories_kind_status LEFT JOIN experiences x ON x.memory_id = m.id WHERE m.status = 'active' AND m.kind IN ('lesson', 'knowledge') AND"
+  },
+  wellUsed: {
+    count: `SELECT count(*) AS n FROM memories WHERE status = 'active' AND recall_count >= ${WELL_USED}`,
+    few: `FROM memories m INDEXED BY memories_most_used LEFT JOIN experiences x ON x.memory_id = m.id WHERE m.status = 'active' AND m.recall_count >= ${WELL_USED} AND`
+  }
+} as const;
+
 /**
  * The memories a finder starts from: the newest, the most used, and a slice further back that moves on with every
  * call, so nothing in an old vault is out of reach for good. `where` narrows it (SQL over `m`, and `x` for experiences).
  */
-export function pool(ctx: Ctx, finder: Finder, where: string): Candidate[] {
+export function pool(ctx: Ctx, finder: Finder, source: keyof typeof SOURCES, where: string): Candidate[] {
   const { db } = ctx;
-  const from = 'FROM memories m LEFT JOIN experiences x ON x.memory_id = m.id WHERE';
   const fit = `${FIT_SQL} AND (${where})`;
+  const few = (db.prepare(SOURCES[source].count).get() as { n: number }).n < FEW;
+  const all = "FROM memories m LEFT JOIN experiences x ON x.memory_id = m.id WHERE";
   // The plus sign keeps SQLite off the index on status: walking back from the newest stops after a few rows.
-  const walk = `${from} +m.status = 'active' AND ${fit}`;
+  const walk = `${few ? SOURCES[source].few : `${all} +m.status = 'active' AND`} ${fit}`;
+  const byUse = `${few ? SOURCES[source].few : `${all} m.status = 'active' AND`} ${fit}`;
   const read = (sql: string, ...args: number[]) => db.prepare(sql).all(...args) as Array<{ id: string; seq: number }>;
   const newest = read(`SELECT m.id, m.seq ${walk} ORDER BY m.seq DESC LIMIT ${NEWEST}`);
   if (newest.length < NEWEST) return loadCandidates(ctx, newest.map((r) => r.id));
 
-  const used = read(`SELECT m.id, m.seq ${from} m.status = 'active' AND ${fit} ORDER BY m.recall_count DESC, m.seq DESC LIMIT ${MOST_USED}`);
+  const used = read(`SELECT m.id, m.seq ${byUse} ORDER BY m.recall_count DESC, m.seq DESC LIMIT ${MOST_USED}`);
   const key = `reflection.cursor.${finder}`;
   const edge = newest[newest.length - 1].seq;
   const cursor = Math.min(Number(readMeta(db, key) ?? edge), edge);
