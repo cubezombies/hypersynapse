@@ -65,7 +65,7 @@ const fenced = (text) => {
   const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((f) => f.length + 1)));
   return `${fence}text\n${text}\n${fence}`;
 };
-const cell = (text) => String(text ?? '').replace(/\s+/g, ' ').replace(/[|<`]/g, '\\$&').slice(0, 160);
+const cell = (text) => String(text ?? '').replace(/\s+/g, ' ').replace(/[\\|<`]/g, '\\$&').slice(0, 160);
 
 function report(count, ended) {
   const by = Map.groupBy(rows, (r) => r.stored);
