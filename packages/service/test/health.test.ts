@@ -131,7 +131,7 @@ test('encrypting a vault replaces the plain copy of its first page', () => {
 
 test('dismissing a repair keeps it in the list, and an unknown one is refused', async () => {
   const { v, ctx } = open(5);
-  const summary = { id: '01R', at: NOW.toISOString(), kept: 5, lost: 0, lostAtLeast: false, fromBackup: [], maybeDeleted: [], backup: null, damagedFile: 'vault-1.db' };
+  const summary = { id: '01R', at: NOW.toISOString(), kept: 5, lost: 0, lostAtLeast: false, fromBackup: [], fromBackupCount: 0, maybeDeleted: [], maybeDeletedCount: 0, backup: null, damagedFile: 'vault-1.db' };
   ctx.db.prepare('INSERT INTO repairs(id, at, summary_json) VALUES(?, ?, ?)').run('01R', summary.at, JSON.stringify(summary));
   expect(healthStatus(ctx).repairs).toEqual([{ ...summary, dismissed: false }]);
   await healthHandlers()['health.dismiss']!({ id: '01R' }, ctx);

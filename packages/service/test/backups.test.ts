@@ -7,7 +7,7 @@ import { vaultCtx } from './memHarness.js';
 import { writeMemory, listMemories } from '../src/memory/memories.js';
 import { recall } from '../src/recall/recall.js';
 import { openVault } from '../src/store/db.js';
-import { backupDir, takeBackup, backupDue, rotateBackups, listBackups, restoreBackup } from '../src/backup/backups.js';
+import { backupDir, backupHandlers, newestGoodBackup, takeBackup, backupDue, rotateBackups, listBackups, restoreBackup } from '../src/backup/backups.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
 import { freshDir } from './helpers.js';
@@ -192,3 +192,20 @@ for (const kind of ['tablePage', 'indexPage'] as const) {
     });
   }
 }
+
+test('after a restore, the newest scheduled backup is of the restored vault, and a damaged backup is refused', async () => {
+  w('keep');
+  const { file } = takeBackup(ctx, new Date(Date.now() - 2 * 24 * HOUR));
+  w('turned down');
+  const h = backupHandlers();
+  await h['backup.restore']!({ file }, ctx);
+  const [first] = listBackups(vault.path).filter((b) => b.kind === 'scheduled');
+  expect(first.file).not.toBe(file);
+  const db = new Db(join(backupDir(vault.path), first.file), { readOnly: true, key: TEST_KEY });
+  expect(db.prepare('SELECT title FROM memories').all()).toEqual([{ title: 'keep' }]);
+  db.close();
+  expect(await newestGoodBackup(vault.path, 'vy', TEST_KEY)).toBe(first.file);
+  writeFileSync(join(backupDir(vault.path), file), Buffer.alloc(8192));
+  await expect(h['backup.restore']!({ file }, ctx)).rejects.toMatchObject({ code: 1010 });
+  expect(titles()).toEqual(['keep']);
+});

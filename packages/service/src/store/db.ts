@@ -132,9 +132,10 @@ function migrate(db: Db, from: number): void {
 
 /**
  * Open (creating if needed) the vault at `path` for `appId`: take the lock, open, apply pragmas and migrate.
+ * `temporary` is for a file that is not the vault itself: no copies are kept beside it.
  * A vault written by a newer format opens read-only. A vault that belongs to a different app is refused.
  */
-export function openVault(path: string, appId: string, opts: { heldLock?: () => void; key?: Key } = {}): OpenVault {
+export function openVault(path: string, appId: string, opts: { heldLock?: () => void; key?: Key; temporary?: boolean } = {}): OpenVault {
   const full = resolve(path);
   mkdirSync(dirname(full), { recursive: true });
   // A caller that already holds the lock (a restore) passes its release; on failure the lock stays with it.
@@ -179,15 +180,17 @@ export function openVault(path: string, appId: string, opts: { heldLock?: () => 
         return withKey({ db: handle, readOnly: true, formatVersion: version, path: full, ...closer(handle, release) }, opts.key);
       }
       if (version < CURRENT_FORMAT) {
-        const backup = `${full}.bak-${version}-${stamp(new Date())}`;
-        db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-        db.prepare('VACUUM INTO ?').run(backup);
+        if (!opts.temporary) {
+          const backup = `${full}.bak-${version}-${stamp(new Date())}`;
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+          db.prepare('VACUUM INTO ?').run(backup);
+        }
         migrate(db, version);
       }
     }
 
     const handle = db;
-    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release, () => renewHead(full, opts.key)) }, opts.key);
+    return withKey({ db: handle, readOnly: false, formatVersion: CURRENT_FORMAT, path: full, ...closer(handle, release, () => { if (!opts.temporary) renewHead(full, opts.key); }) }, opts.key);
   } catch (error) {
     try { db?.close(); } catch { /* already closed */ }
     releaseOnFailure();

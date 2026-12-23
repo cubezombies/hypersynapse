@@ -212,7 +212,7 @@ export const HealthCheckSchema = z.object({
   problems: z.array(z.string())
 });
 
-/** What one repair kept and lost. Lists of ids hold at most 500. */
+/** What one repair kept and lost. Lists of ids hold at most 500; the counts beside them are whole. */
 export const RepairSummarySchema = z.object({
   id: Id,
   at: Iso,
@@ -222,8 +222,10 @@ export const RepairSummarySchema = z.object({
   lostAtLeast: z.boolean(),
   /** Memories taken from the backup: later changes to them may be missing. */
   fromBackup: z.array(Id),
+  fromBackupCount: z.number().int(),
   /** Memories the user may have deleted before the damage. */
   maybeDeleted: z.array(Id),
+  maybeDeletedCount: z.number().int(),
   /** The backup used, by file name. */
   backup: z.string().nullable(),
   /** The damaged file, in `damaged/` beside the vault. */

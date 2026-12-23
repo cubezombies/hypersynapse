@@ -110,7 +110,9 @@ export async function takeCheckedBackup(ctx: Ctx, now: Date, afterCopy?: (path: 
 
 /** The newest backup that opens for this app and reads whole, checked now. */
 export async function newestGoodBackup(vaultPath: string, appId: string, key?: Key): Promise<string | null> {
-  for (const { file } of backupFiles(vaultPath)) {
+  // A copy made before a restore holds what the user turned down: it comes last.
+  const files = backupFiles(vaultPath);
+  for (const { file } of [...files.filter((f) => f.kind === 'scheduled'), ...files.filter((f) => f.kind !== 'scheduled')]) {
     const path = join(backupDir(vaultPath), file);
     try {
       checkBackup(path, appId, key);
@@ -219,7 +221,7 @@ export function restoreBackup(ctx: Ctx, file: string, now: Date): { restoredFrom
   let saved: string | null = freeName(vault.path, `${baseName(vault.path)}-before-restore`, now);
   try {
     copyFileSync(source, fresh);
-    openVault(fresh, ctx.appId, { heldLock: () => {}, key: vault.key }).close();
+    openVault(fresh, ctx.appId, { heldLock: () => {}, key: vault.key, temporary: true }).close();
     try {
       copyTo(ctx, join(backupDir(vault.path), saved));
     } catch (error) {
@@ -272,7 +274,15 @@ export function backupHandlers(): Handlers {
     },
     'backup.restore': async (p, ctx) => {
       await housekeepingIdle(ctx);
-      return restoreBackup(ctx, p.file, ctx.now());
+      const { problems } = await checkFile(join(backupDir(vaultOf(ctx).path), basename(p.file)), vaultOf(ctx).key).catch(() => ({ problems: [] as string[] }));
+      if (problems.length && existsSync(join(backupDir(vaultOf(ctx).path), basename(p.file)))) {
+        throw new VaultError(ERROR_CODES.NOT_A_VAULT, 'this backup is damaged; restore another one', { reason: 'damaged' });
+      }
+      await housekeepingIdle(ctx);
+      const result = restoreBackup(ctx, p.file, ctx.now());
+      // From here on this is the vault's history: a later repair must not fill gaps from what was turned down.
+      await takeCheckedBackup(ctx, ctx.now()).catch((error) => process.stderr.write(`[hypersynapse] no backup after the restore: ${(error as Error).message}\n`));
+      return result;
     }
   };
 }

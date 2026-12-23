@@ -111,6 +111,13 @@ const LOOKS: Record<string, { key: string; columns: number; test: (v: SqlValue[]
   meta: { key: 'key', columns: 2, test: (v) => v.length === 2 && (v[0] === 'appId' || v[0] === 'formatVersion') && text(v[1]) }
 };
 
+/** Whether a row can be what its table holds. Tables with no telling look are taken at their word. */
+export function looksRight(name: string, columns: readonly string[], row: SalvagedRow): boolean {
+  const look = LOOKS[name];
+  if (!look || name === 'meta') return true;
+  return look.test(columns.map((c, i) => (name === 'memories' && i === 0 ? null : row[c] ?? null)));
+}
+
 /** Every table's columns in the current format. An older vault has the first of them: columns are only ever added. */
 function currentColumns(): Map<string, string[]> {
   const db = new Db(':memory:');

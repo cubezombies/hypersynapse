@@ -1028,6 +1028,11 @@ Result:
               "maxLength": 128
             }
           },
+          "fromBackupCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "maybeDeleted": {
             "type": "array",
             "items": {
@@ -1035,6 +1040,11 @@ Result:
               "minLength": 1,
               "maxLength": 128
             }
+          },
+          "maybeDeletedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "backup": {
             "type": [
@@ -1056,7 +1066,9 @@ Result:
           "lost",
           "lostAtLeast",
           "fromBackup",
+          "fromBackupCount",
           "maybeDeleted",
+          "maybeDeletedCount",
           "backup",
           "damagedFile",
           "dismissed"
