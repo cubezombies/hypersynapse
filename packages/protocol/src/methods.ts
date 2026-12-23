@@ -549,7 +549,11 @@ export const METHODS = {
           at: Iso,
           memoryIds: z.array(Id),
           count: z.number().int(),
-          undo: z.object({ sweepId: Id }).optional()
+          undo: z.object({ sweepId: Id }).optional(),
+          // What reflection found or asks. `keep` is the one a suggested merge would keep.
+          reflection: z.object({
+            id: Id, sessionId: Id, finder: z.enum(FINDERS), reason: z.string(), sourceIds: z.array(Id), keep: Id.optional(), canUndo: z.boolean()
+          }).optional()
         }))
       }))
     })

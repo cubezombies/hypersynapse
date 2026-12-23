@@ -1,5 +1,6 @@
-import type { ParamsOf } from '@engram/protocol';
+import type { ParamsOf, ResultOf } from '@engram/protocol';
 import { readMeta, writeMeta } from '../store/db.js';
+import { reflectedNews, waitingForUser } from '../reflection/settle.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 const SEEN_KEY = 'catchup_seen_at';
@@ -9,20 +10,26 @@ const SHOWN = 50;
 /** "Used most" is worked out from this many of the latest recalls: reading every one would hold up a busy vault. */
 const WEIGHED = 20_000;
 
-interface Item { type: string; at: string; memoryIds: string[]; count: number; undo?: { sweepId: string } }
-interface Section { id: string; total: number; items: Item[] }
+type Section = ResultOf<'catchup.get'>['sections'][number];
+type Item = Section['items'][number];
 
-/** Proposed rules wait for the user however old they are. */
+/** Proposed rules, contradictions and suggested merges wait for the user however old they are. */
 function needsYou(ctx: Ctx): Section {
   const rows = ctx.db.prepare("SELECT id, created_at FROM memories WHERE kind = 'rule' AND status = 'proposed' ORDER BY seq DESC").all() as Array<{ id: string; created_at: string }>;
-  return { id: 'needs_you', total: rows.length, items: rows.slice(0, SHOWN).map((r) => ({ type: 'rule_proposed', at: r.created_at, memoryIds: [r.id], count: 1 })) };
+  const rules = rows.slice(0, SHOWN).map((r): Item => ({ type: 'rule_proposed', at: r.created_at, memoryIds: [r.id], count: 1 }));
+  const asked = waitingForUser(ctx, SHOWN - rules.length);
+  return { id: 'needs_you', total: rows.length + asked.total, items: [...rules, ...asked.items] };
+}
+
+function reflected(ctx: Ctx, since: string, until: string): Section {
+  return { id: 'reflected', ...reflectedNews(ctx, since, until, SHOWN) };
 }
 
 function learned(ctx: Ctx, since: string, until: string): Section {
   // Of the episodes only recorded experiences are news: an app may write a plain episode every turn.
   const from = `FROM events e JOIN memories m ON m.id = e.memory_id AND m.status = 'active'
     WHERE e.at > ? AND e.at <= ? AND (e.type IN ('lesson_promoted', 'lesson_demoted')
-      OR (e.type = 'written' AND (m.kind IN ('lesson', 'knowledge', 'skill')
+      OR (e.type = 'written' AND NOT EXISTS (SELECT 1 FROM reflected_memories r WHERE r.memory_id = m.id AND r.reflection_id IS NOT NULL) AND (m.kind IN ('lesson', 'knowledge', 'skill')
         OR (m.kind = 'episode' AND EXISTS (SELECT 1 FROM experiences x WHERE x.memory_id = m.id)))))`;
   const total = (ctx.db.prepare(`SELECT count(*) AS n ${from}`).get(since, until) as { n: number }).n;
   const rows = ctx.db.prepare(`SELECT e.type, e.at, e.memory_id ${from} ORDER BY e.id DESC LIMIT ${SHOWN}`).all(since, until) as Array<{ type: string; at: string; memory_id: string }>;
@@ -67,7 +74,7 @@ export function catchUp(ctx: Ctx, p: ParamsOf<'catchup.get'>) {
   const now = ctx.now();
   const until = now.toISOString();
   const since = p.since ? new Date(p.since).toISOString() : lastSeen(ctx, until) ?? new Date(now.getTime() - FIRST_LOOK_MS).toISOString();
-  const sections = [needsYou(ctx), learned(ctx, since, until), used(ctx, since, until), tidied(ctx, since, until)].filter((s) => s.total > 0);
+  const sections = [needsYou(ctx), reflected(ctx, since, until), learned(ctx, since, until), used(ctx, since, until), tidied(ctx, since, until)].filter((s) => s.total > 0);
   return { since, until, sections };
 }
 

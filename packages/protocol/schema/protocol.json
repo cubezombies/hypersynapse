@@ -7816,6 +7816,59 @@
                           "sweepId"
                         ],
                         "additionalProperties": false
+                      },
+                      "reflection": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "finder": {
+                            "type": "string",
+                            "enum": [
+                              "repeated_trouble",
+                              "worked_before",
+                              "used_together",
+                              "unlikely_pair",
+                              "close_call"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "sourceIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            }
+                          },
+                          "keep": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "canUndo": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "sessionId",
+                          "finder",
+                          "reason",
+                          "sourceIds",
+                          "canUndo"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [

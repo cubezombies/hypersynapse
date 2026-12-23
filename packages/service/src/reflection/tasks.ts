@@ -5,6 +5,7 @@ import { readMeta, tx, writeMeta } from '../store/db.js';
 import { answerTask } from './answers.js';
 import { find, fitToBudget, QUESTIONS } from './finders.js';
 import { expireOld, latestTask, recordTask, takeFromDay, TASK_MS, todayCount } from './ledger.js';
+import { resolveReflection, undoReflection } from './settle.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 type Next = ResultOf<'reflection.next'>;
@@ -93,6 +94,8 @@ export function reflectionHandlers(): Handlers {
     'reflection.answer': (p, ctx) => answerTask(ctx, p),
     'reflection.release': (p, ctx) => releaseTask(ctx, p),
     'reflection.stop': (_p, ctx) => stopSession(ctx),
+    'reflection.undo': (p, ctx) => undoReflection(ctx, p),
+    'reflection.resolve': (p, ctx) => resolveReflection(ctx, p),
     'reflection.status': (_p, ctx) => reflectionStatus(ctx)
   };
 }

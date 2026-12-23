@@ -125,7 +125,7 @@ export function answerTask(ctx: Ctx, p: ParamsOf<'reflection.answer'>): Result {
       const now = ctx.now();
       const state = result.stored === 'nothing' || result.stored === 'waiting' ? result.stored : 'done';
       db.prepare('UPDATE reflections SET state = ?, type = ?, answer_json = ?, reason = ?, answered_at = ? WHERE id = ?')
-        .run(state, type, JSON.stringify(answer), 'reason' in answer ? answer.reason : null, now.toISOString(), task.id);
+        .run(state, type, JSON.stringify({ answer, ids }), 'reason' in answer ? answer.reason : null, now.toISOString(), task.id);
       if (state !== 'nothing') appendEvent(db, { type: 'reflected', memoryId: ids[0], data: { reflectionId: task.id, sessionId: task.session_id, stored: result.stored, ids }, at: now });
       return result;
     });

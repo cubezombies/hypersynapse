@@ -5,22 +5,29 @@ import { FORMAT_VERSION, VaultError, ERROR_CODES, MemorySchema, LinkSchema, Revi
 import { tx } from '../store/db.js';
 import { MEMORY_COLUMNS, MEMORY_SELECT, rowToMemory, markUsed } from '../memory/memories.js';
 import { experienceOf, saveExperience } from '../learning/state.js';
+import { labelLink, labelMemory, memoryLabel } from '../reflection/labels.js';
 import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { fromBlob, putEmbedding } from '../embeddings/embeddings.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 const FORMAT = 'engram-export';
+const Iso = z.iso.datetime({ offset: true });
 
 export function exportVault(ctx: Ctx, { path, includeEmbeddings = false }: ParamsOf<'vault.export'>) {
   const full = resolve(path);
   const db = ctx.db;
   const memories = (db.prepare(`SELECT ${MEMORY_SELECT} FROM memories ORDER BY id`).all() as any[]).map(rowToMemory)
-    .map((m) => (m.kind === 'episode' ? { ...m, experience: experienceOf(db, m.id) } : m));
+    .map((m) => (m.kind === 'episode' ? { ...m, experience: experienceOf(db, m.id) } : m))
+    .map((m) => {
+      const label = m.fromReflection && memoryLabel(db, m.id);
+      return label ? { ...m, reflection: { id: label.reflectionId, at: label.at, reason: label.reason } } : m;
+    });
   const revisions = (db.prepare('SELECT id, memory_id, at, actor, changes_json, reason FROM revisions ORDER BY id').all() as any[])
     .map((r) => ({ id: r.id, memoryId: r.memory_id, at: r.at, actor: r.actor, changes: JSON.parse(r.changes_json), reason: r.reason }));
-  const links = (db.prepare('SELECT id, from_id, to_id, type, created_at FROM links ORDER BY id').all() as any[])
-    .map((r) => ({ id: r.id, from: r.from_id, to: r.to_id, type: r.type, createdAt: r.created_at }));
+  const links = (db.prepare(`SELECT l.id, l.from_id, l.to_id, l.type, l.created_at, r.reason, r.made_at, r.trial FROM links l LEFT JOIN reflected_links r ON r.link_id = l.id ORDER BY l.id`).all() as any[])
+    .map((r) => ({ id: r.id, from: r.from_id, to: r.to_id, type: r.type, createdAt: r.created_at,
+      ...(r.reason !== null && { fromReflection: true, reflection: { at: r.made_at, reason: r.reason, trial: r.trial === 1 } }) }));
   const events = (db.prepare('SELECT id, at, type, memory_id, data_json FROM events ORDER BY id').all() as any[])
     .map((r) => ({ id: r.id, at: r.at, type: r.type, memoryId: r.memory_id, data: JSON.parse(r.data_json) }));
 
@@ -55,7 +62,8 @@ const ExportFile = z.object({
   appId: z.string(),
   memories: z.array(MemorySchema),
   revisions: z.array(RevisionSchema).default([]),
-  links: z.array(LinkSchema).default([]),
+  // A link reflection made says when, why, and whether it has borne out yet.
+  links: z.array(LinkSchema.extend({ reflection: z.object({ at: Iso, reason: z.string().max(500), trial: z.boolean() }).optional() })).default([]),
   events: z.array(EventSchema).default([]),
   embeddings: z.array(z.object({ memoryId: z.string(), modelId: z.string().min(1), vector: z.array(z.number()).min(1) })).optional()
 });
@@ -82,8 +90,13 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
 
   // Nothing is imported if any memory carries a credential.
   for (const m of file.memories) {
-    const hit = scanSecrets([m.title, m.body, ...m.tags, ...experienceText(m.experience)].join('\n'));
+    const hit = scanSecrets([m.title, m.body, m.reflection?.reason ?? '', ...m.tags, ...experienceText(m.experience)].join('\n'));
     if (hit) invalid(`memory ${m.id} contains a credential (${hit.type}); nothing was imported`, { memoryId: m.id, type: hit.type });
+  }
+
+  for (const l of file.links) {
+    const hit = l.reflection && scanSecrets(l.reflection.reason);
+    if (hit) invalid(`link ${l.id} contains a credential (${hit.type}); nothing was imported`, { linkId: l.id, type: hit.type });
   }
 
   const foreign = file.appId !== ctx.appId;
@@ -105,6 +118,8 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
       // The app's own lessons keep their progress but earn their place here; another app's start from nothing.
       if (m.kind === 'lesson' && !foreign) insLesson.run(m.id, m.helpfulCount - m.unhelpfulCount);
       if (m.kind === 'episode' && m.experience) saveExperience(db, m.id, m.experience);
+      // The label comes along; the session it belonged to does not.
+      if (m.reflection) labelMemory(db, m.id, { reflectionId: null, reason: m.reflection.reason, at: new Date(m.reflection.at).toISOString() });
       added.add(m.id);
     }
 
@@ -120,7 +135,10 @@ export function importVault(ctx: Ctx, { path }: ParamsOf<'vault.import'>) {
     let links = 0;
     const insLink = db.prepare('INSERT OR IGNORE INTO links(id, from_id, to_id, type, created_at) VALUES(?, ?, ?, ?, ?)');
     for (const l of file.links) {
-      if (exists.get(l.from) && exists.get(l.to)) links += Number(insLink.run(l.id, l.from, l.to, l.type, l.createdAt).changes);
+      if (!exists.get(l.from) || !exists.get(l.to)) continue;
+      const made = Number(insLink.run(l.id, l.from, l.to, l.type, l.createdAt).changes);
+      if (made && l.reflection) labelLink(db, l.id, { reflectionId: null, reason: l.reflection.reason, at: new Date(l.reflection.at).toISOString(), trial: l.reflection.trial });
+      links += made;
     }
 
     // The timeline of each imported memory comes with it; events of memories not imported stay behind.
