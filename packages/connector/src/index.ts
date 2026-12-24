@@ -6,4 +6,5 @@ export { connectHub, type HubClient, type HubClientOptions, type HubVault } from
 export type { Project } from './projects.js';
 export { EVERYWHERE } from './vaults.js';
 export { claudeCodeFiles } from './claudeCode.js';
+export { opencodePlugin } from './opencode.js';
 export { isCommand, runCommand, type Self } from './commands.js';

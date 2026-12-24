@@ -56,3 +56,13 @@ test('what is unknown or not whole is left alone', () => {
   expect(eventOf('claude-code', null, {})).toBeNull();
   expect(eventOf('claude-code', [], {})).toBeNull();
 });
+
+test("what our plugin for opencode says is taken over, and nothing that has no window", () => {
+  const window = { session: 'ses_1', client: 'opencode', folder: '/shop' };
+  const say = (e: object) => eventOf('opencode', { session: 'ses_1', folder: '/shop', ...e }, {});
+  expect(say({ does: 'request', text: 'Fix it' })).toEqual({ does: 'request', window, text: 'Fix it' });
+  expect(say({ does: 'result', tool: 'shell', id: 'c1', command: 'x', output: 'Exit code 3', failed: true, denied: false })).toMatchObject({ does: 'result', window, result: { command: 'x', failed: true } });
+  expect(say({ does: 'stopped' })).toEqual({ does: 'stopped', window });
+  for (const e of [{ does: 'request', text: ' ' }, { does: 'result' }, { does: 'hello' }, { does: 'stopped', session: '' }]) expect(say(e)).toBeNull();
+  expect(eventOf('no-such-tool', {}, {})).toBeNull();
+});

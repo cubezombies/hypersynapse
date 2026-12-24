@@ -57,7 +57,22 @@ function claudeCode(e: Fields, env: Env): Event | null {
   }
 }
 
-const TOOLS: Record<string, (e: Fields, env: Env) => Event | null> = { 'claude-code': claudeCode };
+/** What our own plugin for opencode says, already in the hub's words. */
+function opencode(e: Fields): Event | null {
+  if (!text(e.session) || !text(e.folder)) return null;
+  const window: At = { session: e.session, client: 'opencode', folder: e.folder };
+  switch (e.does) {
+    case 'request': return text(e.text).trim() ? { does: 'request', window, text: short(e.text) } : null;
+    case 'result': return text(e.tool) ? {
+      does: 'result', window,
+      result: { id: text(e.id) || undefined, tool: e.tool, command: typeof e.command === 'string' ? short(e.command) : undefined, output: short(text(e.output)), failed: e.failed === true, denied: e.denied === true, file: text(e.file) || undefined }
+    } : null;
+    case 'stopped': return { does: 'stopped', window };
+    default: return null;
+  }
+}
+
+const TOOLS: Record<string, (e: Fields, env: Env) => Event | null> = { 'claude-code': claudeCode, opencode };
 
 /** Null for what does not matter here, or cannot be read. */
 export const eventOf = (tool: string, input: unknown, env: Env): Event | null => (Object.hasOwn(TOOLS, tool) ? TOOLS[tool](fields(input), env) : null);
@@ -67,7 +82,8 @@ export async function tell(hub: HubClient, event: Event): Promise<string> {
   switch (event.does) {
     case 'request': {
       const found = await hub.task.request({ ...event.window, text: event.text });
-      return found.text && JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: found.text } });
+      if (event.window.client === 'opencode' || !found.text) return found.text;
+      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: found.text } });
     }
     case 'result': await hub.task.result({ ...event.window, ...event.result }); return '';
     case 'stopped': await hub.task.stopped(event.window); return '';
