@@ -12,6 +12,7 @@ any version since 0.1.0 open in every later one.
 - Tasks take `slips`, the number of things that went wrong on the way. It is stored and shown; the lessons' counts do not use it yet.
 - The user can correct how a task was recorded: `userApi.correctExperience`, and in the vault window.
 - A host with several vaults can let the user switch between them in one window (`window.vaultHost`).
+- More kinds of keys are recognised and not stored: GitLab, Stripe, npm, Hugging Face, Docker, temporary AWS keys and JWTs.
 - Programs for Linux x64 and for Macs with an Apple chip.
 - Protocol 1.8.0. The vault format is still 6.
 
