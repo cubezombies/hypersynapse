@@ -3,6 +3,7 @@ import { connect, type Socket } from 'node:net';
 import { ERROR_CODES, LIMITS, VaultError, type MethodName, type ParamsOf, type ResultOf } from '@hypersynapse/protocol';
 import { addressOf, tokenOf } from './home.js';
 import { isNonce, parse, proofOf, readLines, sameProof } from './lines.js';
+import type { Project } from './projects.js';
 
 export interface HubClientOptions {
   home: string;
@@ -13,8 +14,18 @@ export interface HubClientOptions {
   timeoutMs?: number;
 }
 
-export interface HubClient {
+/** One vault: a project's, or the one for everywhere. */
+export interface HubVault {
   call<M extends MethodName>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>>;
+}
+
+export interface HubClient {
+  /** `vault` is a project's id or `everywhere`. It has to be named each time: nothing lands everywhere by accident. */
+  of(vault: string): HubVault;
+  /** The project a folder belongs to; a new one is added. */
+  project(folder: string): Promise<Project>;
+  projects(): Promise<Project[]>;
+  setProject(change: { id: string; name?: string; excluded?: boolean }): Promise<Project>;
   close(): void;
 }
 
@@ -96,18 +107,22 @@ export async function connectHub(opts: HubClientOptions): Promise<HubClient> {
   };
 
   await current();
+  const ask = async (method: string, params: unknown, vault?: string): Promise<any> => {
+    const id = nextId++;
+    const text = JSON.stringify({ jsonrpc: '2.0', id, vault, method, params: params ?? {} });
+    if (Buffer.byteLength(text) > LIMITS.lineMaxBytes) throw new VaultError(ERROR_CODES.REQUEST_TOO_LARGE, `${method} request is over the ${LIMITS.lineMaxBytes}-byte limit`);
+    const { socket, pending } = await current();
+    return new Promise((done, fail) => {
+      const timer = setTimeout(() => { pending.delete(id); fail(new VaultError(ERROR_CODES.INTERNAL, `${method} took too long`, { reason: 'timeout' })); }, opts.timeoutMs ?? 30_000);
+      pending.set(id, { done, fail, timer });
+      if (socket.destroyed) { pending.delete(id); clearTimeout(timer); fail(gone('hub gone')); } else socket.write(`${text}\n`);
+    });
+  };
   return {
-    async call(method, params) {
-      const id = nextId++;
-      const text = JSON.stringify({ jsonrpc: '2.0', id, method, params: params ?? {} });
-      if (Buffer.byteLength(text) > LIMITS.lineMaxBytes) throw new VaultError(ERROR_CODES.REQUEST_TOO_LARGE, `${method} request is over the ${LIMITS.lineMaxBytes}-byte limit`);
-      const { socket, pending } = await current();
-      return new Promise<any>((done, fail) => {
-        const timer = setTimeout(() => { pending.delete(id); fail(new VaultError(ERROR_CODES.INTERNAL, `${method} took too long`, { reason: 'timeout' })); }, opts.timeoutMs ?? 30_000);
-        pending.set(id, { done, fail, timer });
-        if (socket.destroyed) { pending.delete(id); clearTimeout(timer); fail(gone('hub gone')); } else socket.write(`${text}\n`);
-      });
-    },
+    of: (vault) => ({ call: (method, params) => ask(method, params, vault) }),
+    project: (folder) => ask('hub.project', { folder }),
+    projects: () => ask('hub.projects', {}),
+    setProject: (change) => ask('hub.setProject', change),
     close() {
       closed = true;
       void line?.then((l) => l.socket.destroy(), () => {});

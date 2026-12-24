@@ -33,7 +33,9 @@ afterEach(async () => {
 });
 
 const hub = async (extra = {}) => { const h = await startHub({ home, ...service, ...extra }); if (h) hubs.push(h); return h; };
-const client = async (extra = {}) => { const c = await connectHub({ home, launch: () => { void hub(); }, ...extra }); clients.push(c); return c; };
+const whole = async (extra = {}) => { const c = await connectHub({ home, launch: () => { void hub(); }, ...extra }); clients.push(c); return c; };
+/** A client that only uses the vault for everywhere. */
+const client = async (extra = {}) => { const c = await whole(extra); return { ...c.of('everywhere'), close: c.close }; };
 /** A hub in a process of its own, as in real use, so that it can be killed. */
 const launchProcess = () => {
   const child = spawn(process.execPath, ['--import', 'tsx', join(import.meta.dirname, 'fixtures', 'hub.ts'), home], { stdio: 'ignore', windowsHide: true });
@@ -110,7 +112,7 @@ test('a killed hub is replaced at the next call', async () => {
 }, 40_000);
 
 test('a vault that the last hub is still closing is waited for', async () => {
-  const before = await createVault({ ...service, vaultPath: join(home, 'vault.db'), appId: 'coding-tools' });
+  const before = await createVault({ ...service, vaultPath: join(home, 'everywhere.db'), appId: 'coding-tools' });
   const c = await client();
   const asked = c.call('memory.list', {});
   asked.catch(() => {});

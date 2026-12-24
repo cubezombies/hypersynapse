@@ -1,27 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { unlinkSync } from 'node:fs';
 import { connect, createServer, type Server, type Socket } from 'node:net';
-import { join } from 'node:path';
-import { createVault, type Vault } from '@hypersynapse/client';
 import { ERROR_CODES, LIMITS, METHODS, PROTOCOL_VERSION, VaultError, type MethodName } from '@hypersynapse/protocol';
 import { addressOf, tokenOf } from './home.js';
 import { isNonce, parse, proofOf, readLines, sameProof } from './lines.js';
+import { projectList } from './projects.js';
+import { EVERYWHERE, vaults as openVaults, type VaultsOptions } from './vaults.js';
 
-export const APP_ID = 'coding-tools';
 const IDLE_MS = 5 * 60_000;
 const GREETING_MS = 5000;
-const STILL_CLOSING_MS = 8000;
-/** The hub alone opens and closes the vault. */
+/** The hub alone opens and closes vaults. */
 const NOT_FOR_CLIENTS = new Set<string>(['hello', 'shutdown', 'settings.defaults']);
 
-export interface HubOptions {
-  home: string;
-  /** The service program, and arguments before its own. */
-  command: string;
-  args?: string[];
+export interface HubOptions extends VaultsOptions {
   /** Ends after this long without a client. */
   idleMs?: number;
-  onLog?: (line: string) => void;
 }
 
 export interface Hub {
@@ -41,19 +34,7 @@ const answers = (address: string) => new Promise<boolean>((done) => {
   s.on('error', () => done(false));
 });
 
-/** The service of a hub that was killed may still be closing the vault: that is waited for. */
-async function openVault(opts: HubOptions): Promise<Vault> {
-  for (const end = Date.now() + STILL_CLOSING_MS; ;) {
-    try {
-      return await createVault({ command: opts.command, args: opts.args, vaultPath: join(opts.home, 'vault.db'), appId: APP_ID, onLog: opts.onLog });
-    } catch (error) {
-      if (!(error instanceof VaultError && error.code === ERROR_CODES.VAULT_IN_USE) || Date.now() >= end) throw error;
-      await new Promise((r) => setTimeout(r, 200));
-    }
-  }
-}
-
-/** Owns the shared vault and serves it to every window of every tool. Null when another hub already does. */
+/** Owns the vaults the coding tools share and serves them to every window of every tool. Null when another hub already does. */
 export async function startHub(opts: HubOptions): Promise<Hub | null> {
   const token = tokenOf(opts.home);
   const address = addressOf(opts.home);
@@ -70,18 +51,14 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
   const closed = new Promise<void>((r) => { ended = r; });
   let closing: Promise<void> | undefined;
   let idle: NodeJS.Timeout | undefined;
-  // Callers wait for the vault rather than find no hub and start another one.
-  const vault = openVault(opts);
-  vault.catch((error) => {
-    opts.onLog?.(`[hub] the vault did not open: ${(error as Error).message}`);
-    setTimeout(() => void close(), 1000); // time to tell those who ask
-  });
+  const projects = projectList(opts.home);
+  const vaults = openVaults(opts);
 
   const close = () => closing ??= (async () => {
     clearTimeout(idle);
     server.close();
     for (const s of clients) s.destroy();
-    await vault.then((v) => v.close(), () => {});
+    await vaults.closeAll();
     ended();
   })();
   const rest = () => {
@@ -113,20 +90,44 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     });
   }
 
+  const refuse = (message: string, reason: string) => new VaultError(ERROR_CODES.INVALID_REQUEST, message, { reason });
+  /** Only names of vaults that are known: what a client sends never becomes a path. */
+  function allowed(vault: unknown): string {
+    if (vault === EVERYWHERE) return EVERYWHERE;
+    const project = typeof vault === 'string' ? projects.get(vault) : undefined;
+    if (!project) throw refuse('no such project', 'unknown project');
+    if (project.excluded) throw refuse(`the project ${project.name} is left out`, 'excluded');
+    return project.id;
+  }
+  const own = {
+    'hub.project': ({ folder }: any) => {
+      if (typeof folder !== 'string' || !folder) throw refuse('a folder is needed', 'no folder');
+      return projects.of(folder);
+    },
+    'hub.projects': () => projects.all(),
+    'hub.setProject': (p: any) => {
+      const changed = typeof p.id === 'string' ? projects.change({ id: p.id, name: typeof p.name === 'string' ? p.name : undefined, excluded: typeof p.excluded === 'boolean' ? p.excluded : undefined }) : undefined;
+      if (!changed) throw refuse('no such project', 'unknown project');
+      return changed;
+    }
+  };
+
   async function answer(socket: Socket, msg: any): Promise<void> {
     const id = typeof msg?.id === 'number' ? msg.id : null;
+    const say = (reply: object) => { if (!socket.destroyed) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...reply })}\n`); };
     let reply: object;
     try {
       const method = msg?.method;
+      if (id !== null && Object.hasOwn(own, method)) return say({ result: own[method as keyof typeof own](msg.params ?? {}) });
       if (id === null || typeof method !== 'string' || !Object.hasOwn(METHODS, method) || NOT_FOR_CLIENTS.has(method)) {
         throw new VaultError(ERROR_CODES.METHOD_NOT_FOUND, `not a method of the hub: ${String(method).slice(0, 80)}`);
       }
-      reply = { result: await (await vault).userApi.call(method as MethodName, msg.params ?? {}) };
+      reply = { result: await vaults.use(allowed(msg.vault), (v) => v.userApi.call(method as MethodName, msg.params ?? {})) };
     } catch (error) {
       const e = error instanceof VaultError ? error : new VaultError(ERROR_CODES.INTERNAL, 'the hub could not do this');
       reply = { error: { code: e.code, message: e.message, data: e.data } };
     }
-    if (!socket.destroyed) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...reply })}\n`);
+    say(reply);
   }
 
   rest();
