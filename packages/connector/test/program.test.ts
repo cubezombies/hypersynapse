@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { addressOf } from '../src/home.js';
+import { findBrowser } from '../src/window.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win32' ? 'hypersynapse-service.exe' : 'hypersynapse-service');
@@ -38,5 +41,32 @@ describe.each([
     a.kill();
     expect((await b.call('recall', { query: 'shop port' })).result.content[0].text).toContain('8123');
     expect(await b.end()).toBe(0);
+  }, 60_000);
+
+  test.skipIf(!there)('a hub that hangs keeps no tool waiting', async () => {
+    mkdirSync(join(dir, 'home'));
+    const mute = createServer((s) => { s.on('error', () => {}); }).listen(addressOf(join(dir, 'home')));
+    try {
+      const from = Date.now();
+      const child = spawn(command, [...args, 'hook', 'claude-code', '--home', join(dir, 'home')], { windowsHide: true });
+      child.stdin.end(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: join(dir, 'shop'), prompt: 'Fix the port' }));
+      let said = '';
+      child.stdout.on('data', (d) => { said += d; });
+      expect(await new Promise((r) => child.once('exit', r))).toBe(0);
+      expect(said).toBe('');
+      expect(Date.now() - from).toBeLessThan(5000); // two seconds of it are the wait
+    } finally { mute.close(); }
+  }, 20_000);
+
+  test.skipIf(!there || !findBrowser())('the window opens once, and closes with its program', async () => {
+    const start = () => spawn(command, [...args, 'window', '--home', join(dir, 'home'), '--project', join(dir, 'shop')], { env: { ...process.env, HYPERSYNAPSE_HUB_IDLE_MS: '2000', HYPERSYNAPSE_BROWSER_FLAGS: '--headless=new' }, windowsHide: true });
+    const ends = (c: ReturnType<typeof start>) => new Promise<number | null>((r) => c.once('exit', r));
+    const first = start();
+    let over = false;
+    void ends(first).then(() => { over = true; });
+    await expect.poll(() => existsSync(join(dir, 'home', 'window', 'browser', 'Default')), { timeout: 20_000 }).toBe(true);
+    expect(await ends(start())).toBe(0);
+    expect(over).toBe(false);
+    first.kill('SIGKILL'); // the folder can be deleted afterwards only when the browser is gone, too
   }, 60_000);
 });

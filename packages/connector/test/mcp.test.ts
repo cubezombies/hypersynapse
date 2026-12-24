@@ -40,7 +40,7 @@ function talk(hubOf: () => Promise<HubClient> = async () => client) {
       waiting.get(m.id)?.(m);
     }
   });
-  const done = serveMcp({ input, output, folder, hub: hubOf, version: '9.9.9' });
+  const done = serveMcp({ input, output, folder, hub: hubOf, openWindow: async (at) => `opened for ${at}`, version: '9.9.9' });
   let id = 0;
   const raw = (line: string) => input.write(`${line}\n`);
   const send = (method: string, params?: object) => new Promise<any>((r) => { id += 1; waiting.set(id, r); raw(JSON.stringify({ jsonrpc: '2.0', id, method, params })); });
@@ -56,8 +56,12 @@ test('a tool with the newest protocol: discover, list and call without a greetin
   expect(result.supportedVersions).toEqual(['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26']);
   const list = (await t.now('tools/list')).result;
   expect(list.resultType).toBe('complete');
-  expect(list.tools.map((x: any) => x.name)).toEqual(['remember', 'recall', 'why', 'not_helpful', 'learn']);
+  expect(list.tools.map((x: any) => x.name)).toEqual(['remember', 'recall', 'why', 'not_helpful', 'open_window', 'learn']);
   expect(list).toMatchObject({ ttlMs: expect.any(Number), cacheScope: 'public' });
+});
+
+test('the window is opened for the folder the tool works in', async () => {
+  expect((await tool(talk(), 'open_window', {})).content[0].text).toBe(`opened for ${folder}`);
 });
 
 test('a tool with the older protocol: a greeting first', async () => {
@@ -66,7 +70,7 @@ test('a tool with the older protocol: a greeting first', async () => {
   expect(hello.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'hypersynapse' } });
   t.raw(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
   expect((await t.send('ping')).result).toEqual({});
-  expect((await t.send('tools/list')).result.tools).toHaveLength(5);
+  expect((await t.send('tools/list')).result.tools).toHaveLength(6);
   // One it does not know gets the newest of the older kind.
   expect((await talk().send('initialize', { protocolVersion: '2024-01-01', capabilities: {} })).result.protocolVersion).toBe('2025-11-25');
 });
@@ -128,7 +132,7 @@ test('wrong arguments and a vault that is not there are told to the model; the t
   const r = await tool(t, 'recall', { query: 'anything' });
   expect(r.isError).toBe(true);
   expect(r.content[0].text).toMatch(/not available/);
-  expect((await t.now('tools/list')).result.tools).toHaveLength(5);
+  expect((await t.now('tools/list')).result.tools).toHaveLength(6);
 });
 
 test('a project that is left out gives nothing and takes nothing', async () => {

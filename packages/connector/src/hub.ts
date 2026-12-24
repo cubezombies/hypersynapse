@@ -13,7 +13,7 @@ const IDLE_MS = 5 * 60_000;
 const GREETING_MS = 5000;
 const SWEEP_MS = 60_000;
 /** The hub alone opens and closes vaults. */
-const NOT_FOR_CLIENTS = new Set<string>(['hello', 'shutdown', 'settings.defaults']);
+const NOT_FOR_CLIENTS = new Set<string>(['shutdown', 'settings.defaults']);
 
 export interface HubOptions extends VaultsOptions {
   /** Ends after this long without a client. */
@@ -56,7 +56,7 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
   let idle: NodeJS.Timeout | undefined;
   const projects = projectList(opts.home);
   const vaults = openVaults(opts);
-  const use = (vault: unknown, method: MethodName, params: any): Promise<any> => vaults.use(allowed(vault), (v) => v.userApi.call(method, params));
+  const use = (vault: unknown, method: MethodName, params: any): Promise<any> => vaults.use(allowed(vault), async (v) => (method === 'hello' ? v.info : v.userApi.call(method, params)));
   const inside = { of: (vault: string) => ({ call: (method: MethodName, params: any) => use(vault, method, params) }), project: async (folder: string) => projects.of(folder) } as Parameters<typeof gather>[0];
   const tasks = taskLog({
     home: opts.home,

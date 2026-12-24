@@ -7,5 +7,6 @@ export type { Project } from './projects.js';
 export { EVERYWHERE } from './vaults.js';
 export { claudeCodeFiles } from './claudeCode.js';
 export { grokSettings } from './grok.js';
+export { setupPlan, type Plan, type SetupOptions } from './setup.js';
 export { opencodePlugin } from './opencode.js';
 export { isCommand, runCommand, type Self } from './commands.js';

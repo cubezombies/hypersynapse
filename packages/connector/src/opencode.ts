@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 
 const HOOK = ${run('hook', 'opencode')};
 const MEMORY = ${run('connect')};
-const LONGEST_WAIT = 8000;
+const LONGEST_WAIT = 4000;
 const KEPT = 500;
 
 /** Whatever goes wrong, opencode goes on without memories. */

@@ -24,10 +24,12 @@ export interface McpOptions {
   folder: string;
   /** Asked for at the first call, so that a tool starts at once whether or not the memory is there. */
   hub: () => Promise<HubClient>;
+  /** Opens the memory window with this folder's project. What it says is for the user. */
+  openWindow?: (folder: string) => Promise<string>;
   version: string;
 }
 
-interface Tool { description: string; params: z.ZodObject; readOnly: boolean; run(args: any, hub: HubClient, folder: string): Promise<string> }
+interface Tool { description: string; params: z.ZodObject; readOnly: boolean; run(args: any, hub: HubClient, folder: string, openWindow?: McpOptions['openWindow']): Promise<string> }
 
 const MemoryId = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/, 'the id of a memory, as recall gives it');
 const NAMES: Partial<Record<Kind, string>> = { knowledge: 'fact', episode: 'finished task', rule: 'rule', preference: 'preference', lesson: 'lesson', skill: 'how-to' };
@@ -106,6 +108,15 @@ const TOOLS: Record<string, Tool> = {
       return `Noted. If "${memory.title}" is wrong, tell the user: they can correct it in the memory window.`;
     }
   },
+  open_window: {
+    description: 'Open the window in which the user sees, corrects and deletes what is remembered. Only call this when the user asks for it.',
+    readOnly: true,
+    params: z.object({}),
+    async run(_args, _hub, folder, openWindow) {
+      if (!openWindow) return 'There is no window here.';
+      return openWindow(folder);
+    }
+  },
   learn: {
     description: 'Learn from past work: gives you one question at a time about what was recorded. Only call this when the user asks you to learn from past work. Start without arguments, then call it again with your answer until no question is left.',
     readOnly: false,
@@ -149,7 +160,7 @@ const LIST = Object.entries(TOOLS).map(([name, t]) => {
 class McpError extends Error { constructor(readonly code: number, message: string, readonly data?: unknown) { super(message); } }
 
 /** Serves one tool window until it closes the connection. */
-export function serveMcp({ input, output, folder, hub, version }: McpOptions): Promise<void> {
+export function serveMcp({ input, output, folder, hub, openWindow, version }: McpOptions): Promise<void> {
   const serverInfo = { name: 'hypersynapse', title: 'HyperSynapse', version };
   const say = (message: object) => { output.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`); };
   const pending = new Set<Promise<void>>();
@@ -160,7 +171,7 @@ export function serveMcp({ input, output, folder, hub, version }: McpOptions): P
     const args = tool.params.safeParse(params.arguments ?? {});
     const answer = (text: string, isError: boolean) => ({ content: [{ type: 'text', text }], isError });
     if (!args.success) return answer(args.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; '), true);
-    try { return answer(await tool.run(args.data, await hub(), folder), false); } catch (error) { return answer(inWords(error), true); }
+    try { return answer(await tool.run(args.data, await hub(), folder, openWindow), false); } catch (error) { return answer(inWords(error), true); }
   }
 
   async function handle(method: string, params: any): Promise<object> {

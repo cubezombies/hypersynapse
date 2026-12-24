@@ -34,6 +34,8 @@ export interface OpenWindow {
   /** Settles when the user has closed it. */
   closed: Promise<void>;
   close(): Promise<void>;
+  /** Brings the window before the others. */
+  toFront(): Promise<void>;
   /** Runs a script in the page. */
   run(js: string): Promise<any>;
 }
@@ -140,5 +142,5 @@ export async function openWindow(opts: WindowOptions): Promise<OpenWindow> {
       await send('Page.navigate', { url: `${ORIGIN}/` }, page);
     })()]);
   } catch { child.kill(); throw new Error('the browser did not open a window'); }
-  return { closed, close, run };
+  return { closed, close, run, toFront: async () => { await send('Page.bringToFront', {}, page); } };
 }

@@ -2,11 +2,12 @@
 // engine's native code, which an app must ship together with the program). Bundle src/program.ts to one CommonJS file, then wrap it in a Node single
 // executable (Node 25.5+ `--build-sea`, no postject step).
 import { build } from 'esbuild';
+import { build as buildPage } from 'vite';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,12 @@ const engineRoot = resolve(dirname(createRequire(import.meta.url).resolve('bette
 const engine = join(engineRoot, 'prebuilds', `${process.platform}-${process.arch}.node`);
 copyFileSync(engine, join(dist, 'hypersynapse-sqlite.node'));
 const engineHash = createHash('sha256').update(readFileSync(engine)).digest('hex');
+
+// The page of the memory window, all files in one.
+const ui = resolve(pkg, '..', 'ui');
+await buildPage({ root: ui, logLevel: 'warn' });
+const page = readdirSync(join(ui, 'dist'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
+writeFileSync(join(dist, 'ui.json'), JSON.stringify(Object.fromEntries(page.map((f) => [relative(join(ui, 'dist'), f).replaceAll('\\', '/'), readFileSync(f, 'base64')]))));
 
 const common = {
   bundle: true,
@@ -48,7 +55,7 @@ writeFileSync(config, JSON.stringify({
   output: join('dist', process.platform === 'win32' ? 'hypersynapse-service.exe' : 'hypersynapse-service'),
   disableExperimentalSEAWarning: true,
   useCodeCache: false,
-  assets: Object.fromEntries(Object.keys(workers).map((name) => [name, join('dist', `${name}.cjs`)]))
+  assets: { 'ui.json': join('dist', 'ui.json'), ...Object.fromEntries(Object.keys(workers).map((name) => [name, join('dist', `${name}.cjs`)])) }
 }, null, 2) + '\n');
 
 execFileSync(process.execPath, ['--build-sea', config], { cwd: pkg, stdio: 'inherit' });

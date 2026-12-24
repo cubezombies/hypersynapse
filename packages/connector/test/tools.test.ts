@@ -1,11 +1,10 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { claudeCodeFiles } from '../src/claudeCode.js';
 import { launchHub } from '../src/commands.js';
 import { connectHub, type HubClient } from '../src/hubClient.js';
-import { opencodePlugin } from '../src/opencode.js';
+import { setupPlan } from '../src/setup.js';
 import { scriptedModel } from './fixtures/model.js';
 
 // The real coding tools, each with empty settings of its own and a scripted model. Name their programs to run these:
@@ -65,15 +64,17 @@ const sessionOf = (h: string): string => JSON.parse(readFileSync(join(h, 'sessio
 
 test.skipIf(!CLAUDE)('Claude Code', async () => {
   const env = { CLAUDE_CONFIG_DIR: join(dir, 'claude'), ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: 'sk-ant-none', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' };
-  const market = join(home, 'claude-code');
-  for (const [path, text] of Object.entries(claudeCodeFiles(self, home))) write(join(market, path), text);
-  expect(await run(CLAUDE!, ['plugin', 'validate', market], env)).toMatch(/passed/i);
-  await run(CLAUDE!, ['plugin', 'marketplace', 'add', market], env);
-  await run(CLAUDE!, ['plugin', 'install', 'hypersynapse@hypersynapse'], env);
+  const setup = (remove = false) => setupPlan('claude-code', { self, home, remove, user: dir, env: { ...clean(), ...env, PATH: `${dirname(CLAUDE!)}${delimiter}${process.env.PATH}` } }).run();
+  await setup();
+  expect(await run(CLAUDE!, ['plugin', 'validate', join(home, 'claude-code')], env)).toMatch(/passed/i);
+  await setup(); // again, as after an update
   expect(await run(CLAUDE!, ['-p', 'Deploy the shop', '--allowedTools', 'Bash,PowerShell'], env)).toContain('Done.');
   // The memory tools are there, too: in full, or by name until the model looks for them.
   expect(JSON.stringify(model.asked[0])).toMatch(/mcp__plugin_hypersynapse_memory__recall/);
   await expectRemembered('claude-code');
+  await setup(true);
+  expect(await run(CLAUDE!, ['plugin', 'list'], env)).not.toContain('hypersynapse');
+  expect(existsSync(join(home, 'claude-code'))).toBe(false);
 }, 180_000);
 
 test.skipIf(!OPENCODE)('opencode', async () => {
@@ -82,7 +83,7 @@ test.skipIf(!OPENCODE)('opencode', async () => {
     model: 'fake/m',
     provider: { fake: { npm: '@ai-sdk/openai-compatible', name: 'Fake', options: { baseURL: `${model.url}/v1`, apiKey: 'none' }, models: { m: { name: 'M', limit: { context: 100_000 }, capabilities: { tools: true, input: ['text'], output: ['text'] } } } } }
   }));
-  write(join(dir, 'config', 'opencode', 'plugins', 'hypersynapse.js'), opencodePlugin(self, home));
+  await setupPlan('opencode', { self, home, user: dir, env }).run();
   expect(await run(OPENCODE!, ['run', '--standalone', '--auto', '-m', 'fake/m', 'Deploy the shop'], env)).toContain('Done.');
   expect(JSON.stringify(model.asked.at(-1))).toMatch(/hypersynapse/);
   // It never says that a session is over: the next request does, or time.
