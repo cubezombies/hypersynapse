@@ -433,6 +433,16 @@ export const METHODS = {
       nearMatches: z.array(NearMatchSchema)
     })
   },
+  // The user puts right how a finished task was recorded; everything else about it stays. Since 1.8.0.
+  'experience.correct': {
+    scope: 'user',
+    params: z.object({
+      id: Id,
+      outcome: ExperienceSchema.shape.outcome.optional(),
+      notFailed: z.array(z.number().int().min(0).max(9)).max(10).optional().describe('Which entries of `failed` were no failure, by their place, counted from 0')
+    }),
+    result: MemoryResult
+  },
   'memory.get': { scope: 'model', params: ById, result: MemorySchema },
   'memory.list': {
     scope: 'model',

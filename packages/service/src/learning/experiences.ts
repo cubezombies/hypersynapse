@@ -1,11 +1,12 @@
 import type { Experience, Memory, ParamsOf } from '@hypersynapse/protocol';
-import { LIMITS } from '@hypersynapse/protocol';
+import { ERROR_CODES, LIMITS, VaultError } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
-import { assertNoSecrets, requireMemory, writeMemory } from '../memory/memories.js';
+import { appendEvent } from '../events/events.js';
+import { assertNoSecrets, recordRevision, renewHash, requireMemory, textIsDamaged, writeMemory } from '../memory/memories.js';
 import { addLink, findNearMatches } from '../memory/links.js';
 import { lessonsGiven } from '../answers/answers.js';
 import { reinforceLesson } from './lessons.js';
-import { saveExperience, saveGivenLessons } from './state.js';
+import { experienceOf, saveExperience, saveGivenLessons } from './state.js';
 import type { Ctx, Handlers } from '../rpc/dispatch.js';
 
 type Input = ParamsOf<'memory.writeExperience'>;
@@ -65,6 +66,35 @@ export function writeExperience(ctx: Ctx, p: Input) {
   });
 }
 
+/** The user says how it really was. The text follows the fields, and the history keeps what stood there before. */
+export function correctExperience(ctx: Ctx, { id, outcome, notFailed = [] }: ParamsOf<'experience.correct'>) {
+  return tx(ctx.db, () => {
+    const { db } = ctx;
+    const memory = requireMemory(db, id);
+    const before = experienceOf(db, id);
+    if (!before) throw new VaultError(ERROR_CODES.INVALID_PARAMS, 'this memory is not a finished task, or its text was edited');
+    const failed = before.failed?.filter((_, i) => !notFailed.includes(i));
+    const less = (before.failed?.length ?? 0) - (failed?.length ?? 0);
+    const after: Experience = {
+      ...before, outcome: outcome ?? before.outcome, failed: failed?.length ? failed : undefined,
+      ...(before.slips !== undefined && { slips: Math.max(0, before.slips - less) })
+    };
+    if (after.outcome === before.outcome && !less) return { memory: { ...memory, experience: before } };
+    const now = ctx.now();
+    const body = bodyOf(after);
+    const wasDamaged = textIsDamaged(db, id);
+    db.prepare('UPDATE experiences SET outcome = ?, data_json = ? WHERE memory_id = ?').run(after.outcome, JSON.stringify(after), id);
+    db.prepare('UPDATE memories SET body = ?, updated_at = ? WHERE id = ?').run(body, now.toISOString(), id);
+    renewHash(db, id, wasDamaged, true);
+    recordRevision(db, id, now, 'user', {
+      ...(after.outcome !== before.outcome && { outcome: { from: before.outcome, to: after.outcome } }),
+      ...(less && { failed: { from: before.failed, to: after.failed ?? [] } })
+    }, 'corrected how the task went');
+    appendEvent(db, { type: 'revised', memoryId: id, data: { fields: ['body'], actor: 'user' }, at: now });
+    return { memory: { ...requireMemory(db, id), experience: after } };
+  });
+}
+
 export function experienceHandlers(): Handlers {
-  return { 'memory.writeExperience': (p, ctx) => writeExperience(ctx, p) };
+  return { 'memory.writeExperience': (p, ctx) => writeExperience(ctx, p), 'experience.correct': (p, ctx) => correctExperience(ctx, p) };
 }

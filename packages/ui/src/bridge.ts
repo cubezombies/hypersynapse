@@ -1,8 +1,17 @@
 import type { MethodName, ParamsOf, ResultOf } from '@hypersynapse/protocol';
 
+/** One of the host's vaults. `fixed`: it can be neither renamed nor left out. */
+export interface Vault { id: string; name: string; leftOut?: boolean; fixed?: boolean }
+
 declare global {
   interface Window {
     vaultCall?: (method: string, params: unknown) => Promise<unknown>;
+    /** For a host with several vaults: which there are, and which one `vaultCall` reaches. Without it the window shows one vault. */
+    vaultHost?: {
+      (method: 'vaults', params: object): Promise<{ current: string; items: Vault[] }>;
+      (method: 'choose', params: { id: string }): Promise<unknown>;
+      (method: 'change', params: { id: string; name?: string; leftOut?: boolean }): Promise<unknown>;
+    };
   }
 }
 
@@ -41,6 +50,7 @@ export const api = {
   learningOverview: fn('lessons.overview'),
   setTaskMatch: fn('lessons.setMatch'),
   keepLesson: fn('lessons.keep'),
+  correctExperience: fn('experience.correct'),
   markWrong: fn('wrong.mark'),
   undoWrong: fn('wrong.undo'),
   resolveWrong: fn('wrong.resolve'),

@@ -197,3 +197,29 @@ test('what is held back can be kept, and only a service that knows it offers "Th
   await flush();
   expect(kept).toEqual([{ id: mem.id, keep: true }]);
 });
+
+const task = { ...mem, kind: 'episode', experience: { situation: 'Build', approach: '', outcome: 'success', slips: 3, failed: [{ tried: 'npm <b>run', why: 'typo' }, { tried: 'x', why: 'y' }] } };
+
+test('how a task went can be put right', async () => {
+  const spy = mockCall('memory.get', task, { 'experience.correct': { memory: task } });
+  await renderDetail(root, mem.id, { correct: true });
+  expect(root.textContent).toContain('3 things went wrong on the way. The first 2 are listed:');
+  expect(root.querySelector('b')).toBeNull();
+  const select = root.querySelector<HTMLSelectElement>('#task-outcome')!;
+  expect(select.value).toBe('success');
+  select.value = 'failure';
+  select.dispatchEvent(new Event('change'));
+  await flush();
+  root.querySelector<HTMLElement>('button[aria-label="Not a slip: x"]')!.click();
+  await flush();
+  expect(spy.mock.calls.filter(([m]) => m === 'experience.correct').map(([, p]) => p)).toEqual([{ id: mem.id, outcome: 'failure' }, { id: mem.id, notFailed: [1] }]);
+});
+
+test('an older service, or another memory, has nothing to put right', async () => {
+  mockCall('memory.get', task);
+  await renderDetail(root, mem.id);
+  expect(root.querySelector('#task-outcome')).toBeNull();
+  mockCall('memory.get', mem);
+  await renderDetail(root, mem.id, { correct: true });
+  expect(root.querySelector('#task-outcome')).toBeNull();
+});

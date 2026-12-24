@@ -179,7 +179,7 @@ The window opens on the brain, where every memory is a dot. It needs:
 - **A service with protocol 1.4 or later.** Ship the window and the service from the same HyperSynapse version.
 - **Every method passed through.** If your bridge has a list of allowed methods, add `brain.page`, `brain.titles`,
   `brain.connections`, `brain.match`, `catchup.get`, `catchup.seen`, `recall.explain`, `wrong.mark`, `wrong.undo`,
-  `wrong.resolve`, `lessons.proof`, `lessons.overview`, `lessons.setMatch` and `lessons.keep`. The bridge above passes them already.
+  `wrong.resolve`, `lessons.proof`, `lessons.overview`, `lessons.setMatch`, `lessons.keep` and `experience.correct`. The bridge above passes them already.
 - **WebGL2 in the webview.** Without it the window says so and shows the memory list instead; everything else works.
 
 The page still needs no script, style or network permission beyond the CSP it ships with. A host can load it as before.

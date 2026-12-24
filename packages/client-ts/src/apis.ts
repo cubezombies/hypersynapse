@@ -62,6 +62,8 @@ export interface UserApi {
   learningOverview: Fn<'lessons.overview'>;
   setTaskMatch: Fn<'lessons.setMatch'>;
   keepLesson: Fn<'lessons.keep'>;
+  /** Put right how a finished task was recorded: its outcome, or a failure that was none. */
+  correctExperience: Fn<'experience.correct'>;
   /** Correct or archive a wrong memory, and hold back what was learned from it. */
   markWrong: Fn<'wrong.mark'>;
   undoWrong: Fn<'wrong.undo'>;
@@ -171,6 +173,7 @@ export async function createVault(opts: CreateVaultOptions): Promise<Vault> {
     learningOverview: bind('lessons.overview'),
     setTaskMatch: bind('lessons.setMatch'),
     keepLesson: bind('lessons.keep'),
+    correctExperience: bind('experience.correct'),
     markWrong: bind('wrong.mark'),
     undoWrong: bind('wrong.undo'),
     resolveWrong: bind('wrong.resolve'),

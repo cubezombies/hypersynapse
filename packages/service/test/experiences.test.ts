@@ -1,10 +1,10 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
 import { harness } from './rpcHarness.js';
 import { vaultCtx, catchErr } from './memHarness.js';
-import { writeMemory, getMemory, archiveMemory, reviseMemory } from '../src/memory/memories.js';
+import { writeMemory, getMemory, archiveMemory, memoryHistory, reviseMemory } from '../src/memory/memories.js';
 import { listLinks } from '../src/memory/links.js';
 import { recallFeedback } from '../src/recall/recall.js';
-import { experienceHandlers, writeExperience } from '../src/learning/experiences.js';
+import { correctExperience, experienceHandlers, writeExperience } from '../src/learning/experiences.js';
 import type { Ctx } from '../src/rpc/dispatch.js';
 import type { OpenVault } from '../src/store/db.js';
 
@@ -147,4 +147,25 @@ test("the user's takeaway is never spent on a lesson they did not vouch for", ()
   expect(net(model.id)).toBe(0);
   // Their own lesson, repeated, is still strengthened rather than duplicated.
   expect(record({ origin: 'user', takeaway: mine }).lesson).toMatchObject({ reinforced: true, memory: { id: user.memory.id } });
+});
+
+test('the user corrects how a task went: fields, text, count and history follow, and nothing else is lost', () => {
+  const id = record({ outcome: 'success', slips: 3, failed: [{ tried: 'a', why: 'was meant to fail' }, { tried: 'b', why: 'typo' }], worked: 'c' }).memory.id;
+  const { memory } = correctExperience(ctx, { id, outcome: 'failure', notFailed: [0] });
+  expect(memory.experience).toEqual({ ...base, outcome: 'failure', slips: 2, failed: [{ tried: 'b', why: 'typo' }], worked: 'c' });
+  expect(getMemory(ctx, { id }).damaged).toBeUndefined();
+  expect(getMemory(ctx, { id })).toMatchObject({ experience: memory.experience, body: expect.not.stringContaining('was meant to fail') });
+  expect(memory.body).toContain('Outcome:\nfailure');
+  expect(memoryHistory(ctx, { id }).items[0]).toMatchObject({ actor: 'user', changes: { outcome: { from: 'success', to: 'failure' } } });
+  expect(ctx.db.prepare('SELECT outcome FROM experiences WHERE memory_id = ?').get(id)).toEqual({ outcome: 'failure' });
+  // The last one goes, too; saying the same again changes nothing.
+  expect(correctExperience(ctx, { id, notFailed: [0] }).memory.experience).toMatchObject({ slips: 1 });
+  const revisions = memoryHistory(ctx, { id }).items.length;
+  correctExperience(ctx, { id, outcome: 'failure', notFailed: [5] });
+  expect(memoryHistory(ctx, { id }).items).toHaveLength(revisions);
+});
+
+test('only a finished task can be corrected so', () => {
+  const { memory } = writeMemory(ctx, { kind: 'knowledge', title: 'a', body: 'b', origin: 'user', trust: 'trusted' });
+  expect(catchErr(() => correctExperience(ctx, { id: memory.id, outcome: 'failure' })).code).toBe(-32602);
 });

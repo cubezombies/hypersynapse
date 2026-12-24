@@ -44,6 +44,7 @@
     "learningOverview": "lessons.overview",
     "setTaskMatch": "lessons.setMatch",
     "keepLesson": "lessons.keep",
+    "correctExperience": "experience.correct",
     "markWrong": "wrong.mark",
     "undoWrong": "wrong.undo",
     "resolveWrong": "wrong.resolve",

@@ -81,7 +81,7 @@ export function textIsDamaged(db: Db, id: string): boolean {
  * After an edit: a new fingerprint. Text that was damaged before the edit keeps its mark, or the new fingerprint would
  * vouch for it. The user changing the text settles it: they have seen what it says.
  */
-function renewHash(db: Db, id: string, wasDamaged: boolean, byUser: boolean): void {
+export function renewHash(db: Db, id: string, wasDamaged: boolean, byUser: boolean): void {
   if (wasDamaged) rebuildSearch(db);
   if (wasDamaged && !byUser) db.prepare('UPDATE memories SET damaged = 1 WHERE id = ?').run(id);
   else db.prepare('UPDATE memories SET content_hash = ?, damaged = 0 WHERE id = ?').run(memoryHash(hashedRow(db, id)), id);

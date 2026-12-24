@@ -325,3 +325,56 @@ test('a service that keeps no answers is not asked about one', async () => {
   await until(() => heading() === 'Catch up' && text().includes('3 memories'));
   expect(calls('recall.explain')).toEqual([]);
 });
+
+const hostOf = (items: any[], current = items[0].id) => {
+  const host = { current, items, vaults: vi.fn(async () => ({ current: host.current, items: structuredClone(host.items) })), choose: vi.fn(async ({ id }: { id: string }) => { host.current = id; }),
+    change: vi.fn(async (c: any) => { const v = host.items.find((x) => x.id === c.id); if (c.name) v.name = c.name; if (c.leftOut !== undefined) v.leftOut = c.leftOut; }) };
+  (window as any).vaultHost = (method: 'vaults' | 'choose' | 'change', params: any) => (host[method] as any)(params);
+  return host;
+};
+const choice = () => document.querySelector<HTMLSelectElement>('#vault-choice')!;
+
+test('without several vaults there is nothing to choose', async () => {
+  await start();
+  expect(choice()).toBeNull();
+});
+
+test('choosing another project starts over with it; ending afterwards ends the new one', async () => {
+  const host = hostOf([{ id: 'everywhere', name: 'Everywhere', fixed: true }, { id: 'a', name: 'shop' }]);
+  await start();
+  expect(document.querySelector('label[for="vault-choice"]')!.textContent).toBe('Project');
+  expect([...choice().options].map((o) => o.text)).toEqual(['Everywhere', 'shop']);
+  choice().value = 'a';
+  choice().dispatchEvent(new Event('change'));
+  await until(() => calls('hello').length === 2 && choice()?.value === 'a' && !document.body.inert);
+  expect(host.choose).toHaveBeenCalledWith({ id: 'a' });
+  expect(document.querySelectorAll('.shell')).toHaveLength(1);
+  delete (window as any).vaultHost;
+});
+
+test('a project can be renamed and left out, everywhere cannot; one left out is not read', async () => {
+  const host = hostOf([{ id: 'a', name: 'shop' }, { id: 'everywhere', name: 'Everywhere', fixed: true }]);
+  await start({ 'settings.get': { items: [{ key: 'backup.enabled', value: true, source: 'builtin' }] }, 'housekeeping.status': { lastRun: null, nextRunAt: null, warnings: [] }, 'backup.list': { items: [] } });
+  nav('Settings').click();
+  await until(() => byText(document, 'button', 'Leave this project out'));
+  byText(document, 'button', 'Leave this project out')!.click();
+  await until(() => text().includes('shop is left out'));
+  const asked = spy.mock.calls.length;
+  await flush();
+  expect(spy.mock.calls.length).toBe(asked);
+  byText(document, 'button', 'Take it back in')!.click();
+  await until(() => document.querySelector('nav'));
+  expect(host.change.mock.calls).toEqual([[{ id: 'a', leftOut: true }], [{ id: 'a', leftOut: false }]]);
+  delete (window as any).vaultHost;
+});
+
+test('a project that cannot be opened leaves the old one in place and says so', async () => {
+  const host = hostOf([{ id: 'a', name: 'shop' }, { id: 'b', name: 'mill' }]);
+  host.choose.mockRejectedValue(new Error('the hub is gone'));
+  await start();
+  choice().value = 'b';
+  choice().dispatchEvent(new Event('change'));
+  await until(() => document.querySelector('.vaults [role="alert"]'));
+  expect([choice().value, !!document.body.inert, calls('hello').length]).toEqual(['a', false, 1]);
+  delete (window as any).vaultHost;
+});

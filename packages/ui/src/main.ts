@@ -13,6 +13,7 @@ import { createFilters } from './views/filters.js';
 import { renderLearning } from './views/learning.js';
 import { renderRules } from './views/rules.js';
 import { renderSettings } from './views/settings.js';
+import { mountVaults } from './views/vaults.js';
 import { renderTimeline } from './views/timeline.js';
 
 type View = 'brain' | 'memories' | 'learning' | 'timeline' | 'rules' | 'settings' | 'compose';
@@ -52,6 +53,8 @@ export async function boot(): Promise<() => void> {
   let only: Kind | null = null;
   /** Whether the service keeps what answers were given, lets a memory be called wrong, and counts what lessons changed. */
   let explains = false;
+  /** Whether it lets the user correct how a task went. */
+  let corrects = false;
   let panel: 'catchup' | 'hits' | 'crowd' | 'memory' | 'answer' | 'none' = 'none';
   /** The answer the window was opened for: its recall id, and the memories it was given. */
   let answer: { id: string; ids: string[] } | null = null;
@@ -142,7 +145,7 @@ export async function boot(): Promise<() => void> {
     box.append(inner);
     brain?.select(id);
     const again = () => { nudge(); if (current !== 'brain') void show(current); };
-    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again, wrong: explains, proof: explains });
+    void renderDetail(inner, id, { onNavigate: (to) => { brain?.flyTo([to]); openMemory(to); }, onDeleted: () => { again(); if (catchUp) back(); }, onChanged: again, wrong: explains, proof: explains, correct: corrects });
   }
   async function showList(what: 'hits' | 'crowd', heading: string, ids: string[], note: string, ...extra: HTMLElement[]): Promise<void> {
     panel = what;
@@ -193,7 +196,7 @@ export async function boot(): Promise<() => void> {
     main.replaceChildren(...(notice ? [el('p', { class: 'banner', role: 'status' }, notice)] : []), box);
     if (view === 'learning') return renderLearning(box, { open: openMemory });
     if (view === 'rules') return renderRules(box, { onNavigate: openMemory });
-    if (view === 'settings') return renderSettings(box);
+    if (view === 'settings') { await renderSettings(box); if (vaults?.settings) box.prepend(vaults.settings); return; }
     if (view === 'timeline') return renderTimeline(box, { onOpenMemory: openMemory });
     if (view === 'compose') return renderCompose(box, { onSaved: openMemory });
     try {
@@ -256,21 +259,32 @@ export async function boot(): Promise<() => void> {
     navButtons.set(id, b);
     nav.append(b);
   };
+  /** Several vaults: another one means starting over with it. */
+  let next: (() => void) | undefined;
+  const vaults = window.vaultHost ? await mountVaults(window.vaultHost, {
+    leave: () => catchUp?.leave(),
+    async again() { if (!vaults?.leftOut) end(); next = await boot(); }
+  }) : null;
+  if (vaults?.leftOut) {
+    document.body.append(el('div', { class: 'shell' }, el('header', { class: 'top' }, title, vaults.switcher), el('main', { id: 'main', class: 'view' }, vaults.page)));
+    return () => next?.();
+  }
   const leave = () => catchUp?.leave();
   window.addEventListener('pagehide', leave);
   document.body.append(
     el('a', { class: 'skip', href: '#main' }, 'Skip to content'),
     el('div', { class: 'shell' },
-      el('header', { class: 'top' }, title, nav, search, filterButton, button('New memory', () => void show('compose')), catchButton),
+      el('header', { class: 'top' }, title, vaults?.switcher, nav, search, filterButton, button('New memory', () => void show('compose')), catchButton),
       side, main, detail));
 
-  const end = () => {
+  function end(): void {
+    if (next) return next();
     window.removeEventListener('pagehide', leave);
     window.removeEventListener('hashchange', readAddress);
     clearTimeout(settle);
     brain?.dispose();
     catchUp?.dispose();
-  };
+  }
 
   let readOnly = false;
   let known = false;
@@ -284,6 +298,7 @@ export async function boot(): Promise<() => void> {
     reflecting = speaks(info.protocolVersion, 5);
     repairs = speaks(info.protocolVersion, 6);
     explains = speaks(info.protocolVersion, 7);
+    corrects = speaks(info.protocolVersion, 8);
     if (!known) notice = TOO_OLD;
   } catch (error) {
     notice = String((error as Error)?.message ?? error);

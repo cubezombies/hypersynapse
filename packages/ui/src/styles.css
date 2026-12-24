@@ -27,6 +27,12 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .shell { display: grid; grid-template: "top top top" auto "side main detail" minmax(0, 1fr) / 220px minmax(0, 1fr) minmax(300px, 26%); height: 100vh; }
 .top { grid-area: top; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: var(--s2) var(--s3); flex-wrap: wrap; }
 .vault-name { font-weight: 600; }
+.vaults { display: flex; align-items: center; gap: var(--s2); }
+.vaults label { color: var(--fg-muted); }
+.vaults select { width: auto; max-width: 220px; min-height: 32px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.task-slips { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.task-slips li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--border); }
+.task-slips li > div { min-width: 0; overflow-wrap: anywhere; }
 .views { display: flex; gap: var(--s1); }
 .top-search { flex: 1 1 160px; width: auto; min-width: 120px; max-width: 360px; margin-left: auto; min-height: 32px; }
 .count { display: inline-block; min-width: 20px; margin-left: var(--s2); padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }

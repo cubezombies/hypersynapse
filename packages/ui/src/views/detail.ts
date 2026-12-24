@@ -1,6 +1,7 @@
 import type { Memory } from '@hypersynapse/protocol';
 import { api } from '../bridge.js';
 import { mountProof } from './proof.js';
+import { taskBlock } from './task.js';
 import { heldWords, wrongControl } from './wrong.js';
 import { el, clear, button, fmtDate, alertBox } from '../text.js';
 
@@ -12,6 +13,8 @@ export interface DetailOptions {
   wrong?: boolean;
   /** Whether the service counts what a lesson changed. */
   proof?: boolean;
+  /** Whether the service lets the user correct how a task went. */
+  correct?: boolean;
 }
 
 type History = Awaited<ReturnType<typeof api.history>>['items'];
@@ -195,6 +198,7 @@ export async function renderDetail(container: HTMLElement, memoryId: string, opt
       button('Keep', () => void run(() => api.resolveWrong({ id: memory.id, keep: true }), changed))) : '',
     memory.damaged ? el('p', { class: 'banner' }, 'The text of this memory is damaged, so the app doesn’t use it. Edit it to put it right.') : '',
     el('section', {}, el('h3', {}, 'Body'), el('div', { class: 'body-text' }, memory.body)),
+    ...(experience && opts.correct ? [taskBlock(memory.id, experience, changed)] : []),
     ...(proof ? [proof] : []),
     ...(reflected ? [reflected] : []),
     el('section', {}, el('h3', {}, 'Links'), linkList),

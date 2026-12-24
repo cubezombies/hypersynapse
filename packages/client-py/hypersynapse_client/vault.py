@@ -54,6 +54,7 @@ USER_METHODS = {
     "learning_overview": "lessons.overview",
     "set_task_match": "lessons.setMatch",
     "keep_lesson": "lessons.keep",
+    "correct_experience": "experience.correct",
     "mark_wrong": "wrong.mark",
     "undo_wrong": "wrong.undo",
     "resolve_wrong": "wrong.resolve",
