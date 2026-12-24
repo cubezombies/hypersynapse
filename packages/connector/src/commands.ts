@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { homeFolder } from './home.js';
+import { eventOf, tell } from './hook.js';
 import { startHub } from './hub.js';
 import { connectHub, type HubClient } from './hubClient.js';
 import { serveMcp } from './mcp.js';
@@ -18,7 +21,26 @@ export function launchHub(self: Self, home: string): void {
   child.unref();
 }
 
-const COMMANDS: Record<string, (self: Self, home: string) => Promise<void>> = {
+/** All of the standard input. */
+async function input(): Promise<string> {
+  let all = '';
+  for await (const part of process.stdin.setEncoding('utf8')) all += part;
+  return all;
+}
+
+const COMMANDS: Record<string, (self: Self, home: string, args: string[]) => Promise<void>> = {
+  /** A coding tool says what happened, as JSON on the standard input. Whatever goes wrong here must never get in the tool's way. */
+  async hook(self, home, [tool]) {
+    try {
+      const event = eventOf(tool, JSON.parse(await input()), process.env);
+      if (!event) return;
+      // A request waits for the answer. The hub, once it was started, is there for the next one.
+      const hub = await connectHub({ home, launch: () => launchHub(self, home), waitMs: event.does === 'request' ? 6000 : 15_000, timeoutMs: event.does === 'request' ? 7000 : 15_000 });
+      const answer = await tell(hub, event);
+      hub.close();
+      if (answer) await new Promise((done) => process.stdout.write(answer, done));
+    } catch (error) { log(`hypersynapse: ${(error as Error).message}`); }
+  },
   /** One tool window's connector: Model Context Protocol on the standard streams. */
   async connect(self, home) {
     let hub: Promise<HubClient> | undefined;
@@ -27,6 +49,7 @@ const COMMANDS: Record<string, (self: Self, home: string) => Promise<void>> = {
       hub.catch(() => { hub = undefined; }); // the next call tries again
       return hub;
     };
+    void get().catch(() => {}); // so that the first request does not have to wait for it
     await serveMcp({ input: process.stdin, output: process.stdout, folder: process.env.CLAUDE_PROJECT_DIR || process.cwd(), hub: get, version: self.version });
   },
   /** Owns the vaults of all windows. Started by them. */
@@ -41,7 +64,8 @@ export const isCommand = (name: string | undefined): name is string => name !== 
 
 export async function runCommand(name: string, self: Self): Promise<never> {
   try {
-    await COMMANDS[name](self, homeFolder());
+    const { values, positionals } = parseArgs({ args: process.argv.slice(3), allowPositionals: true, options: { home: { type: 'string' } } });
+    await COMMANDS[name](self, values.home ? resolve(values.home) : homeFolder(), positionals);
     process.exit(0);
   } catch (error) {
     log(`hypersynapse ${name}: ${(error as Error).message}`);
