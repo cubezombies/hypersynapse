@@ -1,7 +1,6 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
-import { build } from 'vite';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import { startHub, type Hub } from '../src/hub.js';
 import { connectHub, type HubClient } from '../src/hubClient.js';
 import { openMemoryWindow } from '../src/memoryWindow.js';
@@ -14,7 +13,6 @@ let hub: Hub;
 let client: HubClient;
 let open: OpenWindow | null = null;
 
-beforeAll(() => build({ root: join(ROOT, 'packages', 'ui'), logLevel: 'error' }).then(() => {}), 60_000);
 beforeEach(async () => {
   dir = join(ROOT, 'tmp', `mw-${process.pid}-${Date.now()}`);
   for (const p of ['shop', 'mill']) mkdirSync(join(dir, p, '.git'), { recursive: true });
