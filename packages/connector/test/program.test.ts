@@ -11,11 +11,12 @@ const EXE = join(ROOT, 'packages', 'service', 'dist', process.platform === 'win3
 let dir: string;
 beforeEach(() => { dir = join(ROOT, 'tmp', `program-${process.pid}-${Date.now()}-p`); mkdirSync(join(dir, 'shop', '.git'), { recursive: true }); });
 afterEach(async () => {
-  for (let left = 300; ; left -= 1) { // the hub ends on its own, two seconds after its last window
-    try { rmSync(dir, { recursive: true, force: true }); break; } catch (error) { if (!left) throw error; }
+  const mine = dir;
+  for (let left = 800; ; left -= 1) { // the hub ends on its own, two seconds after its last window
+    try { rmSync(mine, { recursive: true, force: true }); break; } catch (error) { if (!left) throw error; }
     await new Promise((r) => setTimeout(r, 50));
   }
-});
+}, 45_000);
 
 describe.each([
   ['from source', process.execPath, ['--import', 'tsx', join(ROOT, 'packages', 'service', 'src', 'program.ts')], true],

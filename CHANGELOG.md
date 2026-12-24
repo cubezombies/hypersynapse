@@ -3,6 +3,18 @@
 HyperSynapse follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
 any version since 0.1.0 open in every later one.
 
+## 0.11.0 (2026-12-23)
+
+- One memory for your coding tools. `hypersynapse-service setup claude-code`, `opencode` or `grok` connects a tool. Fitting
+  memories then come with each request, and what goes wrong on the way is noticed without the model having to say it.
+  [The guide](docs/coding-tools.md) has the details.
+- The memory window opens from the program itself, in an installed Edge, Chrome, Brave or Chromium: `hypersynapse-service window`.
+- Tasks take `slips`, the number of things that went wrong on the way. It is stored and shown; the lessons' counts do not use it yet.
+- The user can correct how a task was recorded: `userApi.correctExperience`, and in the vault window.
+- A host with several vaults can let the user switch between them in one window (`window.vaultHost`).
+- Programs for Linux x64 and for Macs with an Apple chip.
+- Protocol 1.8.0. The vault format is still 6.
+
 ## 0.10.0 (2026-12-23)
 
 This release also brings everything listed under 0.9.0, which was not released on its own: above all, a damaged vault now
