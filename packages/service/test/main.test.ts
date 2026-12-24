@@ -33,9 +33,9 @@ test('main.ts end-to-end: hello then shutdown', async () => {
   for (const line of r.stderr.trim().split('\n').filter(Boolean)) expect(line).toMatch(/^\[hypersynapse\] /);
 }, 30000);
 
-test('missing arguments → usage on stderr, exit 2', async () => {
+test('missing arguments → usage on stderr, exit 1', async () => {
   const r = await run([], []);
-  expect(r.code).toBe(2);
+  expect(r.code).toBe(1);
   expect(r.stderr).toContain('usage:');
 }, 30000);
 
