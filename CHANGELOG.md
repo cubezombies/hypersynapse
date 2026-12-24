@@ -3,7 +3,7 @@
 HyperSynapse follows [semantic versioning](https://semver.org). Before 1.0 a minor version may change the API. Vaults made by
 any version since 0.1.0 open in every later one.
 
-## 0.11.0 (2026-12-23)
+## 0.11.0 (2026-12-24)
 
 - One memory for your coding tools. `hypersynapse-service setup claude-code`, `opencode` or `grok` connects a tool. Fitting
   memories then come with each request, and what goes wrong on the way is noticed without the model having to say it.
