@@ -5,6 +5,8 @@ import { ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 
 export const APP_ID = 'coding-tools';
 export const EVERYWHERE = 'everywhere';
+/** Nothing here asks a model by itself: questions are only handed out when the user has the tool learn. */
+const DEFAULTS = { 'reflection.enabled': true, 'reflection.perDay': 40 };
 const STILL_CLOSING_MS = 8000;
 
 export interface VaultsOptions {
@@ -36,7 +38,7 @@ export function vaults(opts: VaultsOptions) {
     // The service of a hub that was killed may still be closing the vault: that is waited for.
     for (const end = Date.now() + STILL_CLOSING_MS; ;) {
       try {
-        return await createVault({ command: opts.command, args: opts.args, vaultPath: fileOf(id), appId: APP_ID, onLog: opts.onLog });
+        return await createVault({ command: opts.command, args: opts.args, vaultPath: fileOf(id), appId: APP_ID, defaults: DEFAULTS, onLog: opts.onLog });
       } catch (error) {
         if (!(error instanceof VaultError && error.code === ERROR_CODES.VAULT_IN_USE) || Date.now() >= end) throw error;
         await new Promise((r) => setTimeout(r, 200));

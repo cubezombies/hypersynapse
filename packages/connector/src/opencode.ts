@@ -1,3 +1,4 @@
+import { LEARN } from './claudeCode.js';
 import type { Self } from './commands.js';
 
 /**
@@ -53,6 +54,13 @@ export default {
 
     await ctx.mcp.transform((servers) => {
       servers.set("hypersynapse", { type: "local", command: MEMORY, cwd: folder });
+    });
+
+    await ctx.command.transform((commands) => {
+      commands.add({
+        name: "learn", description: "Learn from past work in this project, with the model of this session",
+        execute: async ({ sessionID }) => { await ctx.session.prompt({ sessionID, text: ${JSON.stringify(LEARN)} }); }
+      });
     });
 
     await ctx.session.hook("prompt", async (event) => {

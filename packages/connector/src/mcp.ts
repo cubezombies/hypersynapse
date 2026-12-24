@@ -1,4 +1,5 @@
 import type { Readable, Writable } from 'node:stream';
+import { readAnswer, reflectionPrompt } from '@hypersynapse/client';
 import { ERROR_CODES, LIMITS, VaultError, type Kind, type Memory } from '@hypersynapse/protocol';
 import { z } from 'zod';
 import { gather, inWords } from './gather.js';
@@ -43,6 +44,15 @@ async function find(hub: HubClient, folder: string, id: string): Promise<{ vault
   }
   throw new VaultError(ERROR_CODES.NOT_FOUND, 'There is no memory with this id.');
 }
+
+const STORED: Record<string, string> = {
+  nothing: 'nothing to learn there', connection: 'connected two memories', lesson: 'learned a lesson', skill: 'learned a how-to', rule: 'proposed a rule: the user decides about it in the memory window',
+  known: 'that was known already', merged: 'joined two memories that said the same', waiting: 'found a contradiction: the user decides about it in the memory window', matched: 'noted which tasks belong to a lesson'
+};
+const NO_QUESTION: Record<string, string> = {
+  off: 'The user has switched learning off in the memory window.', limit: 'That was all for today.', nothing: 'There is nothing more to learn from right now.',
+  read_only: 'The memory cannot be changed right now.', busy: 'Another window is learning at the moment.', stopped: 'The user has stopped it.'
+};
 
 const TOOLS: Record<string, Tool> = {
   remember: {
@@ -94,6 +104,39 @@ const TOOLS: Record<string, Tool> = {
       const { vault, memory } = await find(hub, folder, memory_id);
       await hub.of(vault).call('recall.feedback', { memoryIds: [memory.id], helpful: false });
       return `Noted. If "${memory.title}" is wrong, tell the user: they can correct it in the memory window.`;
+    }
+  },
+  learn: {
+    description: 'Learn from past work: gives you one question at a time about what was recorded. Only call this when the user asks you to learn from past work. Start without arguments, then call it again with your answer until no question is left.',
+    readOnly: false,
+    params: z.object({
+      question: z.string().max(200).optional().describe('The question you are answering, exactly as it was given'),
+      answer: z.string().max(20_000).optional().describe('Your answer: the JSON object it asks for')
+    }),
+    async run({ question, answer }, hub, folder) {
+      const project = await hub.project(folder);
+      if (project.excluded) return `The user has left ${project.name} out of the memory: there is nothing to learn from.`;
+      const vault = hub.of(project.id);
+      const [taskId, sessionId] = question?.split('.') ?? [];
+      const said: string[] = [];
+      if (taskId) {
+        const read = readAnswer(answer ?? '');
+        if (read === null) {
+          await vault.call('reflection.release', { taskId, why: 'unusable' }).catch(() => {});
+          said.push('Your last answer was not the JSON object that was asked for, so that question was put back.');
+        } else {
+          const { stored, why } = await vault.call('reflection.answer', { taskId, answer: read });
+          said.push(stored === 'refused' ? `Your last answer was not accepted: ${why ?? 'it does not fit the question'}.` : `Your last answer: ${STORED[stored]}.`);
+        }
+      }
+      let { task, reason } = await vault.call('reflection.next', { sessionId: sessionId || undefined });
+      if (!question && reason === 'busy') {
+        // A round that was broken off: its open question would be in the way for a quarter of an hour.
+        await vault.call('reflection.stop', {});
+        ({ task, reason } = await vault.call('reflection.next', {}));
+      }
+      if (!task) return [...said, NO_QUESTION[reason ?? 'nothing'], 'Tell the user in one or two sentences what was learned, if anything.'].join('\n');
+      return [...said, `Answer the following by calling learn again with question "${task.id}.${task.sessionId}" and your answer.`, reflectionPrompt(task)].join('\n\n');
     }
   }
 };

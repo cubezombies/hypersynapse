@@ -56,7 +56,7 @@ test('a tool with the newest protocol: discover, list and call without a greetin
   expect(result.supportedVersions).toEqual(['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26']);
   const list = (await t.now('tools/list')).result;
   expect(list.resultType).toBe('complete');
-  expect(list.tools.map((x: any) => x.name)).toEqual(['remember', 'recall', 'why', 'not_helpful']);
+  expect(list.tools.map((x: any) => x.name)).toEqual(['remember', 'recall', 'why', 'not_helpful', 'learn']);
   expect(list).toMatchObject({ ttlMs: expect.any(Number), cacheScope: 'public' });
 });
 
@@ -66,7 +66,7 @@ test('a tool with the older protocol: a greeting first', async () => {
   expect(hello.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'hypersynapse' } });
   t.raw(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
   expect((await t.send('ping')).result).toEqual({});
-  expect((await t.send('tools/list')).result.tools).toHaveLength(4);
+  expect((await t.send('tools/list')).result.tools).toHaveLength(5);
   // One it does not know gets the newest of the older kind.
   expect((await talk().send('initialize', { protocolVersion: '2024-01-01', capabilities: {} })).result.protocolVersion).toBe('2025-11-25');
 });
@@ -128,7 +128,7 @@ test('wrong arguments and a vault that is not there are told to the model; the t
   const r = await tool(t, 'recall', { query: 'anything' });
   expect(r.isError).toBe(true);
   expect(r.content[0].text).toMatch(/not available/);
-  expect((await t.now('tools/list')).result.tools).toHaveLength(4);
+  expect((await t.now('tools/list')).result.tools).toHaveLength(5);
 });
 
 test('a project that is left out gives nothing and takes nothing', async () => {
@@ -142,3 +142,27 @@ test('a project that is left out gives nothing and takes nothing', async () => {
 });
 
 test('it ends when the tool closes the connection', async () => { await talk().end(); });
+
+test('learning: one question after the other, until none is left', async () => {
+  const t = talk();
+  const vault = client.of((await client.project(folder)).id);
+  for (const [i, why] of ['the cache was old', 'the cache was stale again'].entries()) {
+    await vault.call('memory.writeExperience', { situation: `Build the shop installer, try ${i}`, approach: 'npm run dist', outcome: 'failure', failed: [{ tried: 'npm run dist', why }] });
+  }
+  const first = (await tool(t, 'learn', {})).content[0].text;
+  const question = /question "([^"]+)"/.exec(first)![1];
+  const ids = [...first.matchAll(/<memory id="(\w+)"/g)].map((m) => m[1]);
+  expect(ids.length).toBeGreaterThan(1);
+  const answer = JSON.stringify({ type: 'lesson', title: 'Clear the cache before building the installer', body: 'Delete the cache folder first.', sources: ids.slice(0, 2), reason: 'both failed on the cache' });
+  expect((await tool(t, 'learn', { question, answer: `Here it is: ${answer}` })).content[0].text).toContain('Your last answer: learned a lesson.');
+  expect((await tool(t, 'recall', { query: 'shop installer' })).content[0].text).toContain('Delete the cache folder first');
+});
+
+test('learning: an answer that is none is put back, one to a made-up question is not accepted', async () => {
+  const t = talk();
+  const vault = client.of((await client.project(folder)).id);
+  for (const why of ['the token had expired', 'the token was too old']) await vault.call('memory.writeExperience', { situation: `Publish the blog: ${why}`, approach: 'npm run publish', outcome: 'failure', failed: [{ tried: 'npm run publish', why }] });
+  const question = /question "([^"]+)"/.exec((await tool(t, 'learn', {})).content[0].text)![1];
+  expect((await tool(t, 'learn', { question, answer: 'I think so' })).content[0].text).toContain('was not the JSON object');
+  expect((await tool(t, 'learn', { question: 'x.y', answer: '{"type":"nothing"}' })).content[0].text).toContain('was not accepted');
+});

@@ -207,3 +207,11 @@ test('memories that had to wait are handed out once, also by the next hub', asyn
   expect(await next.result({ ...at, ...run('x') })).toBe('M');
   expect(await next.result({ ...at, ...run('y') })).toBe('');
 });
+
+test('looking something up in the memory is no work', async () => {
+  const l = log();
+  await l.request({ ...at, text: 'What do you remember?' });
+  await l.result({ ...at, tool: 'mcp__plugin_hypersynapse_memory__recall', output: 'no hub', failed: true });
+  await l.end(at);
+  expect(written).toEqual([]);
+});

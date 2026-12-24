@@ -99,6 +99,8 @@ const PAUSE_MS = 30 * 60_000;
 /** What could not be recorded by then never will be. */
 const GIVE_UP_MS = 7 * 24 * 3600_000;
 const MOST = 10;
+/** The memory's own tools are no work. */
+const OWN = /hypersynapse/i;
 
 const cut = (text: string, max: number) => {
   if (text.length <= max) return text;
@@ -219,7 +221,7 @@ export function taskLog(opts: TaskLogOptions) {
 
     /** A tool has done its work, or not. Answers with the memories that waited for this, once. */
     async result(p: At & ToolResult): Promise<string> {
-      const t = get(p);
+      const t = OWN.test(p.tool) ? undefined : get(p);
       if (!t || (p.id && t.seen.includes(p.id))) return '';
       const place = p.file && isAbsolute(p.file) ? dirname(p.file) : goesTo(p.command);
       const root = place ? rootOf(place) : null;

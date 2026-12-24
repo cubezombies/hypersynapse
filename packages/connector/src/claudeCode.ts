@@ -1,6 +1,8 @@
 import type { Self } from './commands.js';
 
 export const PLUGIN = 'hypersynapse';
+/** What the command for learning asks of the model. */
+export const LEARN = 'Learn from past work with the hypersynapse memory: call its tool `learn`, answer its question, and go on until it has none left. Do nothing else meanwhile.';
 
 /** The files of a Claude Code plugin, and of the marketplace that offers it, by path. They name this program and this home folder. */
 export function claudeCodeFiles(self: Self, home: string): Record<string, string> {
@@ -29,5 +31,8 @@ export function claudeCodeFiles(self: Self, home: string): Record<string, string
       }
     }
   };
-  return Object.fromEntries(Object.entries(files).map(([path, content]) => [path, `${JSON.stringify(content, null, 2)}\n`]));
+  return {
+    ...Object.fromEntries(Object.entries(files).map(([path, content]) => [path, `${JSON.stringify(content, null, 2)}\n`])),
+    [`${PLUGIN}/commands/learn.md`]: `---\ndescription: Learn from past work in this project. Uses your allowance, about one short answer per question.\n---\n\n${LEARN}\n`
+  };
 }
