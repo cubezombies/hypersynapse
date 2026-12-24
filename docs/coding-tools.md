@@ -6,7 +6,8 @@ what one of them learned in a project, the others know too.
 ## Set it up
 
 1. Download the program for your system from the [releases](https://github.com/cubezombies/hypersynapse/releases) and unpack it to a
-   folder where it can stay. The tools start it from there.
+   folder where it can stay. The tools start it from there. On a Mac, first run `xattr -d com.apple.quarantine <archive>` on the
+   download: the program is not signed by a registered developer.
 2. In that folder, run one line for each tool you use. In PowerShell:
 
 ```powershell
@@ -19,11 +20,11 @@ It lists what it will change and asks before it does anything. Then open a new w
 
 | Tool | What setup adds | State |
 |---|---|---|
-| Claude Code | A plugin, from a folder beside your memories | Tested with 2.1 |
+| Claude Code | A plugin, from a folder beside your memories | Tested with 2.1.357. Needs 2.1.139 or later. Before 2.1.335 it does not notice when you stop a task |
 | opencode 2 | One plugin file in `~/.config/opencode/plugins` | Tested with 2.2. opencode 1 does not know this kind of plugin |
 | Grok Build | Entries in `~/.cursor/mcp.json` and `~/.cursor/hooks.json`, and a file in `~/.grok/hooks`. What others put there stays | Made from its documentation, not yet tried with the real program |
 
-After you move the program or install a new version in another folder, run setup again. `--yes` skips the question, for scripts.
+After you move the program or unpack a new version, run setup again. Windows that are still open go on with the newer version by themselves. `--yes` skips the question, for scripts.
 
 **To take it out again:** the same line with `--remove`. Your memories stay where they are.
 
@@ -33,8 +34,11 @@ After you move the program or install a new version in another folder, run setup
   and not as orders. In Grok Build they arrive with the first result of a task, because it takes nothing beside a request.
 - **It notices what goes wrong.** When a command fails, HyperSynapse writes down what was tried, what came back, and what worked in the end. A
   search that finds nothing, or a command you refused, is not counted.
+- **It keeps to what you allow.** You can leave a project out. Commands that work in its folder or name a path in it are then not
+  stored, from other projects either. A path hidden in a variable or a script is not recognised.
 - **It keeps projects apart.** The project is the git repository your tool works in, or else its folder. Each has a vault
-  file of its own. A second vault, **Everywhere**, is for what should be known in all of them.
+  file of its own. If you open several windows in one folder above your projects, `remember` and `recall` use that folder's own vault
+  as long as the windows work in different projects. A second vault, **Everywhere**, is for what should be known in all of them.
 - **It stays out of the way.** A tool waits at most one second for an answer, and up to two more if the memory still has to
   start. Without an answer it goes on without memories.
 
@@ -83,7 +87,8 @@ For another folder, add `--home <folder>` to setup and to `window`. To take your
 
 - Everything stays on your computer. No network port is opened: the programs talk through a named pipe on Windows and a socket file elsewhere, and
   each side has to prove that it knows a secret from this folder.
-- What is recognised as a password or key is blanked out of commands and their output before they are stored. Text with one is refused.
+- What is recognised as a password or key is blanked out of requests, commands and their output before they are stored. When the model wants
+  to remember a text with one, it is refused. No list of such patterns is complete.
 - The vaults are not encrypted. Anyone who can read your files can read them.
 - Each vault has a backup every day and [repairs itself](integration.md#damage-and-repair) if its file is damaged.
 

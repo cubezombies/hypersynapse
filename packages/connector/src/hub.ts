@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { unlinkSync } from 'node:fs';
-import { connect, createServer, type Server, type Socket } from 'node:net';
+import { createServer, type Socket } from 'node:net';
 import { ERROR_CODES, LIMITS, METHODS, PROTOCOL_VERSION, VaultError, type MethodName } from '@hypersynapse/protocol';
 import { addressOf, tokenOf } from './home.js';
 import { isNonce, parse, proofOf, readLines, sameProof } from './lines.js';
+import { listenAlone } from './listen.js';
 import { gather, inWords } from './gather.js';
 import { projectList } from './projects.js';
 import { taskLog, type At, type ToolResult } from './tasks.js';
@@ -12,10 +12,14 @@ import { EVERYWHERE, vaults as openVaults, type VaultsOptions } from './vaults.j
 const IDLE_MS = 5 * 60_000;
 const GREETING_MS = 5000;
 const SWEEP_MS = 60_000;
+/** When it makes room for a newer one, calls that are under way have this long. */
+const LEAVE_MS = 3000;
 /** The hub alone opens and closes vaults. */
 const NOT_FOR_CLIENTS = new Set<string>(['shutdown', 'settings.defaults']);
 
 export interface HubOptions extends VaultsOptions {
+  /** Of the program. A client with a newer one asks this hub to make room. */
+  version?: string;
   /** Ends after this long without a client. */
   idleMs?: number;
 }
@@ -26,34 +30,19 @@ export interface Hub {
   closed: Promise<void>;
 }
 
-const listen = (server: Server, address: string) => new Promise<boolean>((done, fail) => {
-  const failed = (error: NodeJS.ErrnoException) => (error.code === 'EADDRINUSE' ? done(false) : fail(error));
-  server.once('error', failed);
-  server.listen(address, () => { server.off('error', failed); done(true); });
-});
-
-const answers = (address: string) => new Promise<boolean>((done) => {
-  const s = connect(address, () => { s.destroy(); done(true); });
-  s.on('error', () => done(false));
-});
-
 /** Owns the vaults the coding tools share and serves them to every window of every tool. Null when another hub already does. */
 export async function startHub(opts: HubOptions): Promise<Hub | null> {
   const token = tokenOf(opts.home);
   const address = addressOf(opts.home);
   const clients = new Set<Socket>();
   const server = createServer((socket) => greet(socket));
-  if (!await listen(server, address)) {
-    // On Linux and macOS the file of a hub that was killed stays behind.
-    if (process.platform === 'win32' || await answers(address)) return null;
-    try { unlinkSync(address); } catch { /* another one was quicker */ }
-    if (!await listen(server, address)) return null;
-  }
+  if (!await listenAlone(server, address, opts.home)) return null;
 
   let ended!: () => void;
   const closed = new Promise<void>((r) => { ended = r; });
   let closing: Promise<void> | undefined;
   let idle: NodeJS.Timeout | undefined;
+  let busy = 0;
   const projects = projectList(opts.home);
   const vaults = openVaults(opts);
   const use = (vault: unknown, method: MethodName, params: any): Promise<any> => vaults.use(allowed(vault), async (v) => (method === 'hello' ? v.info : v.userApi.call(method, params)));
@@ -62,6 +51,7 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     home: opts.home,
     onLog: opts.onLog,
     allowed: (folder) => !projects.excluded(folder),
+    leftOut: projects.leftOut,
     async write(folder, record, recalls) {
       const { id } = projects.of(folder);
       // Another vault's recalls mean nothing in this one.
@@ -102,7 +92,7 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
       clearTimeout(late);
       clearTimeout(idle);
       clients.add(socket);
-      socket.write(`${JSON.stringify({ ready: true, protocol: PROTOCOL_VERSION })}\n`);
+      socket.write(`${JSON.stringify({ ready: true, protocol: PROTOCOL_VERSION, version: opts.version })}\n`);
     });
   }
 
@@ -125,16 +115,18 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     /** Records what was asked before, and answers with the memories that fit. */
     'task.request': async (p: any) => {
       const [window, asked] = [at(p), text(p.text) ?? ''];
+      // At once, so that no work is missed while the memory is still being asked. What was asked before is recorded meanwhile.
+      const { done, given } = tasks.request({ ...window, text: asked });
+      done.catch((error) => opts.onLog?.(`[hub] ${(error as Error).message}`));
       const found = await gather(inside, tasks.folder(window), asked.slice(0, 4000)).catch((error) => {
         opts.onLog?.(`[hub] nothing recalled: ${inWords(error)}`);
         return { text: '', recalls: [], lessons: 0 };
       });
-      // What was asked before is recorded meanwhile: the user is waiting for this answer.
-      tasks.request({ ...window, text: asked, recalls: found.recalls, waiting: p.later === true ? found.text : undefined }).catch((error) => opts.onLog?.(`[hub] ${(error as Error).message}`));
+      given(found.recalls, p.later === true ? found.text : undefined);
       return { text: found.text, lessons: found.lessons };
     },
     'task.result': async (p: any) => {
-      const r: ToolResult = { id: text(p.id), tool: text(p.tool) ?? 'a tool', command: text(p.command), output: text(p.output) ?? '', file: text(p.file), failed: p.failed === true, interrupted: p.interrupted === true, denied: p.denied === true };
+      const r: ToolResult = { id: text(p.id), tool: text(p.tool) ?? 'a tool', command: text(p.command), output: text(p.output) ?? '', file: text(p.file), failed: p.failed === true, interrupted: p.interrupted === true, denied: p.denied === true, cwd: text(p.cwd) };
       return { text: await tasks.result({ ...at(p), ...r }) };
     },
     'task.stopped': async (p: any) => { await tasks.stopped(at(p)); return {}; },
@@ -142,6 +134,14 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     'hub.project': ({ folder }: any) => {
       if (typeof folder !== 'string' || !folder) throw refuse('a folder is needed', 'no folder');
       return projects.of(tasks.follow(folder));
+    },
+    /** A newer program is there. This hub ends, and the newer one starts its own; older windows then use that. */
+    'hub.leave': () => {
+      server.close();
+      const last = Date.now() + LEAVE_MS;
+      const go = () => (busy && Date.now() < last ? void setTimeout(go, 20) : void close());
+      setTimeout(go, 20);
+      return {};
     },
     'hub.projects': () => projects.all(),
     'hub.setProject': (p: any) => {
@@ -155,6 +155,7 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     const id = typeof msg?.id === 'number' ? msg.id : null;
     const say = (reply: object) => { if (!socket.destroyed) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...reply })}\n`); };
     let reply: object;
+    busy += 1;
     try {
       const method = msg?.method;
       if (id !== null && Object.hasOwn(own, method)) return say({ result: await own[method as keyof typeof own](msg.params ?? {}) });
@@ -165,7 +166,7 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     } catch (error) {
       const e = error instanceof VaultError ? error : new VaultError(ERROR_CODES.INTERNAL, 'the hub could not do this');
       reply = { error: { code: e.code, message: e.message, data: e.data } };
-    }
+    } finally { busy -= 1; }
     say(reply);
   }
 

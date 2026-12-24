@@ -223,3 +223,14 @@ test('an older service, or another memory, has nothing to put right', async () =
   await renderDetail(root, mem.id, { correct: true });
   expect(root.querySelector('#task-outcome')).toBeNull();
 });
+
+test('a second click while the first is under way takes nothing else out', async () => {
+  let ready!: () => void;
+  const spy = mockCall('memory.get', task, { 'experience.correct': () => new Promise((r) => { ready = () => r({ memory: task }); }) });
+  await renderDetail(root, mem.id, { correct: true });
+  const b = root.querySelector<HTMLButtonElement>('.task-slips button')!;
+  b.click();
+  b.click();
+  expect(spy.mock.calls.filter(([m]) => m === 'experience.correct')).toHaveLength(1);
+  ready();
+});

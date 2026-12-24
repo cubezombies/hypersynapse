@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, statSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { findClaude, setupPlan } from '../src/setup.js';
@@ -70,4 +70,42 @@ test('the newest Claude Code of the editor is found, and one on the PATH comes f
   expect(findClaude({ PATH: '' }, user)).toContain('2.1.10');
   put(`bin/${name}`, '');
   expect(findClaude({ Path: join(user, 'bin') }, user)).toBe(join(user, 'bin', name));
+});
+
+test.skipIf(process.platform === 'win32')('settings that only the user may read stay so', async () => {
+  put('.cursor/mcp.json', '{}');
+  chmodSync(join(user, '.cursor/mcp.json'), 0o600);
+  await plan('grok').run();
+  expect(statSync(join(user, '.cursor/mcp.json')).mode & 0o777).toBe(0o600);
+});
+
+test.each([['mcp.json', '{"mcpServers":[1]}'], ['hooks.json', '{"hooks":["x"]}'], ['hooks.json', '{"hooks":{"stop":"x"}}']])('Grok Build: %s of another shape is left alone: %s', (name, text) => {
+  put(`.cursor/${name}`, text);
+  expect(() => plan('grok')).toThrow('nothing was changed');
+});
+
+/** A Claude Code that says a version, and fails at whatever is in `CLAUDE_FAILS`. */
+const fakeClaude = (version: string) => {
+  const js = join(user, 'fake.mjs');
+  writeFileSync(js, `if (process.argv[2] === '--version') console.log('${version} (Claude Code)'); else if (process.env.CLAUDE_FAILS && process.argv.includes(process.env.CLAUDE_FAILS)) { console.log('no way'); process.exit(1); }`);
+  mkdirSync(join(user, 'bin'), { recursive: true });
+  if (process.platform === 'win32') writeFileSync(join(user, 'bin', 'claude.cmd'), `@"${process.execPath}" "${js}" %*\r\n`);
+  else { writeFileSync(join(user, 'bin', 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`); chmodSync(join(user, 'bin', 'claude'), 0o755); }
+  return { ...process.env, PATH: join(user, 'bin'), Path: undefined };
+};
+
+test('a Claude Code that is too old is refused before anything is written', async () => {
+  await expect(plan('claude-code', { env: fakeClaude('2.1.138') }).run()).rejects.toThrow('2.1.139');
+  expect(existsSync(join(user, 'memory'))).toBe(false);
+  await plan('claude-code', { env: fakeClaude('2.1.139') }).run();
+  expect(existsSync(join(user, 'memory/claude-code'))).toBe(true);
+});
+
+test('a plugin that Claude Code does not let go of is reported, and its files stay', async () => {
+  const env = fakeClaude('2.2.0');
+  await plan('claude-code', { env }).run();
+  await expect(plan('claude-code', { remove: true, env: { ...env, CLAUDE_FAILS: 'uninstall' } }).run()).rejects.toThrow('no way');
+  expect(existsSync(join(user, 'memory/claude-code'))).toBe(true);
+  await plan('claude-code', { remove: true, env }).run();
+  expect(existsSync(join(user, 'memory/claude-code'))).toBe(false);
 });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 
 export interface Project {
   id: string;
@@ -15,6 +15,18 @@ interface Entry { name: string; root: string; excluded: boolean }
 function real(folder: string): string {
   const full = resolve(folder);
   try { return realpathSync.native(full); } catch { return full; }
+}
+/** The same for a path that may not be there yet: as far as it is. */
+function realNear(path: string, seen: Map<string, string>): string {
+  let found = seen.get(path);
+  if (found === undefined) {
+    // From the top: most of the words asked about are no files, and lie in the same folder.
+    const [up, name] = [dirname(path), basename(path)];
+    const at = up === path ? path : join(realNear(up, seen), name);
+    try { found = lstatSync(at).isSymbolicLink() ? realpathSync.native(at) : at; } catch { found = at; }
+    seen.set(path, found);
+  }
+  return found;
 }
 const key = (folder: string) => (process.platform === 'win32' ? folder.toLowerCase() : folder);
 const idOf = (root: string) => createHash('sha256').update(key(root)).digest('hex').slice(0, 16);
@@ -86,6 +98,17 @@ export function projectList(home: string, { gitRoot = rootOf } = {}) {
     },
     /** Whether a folder's project is left out. Adds nothing. */
     excluded: (folder: string): boolean => entries.get(idOf(root(folder)))?.excluded === true,
+    /** Whether one of these paths, there or not, lies in a project that is left out. Quick when none is. */
+    leftOut(paths: Iterable<string>): boolean {
+      const roots = [...entries.values()].filter((e) => e.excluded).map((e) => key(e.root));
+      if (!roots.length) return false;
+      const seen = new Map<string, string>();
+      for (const path of new Set(paths)) {
+        const at = key(realNear(path, seen));
+        if (roots.some((r) => at === r || at.startsWith(r.endsWith(sep) ? r : r + sep)) && entries.get(idOf(root(path)))?.excluded) return true;
+      }
+      return false;
+    },
     get: (id: string): Project | undefined => (entries.has(id) ? show(id) : undefined),
     all: (): Project[] => [...entries.keys()].map(show),
     change({ id, name, excluded }: { id: string; name?: string; excluded?: boolean }): Project | undefined {

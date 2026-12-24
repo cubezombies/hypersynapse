@@ -45,7 +45,7 @@ function claudeCode(e: Fields, env: Env): Event | null {
         does: 'result', window,
         result: {
           id: text(e.tool_use_id) || undefined, tool: e.tool_name, command: command && short(command), output: short(output), failed,
-          interrupted: response.interrupted === true || e.is_interrupt === true, file: text(input.file_path) || text(input.notebook_path) || undefined
+          interrupted: response.interrupted === true || e.is_interrupt === true, file: text(input.file_path) || text(input.notebook_path) || text(input.path) || undefined, cwd: text(e.cwd) || undefined
         }
       };
     }
@@ -67,7 +67,7 @@ function opencode(e: Fields): Event | null {
     case 'request': return text(e.text).trim() ? { does: 'request', window, text: short(e.text) } : null;
     case 'result': return text(e.tool) ? {
       does: 'result', window,
-      result: { id: text(e.id) || undefined, tool: e.tool, command: typeof e.command === 'string' ? short(e.command) : undefined, output: short(text(e.output)), failed: e.failed === true, denied: e.denied === true, file: text(e.file) || undefined }
+      result: { id: text(e.id) || undefined, tool: e.tool, command: typeof e.command === 'string' ? short(e.command) : undefined, output: short(text(e.output)), failed: e.failed === true, denied: e.denied === true, file: text(e.file) || undefined, cwd: text(e.cwd) || undefined }
     } : null;
     case 'stopped': return { does: 'stopped', window };
     default: return null;
@@ -86,7 +86,7 @@ function grok(e: Fields, env: Env): Event | null {
   if (!session || !folder) return null;
   const window: At = { session, client: 'grok-build', folder };
   const [input, name] = [parsed(e.tool_input), text(e.tool_name)];
-  const about = { id: text(e.tool_use_id) || undefined, tool: name, command: typeof input.command === 'string' ? short(input.command) : undefined, file: asPath(input.file_path ?? input.path) || undefined };
+  const about = { id: text(e.tool_use_id) || undefined, tool: name, command: typeof input.command === 'string' ? short(input.command) : undefined, file: asPath(input.file_path ?? input.path) || undefined, cwd: asPath(input.working_directory) || asPath(e.cwd) || undefined };
   switch (e.hook_event_name) {
     // It takes no context with a request, only with a result.
     case 'beforeSubmitPrompt': return saidByUser(text(e.prompt)) ? { does: 'request', window, text: short(saidByUser(e.prompt)), later: true } : null;
@@ -131,7 +131,7 @@ function grokTerminal(e: Fields, env: Env): Event | null {
         does: 'result', window,
         result: {
           id: text(first('toolUseId', 'tool_use_id', 'toolCallId')) || undefined, tool: name, command: command && short(command), failed,
-          output: failed || command !== undefined ? short(exit ? `Exit code ${exit}\n${said}` : said) : '', interrupted: first('isInterrupt', 'is_interrupt') === true, file: text(input.file_path ?? input.path) || undefined
+          output: failed || command !== undefined ? short(exit ? `Exit code ${exit}\n${said}` : said) : '', interrupted: first('isInterrupt', 'is_interrupt') === true, file: text(input.file_path ?? input.path) || undefined, cwd: text(e.cwd) || undefined
         }
       };
     }

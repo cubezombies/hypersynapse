@@ -45,8 +45,17 @@ test.skipIf(!browser)('the real window shows a project, switches, and leaves one
   await open!.run(`(() => { const s = document.querySelector('#vault-choice'); s.value = 'everywhere'; s.dispatchEvent(new Event('change')); })()`);
   await says('True everywhere');
 
+  // Shown already: nothing that is being written there is lost.
+  await open!.run('window.stays = 1');
+  expect(await show()).toBeNull();
+  expect(await open!.run('window.stays')).toBe(1);
+
   expect(await show(join(dir, 'mill'))).toBeNull();
   await until(`document.querySelector('#vault-choice')?.selectedOptions[0].text === 'mill'`);
+
+  await open!.run('window.stays = 2');
+  expect(await show(join(dir, 'mill'))).toBeNull();
+  expect(await open!.run('window.stays')).toBe(2);
 
   await client.setProject({ id, excluded: true });
   expect(await show(join(dir, 'shop'))).toBeNull();

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { join, sep } from 'node:path';
 import { getAsset, isSea } from 'node:sea';
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ERROR_CODES, VaultError, type MethodName } from '@hypersynapse/protocol';
 import { addressOf } from './home.js';
 import type { HubClient } from './hubClient.js';
+import { listenAlone } from './listen.js';
 import { parse, readLines } from './lines.js';
 import { EVERYWHERE } from './vaults.js';
 import { findBrowser, openWindow, type OpenWindow } from './window.js';
@@ -27,6 +28,7 @@ export function pageFiles(): Map<string, Buffer> {
 export function windowCalls(hub: HubClient, first: string) {
   let current = first;
   return {
+    current: () => current,
     choose: (id: string) => { current = id; },
     calls: {
       vaultCall: (method: string, params: unknown): Promise<unknown> => hub.of(current).call(method as MethodName, params as never),
@@ -80,7 +82,8 @@ export async function openMemoryWindow({ home, hub, folder, browser = findBrowse
     socket.on('error', () => {});
     readLines(socket, 10_000, (text) => void (async () => {
       const wanted = parse(text)?.project;
-      if (typeof wanted === 'string' && (await hub.projects()).some((p) => p.id === wanted)) {
+      // What is shown already stays as it is, with what the user is writing there.
+      if (typeof wanted === 'string' && wanted !== view.current() && (await hub.projects()).some((p) => p.id === wanted)) {
         view.choose(wanted);
         await window?.run('location.reload()');
       }
@@ -88,15 +91,9 @@ export async function openMemoryWindow({ home, hub, folder, browser = findBrowse
       socket.end('ok\n');
     })().catch(() => socket.destroy()));
   });
-  const listen = () => new Promise<boolean>((done, fail) => {
-    server.once('error', (error: NodeJS.ErrnoException) => (error.code === 'EADDRINUSE' ? done(false) : fail(error)));
-    server.listen(address, () => done(true));
-  });
-  if (!await listen()) {
+  if (!await listenAlone(server, address, place)) {
     if (await askOpenWindow(address, project)) return null;
-    // On Linux and macOS the file of a window that was killed stays behind.
-    if (process.platform !== 'win32') try { unlinkSync(address); } catch { /* another one was quicker */ }
-    if (!await listen()) throw new Error('another window is just opening or closing: try again');
+    throw new Error('another window is just opening or closing: try again');
   }
   try {
     if (!browser) throw new Error(NO_BROWSER);

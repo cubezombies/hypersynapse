@@ -20,7 +20,7 @@ test('news of a task in the background is no request', () => {
 
 test('a command that worked, with both its outputs', () => {
   expect(read({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 't1', tool_input: { command: 'foo | tail' }, tool_response: { stdout: 'a', stderr: 'b', interrupted: false } }))
-    .toEqual({ does: 'result', window: at, result: { id: 't1', tool: 'Bash', command: 'foo | tail', output: 'a\nb', failed: false, interrupted: false, file: undefined } });
+    .toEqual({ does: 'result', window: at, result: { id: 't1', tool: 'Bash', command: 'foo | tail', output: 'a\nb', failed: false, interrupted: false, file: undefined, cwd: '/shop/src' } });
 });
 
 test('one that was stopped', () => {

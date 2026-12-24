@@ -7,9 +7,12 @@ const OUTCOMES: Array<[Experience['outcome'], string]> = [['success', 'It was do
 /** How a finished task went, for the user to put right. What lessons are judged by depends on it. */
 export function taskBlock(id: string, task: Experience, changed: () => void): HTMLElement {
   const status = el('div', { role: 'status', 'aria-live': 'polite' });
+  let busy = false;
   const correct = async (change: { outcome?: Experience['outcome']; notFailed?: number[] }) => {
+    if (busy) return; // the entries are named by their place, which this may change
+    busy = true;
     status.replaceChildren();
-    try { await api.correctExperience({ id, ...change }); changed(); } catch (error) { status.replaceChildren(alertBox(error)); }
+    try { await api.correctExperience({ id, ...change }); changed(); } catch (error) { status.replaceChildren(alertBox(error)); } finally { busy = false; }
   };
   const outcome = el('select', { id: 'task-outcome' }, ...OUTCOMES.map(([value, label]) => el('option', { value, selected: value === task.outcome }, label)));
   outcome.addEventListener('change', () => void correct({ outcome: outcome.value as Experience['outcome'] }));

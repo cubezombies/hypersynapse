@@ -10,6 +10,8 @@ export interface HubClientOptions {
   home: string;
   /** Starts a hub. Called when none answers; it may be called although another window is starting one, too. */
   launch: () => void;
+  /** Of this program. An older hub is asked to make room for the one `launch` starts. */
+  version?: string;
   /** How long to look for a hub. */
   waitMs?: number;
   timeoutMs?: number;
@@ -40,9 +42,18 @@ export interface HubClient {
 const TRY_AGAIN_MS = 60;
 /** A hub that was asked for and has not come by then has probably failed: ask once more. */
 const LAUNCH_AGAIN_MS = 5000;
+const LEAVES_MS = 5000;
 
 interface Pending { done(value: any): void; fail(error: Error): void; timer: NodeJS.Timeout }
-interface Line { socket: Socket; pending: Map<number, Pending> }
+interface Line { socket: Socket; pending: Map<number, Pending>; version?: string }
+
+const newer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true }) > 0;
+/** Asks an older hub to end, and waits until it has. */
+const dismiss = ({ socket }: Line) => new Promise<void>((done) => {
+  const late = setTimeout(() => socket.destroy(), LEAVES_MS);
+  socket.once('close', () => { clearTimeout(late); done(); });
+  socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'hub.leave' })}\n`);
+});
 
 const gone = (reason: string) => new VaultError(ERROR_CODES.INTERNAL, 'the connection to the hub was lost', { reason });
 
@@ -65,7 +76,7 @@ function open(home: string, timeoutMs: number): Promise<Line> {
     });
     readLines(socket, LIMITS.lineMaxBytes * 4, (text) => {
       const msg = parse(text);
-      if (msg?.ready && greeted) { clearTimeout(late); return done(line); }
+      if (msg?.ready && greeted) { clearTimeout(late); line.version = typeof msg.version === 'string' ? msg.version : undefined; return done(line); }
       if (!greeted) {
         // Whoever cannot prove to be the hub learns nothing, and is told nothing.
         if (!isNonce(msg?.nonce) || !sameProof(msg.proof, proofOf(token, 'hub', msg.nonce, mine))) return void socket.destroy();
@@ -94,7 +105,11 @@ export async function connectHub(opts: HubClientOptions): Promise<HubClient> {
     let launched = -Infinity;
     let why = 'nobody answers';
     while (!closed) {
-      try { return await open(opts.home, Math.max(100, end - Date.now())); } catch (error) { why = (error as Error).message; }
+      try {
+        const found = await open(opts.home, Math.max(100, end - Date.now()));
+        if (!opts.version || !found.version || !newer(opts.version, found.version)) return found;
+        await dismiss(found);
+      } catch (error) { why = (error as Error).message; }
       if (Date.now() >= end) break;
       if (Date.now() - launched > LAUNCH_AGAIN_MS) { launched = Date.now(); opts.launch(); }
       await new Promise((r) => setTimeout(r, TRY_AGAIN_MS));

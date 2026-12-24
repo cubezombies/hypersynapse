@@ -88,7 +88,7 @@ export default {
       const exit = event.result?.metadata?.exit;
       // Not waited for: the model goes on meanwhile.
       void say("result", event.sessionID, {
-        id: event.id, tool: event.tool, command, failed, denied: event.status === "error" && /rejected permission|specified a rule|user dismissed/.test(output), file: input.filePath ?? input.path,
+        id: event.id, tool: event.tool, command, failed, denied: event.status === "error" && /rejected permission|specified a rule|user dismissed/.test(output), file: input.filePath ?? input.path, cwd: input.workdir,
         output: cut(failed && exit !== undefined ? "Exit code " + exit + "\\n" + output : output)
       });
     });

@@ -43,7 +43,7 @@ function log(line: string): void {
 const args = parseArgs(process.argv.slice(2));
 if (!args) {
   process.stderr.write(USAGE);
-  process.exit(2);
+  process.exit(1); // not 2: a coding tool that started this without its arguments would take that for a no
 }
 
 void start(args);

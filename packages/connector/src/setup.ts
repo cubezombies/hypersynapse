@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { PLUGIN, claudeCodeFiles } from './claudeCode.js';
@@ -27,12 +27,19 @@ export interface Plan {
   then: string;
 }
 
+/** The first that starts a hook's program with its arguments. */
+const OLDEST_CLAUDE = '2.1.139';
+
 /** Writes a file at one go, through a link if it is one. */
 function write(path: string, text: string): void {
   let file = path;
   try { file = realpathSync(path); } catch { /* a new one */ }
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(`${file}.hypersynapse-new`, text);
+  // Such a file may hold keys: whoever could not read it before cannot do so now.
+  let mode = 0o644;
+  try { mode = statSync(file).mode & 0o777; } catch { /* a new one */ }
+  rmSync(`${file}.hypersynapse-new`, { force: true });
+  writeFileSync(`${file}.hypersynapse-new`, text, { mode });
   renameSync(`${file}.hypersynapse-new`, file);
 }
 
@@ -43,9 +50,11 @@ function settingsFile(path: string) {
   let content: Json = {};
   if (text.trim()) {
     try { content = JSON.parse(text); } catch { throw new Error(`${path} cannot be read as JSON, so nothing was changed. Put it right, then try again.`); }
-    if (typeof content !== 'object' || content === null || Array.isArray(content)) throw new Error(`${path} does not hold what was expected, so nothing was changed.`);
   }
-  return { there, content, save: (next: Json) => write(path, `${JSON.stringify(next, null, 2)}\n`) };
+  const odd = () => new Error(`${path} does not hold what was expected, so nothing was changed.`);
+  const object = (x: unknown): Json => { if (typeof x !== 'object' || x === null || Array.isArray(x)) throw odd(); return x; };
+  object(content);
+  return { there, content, odd, part: (name: string) => object(content[name] ?? {}), save: (next: Json) => write(path, `${JSON.stringify(next, null, 2)}\n`) };
 }
 
 /** An installed Claude Code: the one on the PATH, or the one its editor extension brings along. */
@@ -80,7 +89,11 @@ function claudeCode({ self, home, remove, env = process.env, user = homedir() }:
     return {
       changes: [...(claude ? [`take the plugin ${PLUGIN} out of Claude Code (${claude})`] : []), `delete ${place}`],
       async run() {
-        if (claude) for (const args of out) await runTool(claude, args, env);
+        if (claude) {
+          const { ok, said } = await runTool(claude, out[0], env);
+          if (!ok && !/not (installed|found)/i.test(said)) throw new Error(`Claude Code did not let go of the plugin, so its files stay: ${said.slice(-500)}`);
+          await runTool(claude, out[1], env);
+        }
         rmSync(place, { recursive: true, force: true });
       },
       then: claude ? 'Windows of Claude Code that are open keep it until they are closed.' : `Claude Code was not found. Type this in it:\n  ${typed(out)}`
@@ -89,6 +102,11 @@ function claudeCode({ self, home, remove, env = process.env, user = homedir() }:
   return {
     changes: [`write the plugin to ${place}`, ...(claude ? [`add it to Claude Code (${claude}) for this user`] : [])],
     async run() {
+      if (claude) {
+        const { said } = await runTool(claude, ['--version'], env);
+        const version = /\d+\.\d+\.\d+/.exec(said)?.[0];
+        if (version && version.localeCompare(OLDEST_CLAUDE, 'en', { numeric: true }) < 0) throw new Error(`Claude Code ${version} is too old for the plugin: it needs ${OLDEST_CLAUDE} or later. Nothing was changed.`);
+      }
       rmSync(place, { recursive: true, force: true });
       for (const [path, text] of Object.entries(claudeCodeFiles(self, home))) write(join(place, path), text);
       if (!claude) return;
@@ -99,7 +117,7 @@ function claudeCode({ self, home, remove, env = process.env, user = homedir() }:
         if (!ok) throw new Error(`Claude Code did not take the plugin: ${said.slice(-500)}`);
       }
     },
-    then: claude ? 'It works in every window of Claude Code opened from now on.' : `Claude Code was not found. Type this in it:\n  ${typed(put)}`
+    then: claude ? 'It works in every window of Claude Code opened from now on.' : `Claude Code was not found. It needs version ${OLDEST_CLAUDE} or later. Type this in it:\n  ${typed(put)}`
   };
 }
 
@@ -117,17 +135,13 @@ function grok({ self, home, remove, user = homedir() }: SetupOptions): Plan {
   // Also one an older or moved program has written.
   const isOurs = (h: any) => typeof h?.command === 'string' && /'hook' 'grok' .*'--home'/.test(h.command);
   const events: Json = {};
-  for (const [event, list] of Object.entries((b.content.hooks ?? {}) as Json)) {
-    const others = Array.isArray(list) ? list.filter((h) => !isOurs(h)) : list;
-    if (!Array.isArray(others) || others.length) events[event] = others;
+  for (const [event, list] of Object.entries(b.part('hooks'))) {
+    if (!Array.isArray(list)) throw b.odd();
+    const others = list.filter((h) => !isOurs(h));
+    if (others.length || !list.length) events[event] = others;
   }
-  if (!remove) {
-    for (const [event, list] of Object.entries(ours.desktopHooks)) {
-      if (events[event] !== undefined && !Array.isArray(events[event])) throw new Error(`${hooks} does not hold what was expected, so nothing was changed.`);
-      events[event] = [...(events[event] ?? []), ...list];
-    }
-  }
-  const { hypersynapse: _, ...otherServers } = (a.content.mcpServers ?? {}) as Json;
+  if (!remove) for (const [event, list] of Object.entries(ours.desktopHooks)) events[event] = [...(events[event] ?? []), ...list];
+  const { hypersynapse: _, ...otherServers } = a.part('mcpServers');
   const what = remove ? 'take our entries out of' : 'add our entries to';
   return {
     changes: [...(remove && !a.there ? [] : [`${what} ${servers}`]), ...(remove && !b.there ? [] : [`${what} ${hooks}`]), `${remove ? 'delete' : 'write'} ${own}`],

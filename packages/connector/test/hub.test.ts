@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { connect } from 'node:net';
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { createVault } from '@hypersynapse/client';
 import { LIMITS } from '@hypersynapse/protocol';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { addressOf, homeFolder, tokenOf } from '../src/home.js';
 import { startHub, type Hub } from '../src/hub.js';
 import { connectHub, type HubClient } from '../src/hubClient.js';
@@ -193,3 +193,33 @@ test('nothing is given or kept for a project that is left out, and a window has 
   expect(existsSync(join(home, 'sessions'))).toBe(false);
   await expect(c.task.request({ session: '', client: 'x', folder, text: 'a' })).rejects.toMatchObject({ data: { reason: 'no window' } });
 });
+
+test('a newer program gets a newer hub, and an older window goes on with it', async () => {
+  await hub({ version: '0.11.0' });
+  const old = await whole({ version: '0.11.0' });
+  const vault = old.of('everywhere');
+  await vault.call('memory.write', { kind: 'knowledge', title: 'Before', body: 'x', origin: 'user', trust: 'trusted' });
+  const launch = vi.fn(() => { void hub({ version: '0.12.0' }); });
+  const young = await whole({ version: '0.12.0', launch });
+  expect((await young.of('everywhere').call('memory.list', {})).items).toHaveLength(1);
+  expect(launch).toHaveBeenCalled();
+  expect((await vault.call('memory.list', {})).items).toHaveLength(1);
+  // The older one does not push it out again.
+  const again = vi.fn();
+  await whole({ version: '0.11.0', launch: again });
+  expect(again).not.toHaveBeenCalled();
+}, 30_000);
+
+test.skipIf(process.platform === 'win32')('several that find what a killed hub left behind: one takes over', async () => {
+  for (let round = 0; round < 15; round += 1) {
+    const dead = createServer();
+    await new Promise<void>((r) => dead.listen(`${addressOf(home)}.x`, r));
+    linkSync(`${addressOf(home)}.x`, addressOf(home)); // closing removes the name it was given, not this one
+    await new Promise((r) => dead.close(r));
+    const started = await Promise.all(Array.from({ length: 4 }, () => hub()));
+    expect(started.filter(Boolean)).toHaveLength(1);
+    expect(await whole()).toBeTruthy();
+    clients.pop()!.close();
+    await started.find(Boolean)!.close();
+  }
+}, 30_000);

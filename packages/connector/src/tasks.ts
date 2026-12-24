@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
 import { hideSecrets, type ParamsOf } from '@hypersynapse/protocol';
 import { rootOf } from './projects.js';
 
@@ -16,48 +17,56 @@ export interface ToolResult {
   interrupted?: boolean;
   /** The user, or a rule of theirs, did not allow it. */
   denied?: boolean;
-  /** The file it was about. */
+  /** The file or folder it was about. */
   file?: string;
+  /** The folder it ran in, if the tool says so. */
+  cwd?: string;
 }
 
 /** Commands whose output is somebody else's text, so an error in it is not theirs. */
 const READS = /^(cat|bat|type|get-content|gc|head|tail|less|more|sed|awk|grep|egrep|fgrep|rg|ag|findstr|select-string|sls|strings|jq|gh|journalctl|docker (compose )?logs|kubectl logs|git (grep|log|show|diff|blame|stash show))(\.exe)?(\s|$)/i;
 /** Commands that say "no" by ending with 1. */
-const ASKS = /^(grep|egrep|fgrep|rg|ag|findstr|diff|cmp|test|\[|\[\[|which|where|command -v|pgrep|git (grep|diff|merge-base|show-ref|check-ignore|rev-parse|ls-files))(\.exe)?(\s|$)/i;
+const ASKS = /^(grep|egrep|fgrep|rg|ag|findstr|select-string|sls|diff|cmp|test|\[|\[\[|which|where|command -v|pgrep|git (grep|diff|merge-base|show-ref|check-ignore|rev-parse|ls-files))(\.exe)?(\s|$)/i;
 /** The shell's, or a program's own, words for something that went wrong, at the start of a line. */
-const HIDDEN = [
-  /^(\/?[\w./-]*sh(\.exe)?: |[\w./-]+: )(line \d+: )?.{0,200}(command not found|No such file or directory|Permission denied)\s*$/m,
-  /^.{0,200}The term '.+' is not recognized/m,
-  /^'.+' is not recognized as an internal or external command/m,
-  /^Traceback \(most recent call last\):/m,
-  /^(fatal|error(\[\w+\])?): \S/m,
-  /^npm (ERR!|error) /m,
-  /^\S+(\(\d+,\d+\)|:\d+:\d+)( -|:) error TS\d+/m
+const HIDDEN: Array<[RegExp, always?: true]> = [
+  [/^(\/?[\w./-]*sh(\.exe)?: |[\w./-]+: )(line \d+: )?.{0,200}(command not found|No such file or directory|Permission denied)\s*$/m],
+  [/^.{0,200}The term '.+' is not recognized/m, true],
+  [/^'.+' is not recognized as an internal or external command/m, true],
+  [/^Traceback \(most recent call last\):/m],
+  [/^(fatal|error(\[\w+\])?): \S/m],
+  [/^npm (ERR!|error) /m],
+  [/^\S+(\(\d+,\d+\)|:\d+:\d+)( -|:) error TS\d+/m]
 ];
 const TESTS_RAN = /^\s*(FAIL|FAILED|not ok|--- FAIL)\b|test result: FAILED|\b[1-9]\d* (tests? )?(failed|failing|failures?)\b/m;
 const TESTING = /\b(v?i?tests?|jest|spec|mocha|rspec|ctest|nextest)\b|Tests?:?\s|\bpass(ed|ing)\b/i;
 
-/** The single commands of a command line, without what they are piped into. Good enough: quotes are only looked at for `;`. */
-const parts = (command: string) => command
-  .replace(/"(\\.|[^"\\])*"|'[^']*'/g, (q) => q.replace(/[;&|\n]/g, ' '))
-  .split(/&&|\|\||;|\n/)
-  .map((p) => p.split('|')[0].trim().replace(/^(\w+=\S*\s+|sudo\s+|time\s+)+/, ''))
-  .filter(Boolean);
+/** Without what stands before the program that does the work, and without git's own options. */
+const program = (command: string) => command.trim()
+  .replace(/^[({\s]*((\w+=\S*|sudo|time|env|nice|timeout(\s+-\S+)*\s+[\d.]+[smhd]?)\s+)*/, '')
+  .replace(/^git(\s+(--no-pager|--git-dir=\S+|--work-tree=\S+|-[Cc]\s+("[^"]*"|'[^']*'|\S+)))+/, 'git');
 
 /** What went wrong, or null: not everything that ends badly is a slip. */
 export function slipOf(r: ToolResult): string | null {
   if (r.interrupted || r.denied) return null;
   if (r.command === undefined) return r.failed ? r.output || 'failed' : null;
-  const [output, commands] = [r.output.slice(0, 200_000), parts(r.command)];
+  const output = r.output.slice(0, 200_000);
   // Many a test is written to fail first.
   if (TESTS_RAN.test(output) && TESTING.test(`${r.command}\n${output}`)) return null;
+  // Good enough: quotes are only looked at for what separates commands.
+  const line = r.command.replace(/"(\\.|[^"\\])*"|'[^']*'/g, (q) => q.replace(/[;&|\n]/g, ' ')).trim();
+  const pipes = (text: string) => text.split(/&&|\|\||;|\n/).filter((p) => p.trim()).map((p) => p.split('|').map(program));
   if (r.failed) {
-    const code = /^(?:Exit|Error: Exit) code:? (\d+)/i.exec(output)?.[1] ?? '1';
-    return code === '1' && ASKS.test(commands.at(-1) ?? '') ? null : output || 'failed';
+    const [said, code] = /^(?:Exit|Error: Exit) code:? (\d+)/i.exec(output) ?? ['', '1'];
+    if (code !== '1') return output;
+    // A pipe ends as its last command does. Of commands joined by && any may have said no, and then the rest says nothing.
+    const chain = pipes(line.split(/;|\n/).filter((p) => p.trim()).at(-1) ?? '').map((p) => ASKS.test(p.at(-1)!));
+    return chain.at(-1) || (!output.slice(said.length).trim() && chain.includes(true)) ? null : output || 'failed';
   }
-  if (commands.some((c) => READS.test(c))) return null;
-  for (const pattern of HIDDEN) {
-    const hit = pattern.exec(output);
+  if (pipes(line).some(([first]) => READS.test(first))) return null;
+  // Only where a later command hides how an earlier one ended: otherwise the program itself says that all is well.
+  const hides = /[|;\n]/.test(line);
+  for (const [pattern, always] of HIDDEN) {
+    const hit = (always || hides) && pattern.exec(output);
     if (hit) return output.slice(hit.index);
   }
   return null;
@@ -83,6 +92,8 @@ interface Task extends At {
   waiting?: string;
   /** How often each repository was worked in, when the window was opened outside of one. */
   roots: Record<string, number>;
+  /** Tells it from the next one in the same window. */
+  mark?: string;
 }
 
 export interface TaskLogOptions {
@@ -90,12 +101,14 @@ export interface TaskLogOptions {
   write: (folder: string, record: TaskRecord, recalls: Given[]) => Promise<void>;
   /** Whether a folder's work may be kept at all. */
   allowed?: (folder: string) => boolean;
+  /** Whether one of these paths, there or not, lies in a project that is left out. */
+  leftOut?: (paths: Iterable<string>) => boolean;
   now?: () => number;
   onLog?: (line: string) => void;
 }
 
-/** Work that nobody continued is over after this long. */
-const PAUSE_MS = 30 * 60_000;
+/** Work that nobody continued is over after this long: a build can take hours, and a question can stay open over lunch. */
+const PAUSE_MS = 12 * 3600_000;
 /** What could not be recorded by then never will be. */
 const GIVE_UP_MS = 7 * 24 * 3600_000;
 const MOST = 10;
@@ -120,9 +133,23 @@ const goesTo = (command = '') => {
   return to && isAbsolute(to) ? to : undefined;
 };
 
+/** The paths a command could mean: each of its words, in each folder it goes to. */
+function* paths(command: string, from: string): Generator<string> {
+  const folders = [from];
+  let goes = false;
+  for (const [, a, b, c] of [...command.slice(0, 20_000).matchAll(/"([^"]*)"|'([^']*)'|([^\s;&|()<>"'`]+)/g)].slice(0, 1000)) {
+    const word = (a ?? b ?? c).replace(/^~(?=[\\/]|$)/, homedir()).replace(/^\/([a-z])(?=\/|$)/i, (all, drive) => (process.platform === 'win32' ? `${drive}:/` : all));
+    if (/^(cd|chdir|pushd|sl|set-location|-C)$/i.test(word)) { goes = true; continue; }
+    if (goes && /^(-\w*|\/d)$/i.test(word)) continue;
+    for (const f of folders.slice(-5)) yield resolve(f, word.replace(/^-[\w-]*=/, ''));
+    if (goes) folders.push(resolve(folders.at(-1)!, word));
+    goes = false;
+  }
+}
+
 /** Follows what happens in every window, from request to request, and records each one that had work in it. Kept in files, so a hub that is killed forgets nothing. */
 export function taskLog(opts: TaskLogOptions) {
-  const { home, write, allowed = () => true, now = Date.now, onLog } = opts;
+  const { home, write, allowed = () => true, leftOut = () => false, now = Date.now, onLog } = opts;
   const dir = join(home, 'sessions');
   const open = new Map<string, Task>();
   const recording = new Map<string, Promise<void>>();
@@ -199,33 +226,44 @@ export function taskLog(opts: TaskLogOptions) {
     /** Where the window's work is done: its folder, or the repository it works in when that folder is in none. */
     folder: (at: At): string => { const t = get(at); return t ? folderOf(t) : at.folder; },
 
-    /** The same for a caller that only knows the folder its window was opened in: the window used last there. */
+    /** The same for a caller that only knows the folder its window was opened in. When windows there work in different projects, it is not guessed. */
     follow(folder: string): string {
       if (rootOf(folder)) return folder;
-      const there = [...open.values()].filter((t) => t.folder === folder).sort((a, b) => b.last - a.last)[0];
-      return there ? folderOf(there) : folder;
+      const there = new Set([...open.values()].filter((t) => t.folder === folder).map(folderOf));
+      return there.size === 1 ? [...there][0] : folder;
     },
 
-    /** The user asked for something. That ends what was asked before. */
-    async request(p: At & { text: string; recalls?: Given[]; waiting?: string }): Promise<void> {
+    /**
+     * The user asked for something. That ends what was asked before: `done` once that is recorded. `given` adds what was found for
+     * the request when it is there; work may have begun by then.
+     */
+    request(p: At & { text: string }): { done: Promise<void>; given(recalls: Given[], waiting?: string): void } {
       const [key, before] = [keyOf(p), get(p)];
       const roots = before && before.folder === p.folder && Object.keys(before.roots).length ? { [folderOf(before)]: 1 } : {};
       const done = finish(key);
       const t: Task = {
-        session: p.session, client: p.client, folder: p.folder, text: clean(p.text, 2000), last: now(), recalls: p.recalls ?? [],
-        steps: 0, slips: 0, failed: [], worked: [], afterSlip: null, stopped: false, seen: [], waiting: p.waiting, roots
+        session: p.session, client: p.client, folder: p.folder, text: clean(p.text, 2000), last: now(), recalls: [],
+        steps: 0, slips: 0, failed: [], worked: [], afterSlip: null, stopped: false, seen: [], roots, mark: randomUUID()
       };
       if (allowed(folderOf(t))) save(key, t);
-      await done;
+      return {
+        done,
+        given(recalls, waiting) {
+          const still = open.get(key);
+          if (still && still.mark === t.mark) save(key, { ...still, recalls, waiting });
+        }
+      };
     },
 
     /** A tool has done its work, or not. Answers with the memories that waited for this, once. */
     async result(p: At & ToolResult): Promise<string> {
       const t = OWN.test(p.tool) ? undefined : get(p);
       if (!t || (p.id && t.seen.includes(p.id))) return '';
-      const place = p.file && isAbsolute(p.file) ? dirname(p.file) : goesTo(p.command);
-      const root = place ? rootOf(place) : null;
-      if (root && !allowed(root)) return '';
+      const from = p.cwd && isAbsolute(p.cwd) ? p.cwd : t.folder;
+      const [file, to] = [p.file ? resolve(from, p.file) : undefined, goesTo(p.command)];
+      if ([from, file, to].some((x) => x && !allowed(x))) return '';
+      if (leftOut(paths(p.command ?? '', from))) return '';
+      const root = rootOf(file ?? to ?? from);
       if (root && !rootOf(t.folder)) t.roots[root] = (t.roots[root] ?? 0) + 1;
       if (p.id) t.seen = [...t.seen.slice(-99), p.id];
       t.last = now();

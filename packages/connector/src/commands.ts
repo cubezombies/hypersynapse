@@ -63,7 +63,7 @@ const COMMANDS: Record<string, (self: Self, home: string, args: string[], option
       if (!event) return;
       // A request waits for the answer. The hub, once it was started, is there for the next one.
       const waits = event.does === 'request';
-      const hub = await connectHub({ home, launch: () => launchHub(self, home), waitMs: waits ? FIND_MS : 15_000, timeoutMs: waits ? ANSWER_MS : 15_000 });
+      const hub = await connectHub({ home, version: self.version, launch: () => launchHub(self, home), waitMs: waits ? FIND_MS : 15_000, timeoutMs: waits ? ANSWER_MS : 15_000 });
       const answer = await tell(hub, tool, event);
       hub.close();
       if (answer) await new Promise((done) => process.stdout.write(answer, done));
@@ -73,7 +73,7 @@ const COMMANDS: Record<string, (self: Self, home: string, args: string[], option
   async connect(self, home) {
     let hub: Promise<HubClient> | undefined;
     const get = () => {
-      hub ??= connectHub({ home, launch: () => launchHub(self, home) });
+      hub ??= connectHub({ home, version: self.version, launch: () => launchHub(self, home) });
       hub.catch(() => { hub = undefined; }); // the next call tries again
       return hub;
     };
@@ -87,7 +87,7 @@ const COMMANDS: Record<string, (self: Self, home: string, args: string[], option
   },
   /** The window in which the user sees and corrects what is remembered. */
   async window(self, home, _args, { project }) {
-    const hub = await connectHub({ home, launch: () => launchHub(self, home) });
+    const hub = await connectHub({ home, version: self.version, launch: () => launchHub(self, home) });
     const window = await openMemoryWindow({ home, hub, folder: project && resolve(project), flags: process.env.HYPERSYNAPSE_BROWSER_FLAGS?.split(' ').filter(Boolean), onLog: log });
     await window?.closed;
     hub.close();
@@ -109,7 +109,7 @@ const COMMANDS: Record<string, (self: Self, home: string, args: string[], option
   },
   /** Owns the vaults of all windows. Started by them. */
   async hub(self, home) {
-    const hub = await startHub({ home, command: self.command, args: self.args, idleMs: Number(process.env.HYPERSYNAPSE_HUB_IDLE_MS) || undefined, onLog: log });
+    const hub = await startHub({ home, version: self.version, command: self.command, args: self.args, idleMs: Number(process.env.HYPERSYNAPSE_HUB_IDLE_MS) || undefined, onLog: log });
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void hub?.close());
     await hub?.closed;
   }
