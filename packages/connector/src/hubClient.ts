@@ -27,10 +27,10 @@ export interface HubClient {
   project(folder: string): Promise<Project>;
   projects(): Promise<Project[]>;
   setProject(change: { id: string; name?: string; excluded?: boolean }): Promise<Project>;
-  /** What happens in a window. Only `request` answers with something: the memories that fit, ready for the model. */
+  /** What happens in a window. `request` answers with the memories that fit, ready for the model; with `later`, the first `result` does so again. */
   task: {
-    request(p: At & { text: string }): Promise<{ text: string; lessons: number }>;
-    result(p: At & ToolResult): Promise<void>;
+    request(p: At & { text: string; later?: boolean }): Promise<{ text: string; lessons: number }>;
+    result(p: At & ToolResult): Promise<{ text: string }>;
     stopped(p: At): Promise<void>;
     end(p: At): Promise<void>;
   };

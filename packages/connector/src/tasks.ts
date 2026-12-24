@@ -79,6 +79,8 @@ interface Task extends At {
   afterSlip: string | null;
   stopped: boolean;
   seen: string[];
+  /** Memories the tool can only take with a result. */
+  waiting?: string;
   /** How often each repository was worked in, when the window was opened outside of one. */
   roots: Record<string, number>;
 }
@@ -203,25 +205,25 @@ export function taskLog(opts: TaskLogOptions) {
     },
 
     /** The user asked for something. That ends what was asked before. */
-    async request(p: At & { text: string; recalls?: Given[] }): Promise<void> {
+    async request(p: At & { text: string; recalls?: Given[]; waiting?: string }): Promise<void> {
       const [key, before] = [keyOf(p), get(p)];
       const roots = before && before.folder === p.folder && Object.keys(before.roots).length ? { [folderOf(before)]: 1 } : {};
       const done = finish(key);
       const t: Task = {
         session: p.session, client: p.client, folder: p.folder, text: clean(p.text, 2000), last: now(), recalls: p.recalls ?? [],
-        steps: 0, slips: 0, failed: [], worked: [], afterSlip: null, stopped: false, seen: [], roots
+        steps: 0, slips: 0, failed: [], worked: [], afterSlip: null, stopped: false, seen: [], waiting: p.waiting, roots
       };
       if (allowed(folderOf(t))) save(key, t);
       await done;
     },
 
-    /** A tool has done its work, or not. */
-    async result(p: At & ToolResult): Promise<void> {
+    /** A tool has done its work, or not. Answers with the memories that waited for this, once. */
+    async result(p: At & ToolResult): Promise<string> {
       const t = get(p);
-      if (!t || (p.id && t.seen.includes(p.id))) return;
+      if (!t || (p.id && t.seen.includes(p.id))) return '';
       const place = p.file && isAbsolute(p.file) ? dirname(p.file) : goesTo(p.command);
       const root = place ? rootOf(place) : null;
-      if (root && !allowed(root)) return;
+      if (root && !allowed(root)) return '';
       if (root && !rootOf(t.folder)) t.roots[root] = (t.roots[root] ?? 0) + 1;
       if (p.id) t.seen = [...t.seen.slice(-99), p.id];
       t.last = now();
@@ -236,7 +238,10 @@ export function taskLog(opts: TaskLogOptions) {
         t.afterSlip = null;
         if (t.worked.length < MOST) t.worked.push(what(p));
       }
+      const { waiting = '' } = t;
+      delete t.waiting;
       save(keyOf(p), t);
+      return waiting;
     },
 
     /** The user, or an error of the tool itself, stopped the work. It may still go on. */

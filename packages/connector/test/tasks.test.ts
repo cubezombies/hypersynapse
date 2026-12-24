@@ -200,3 +200,10 @@ test('what could not be recorded is tried again, by the next hub too', async () 
   expect(written).toHaveLength(1);
   expect(readdirSync(join(home, 'sessions'))).toEqual([]);
 });
+
+test('memories that had to wait are handed out once, also by the next hub', async () => {
+  await log().request({ ...at, text: 'One', waiting: 'M' });
+  const next = log();
+  expect(await next.result({ ...at, ...run('x') })).toBe('M');
+  expect(await next.result({ ...at, ...run('y') })).toBe('');
+});

@@ -32,11 +32,11 @@ const COMMANDS: Record<string, (self: Self, home: string, args: string[]) => Pro
   /** A coding tool says what happened, as JSON on the standard input. Whatever goes wrong here must never get in the tool's way. */
   async hook(self, home, [tool]) {
     try {
-      const event = eventOf(tool, JSON.parse(await input()), process.env);
+      const event = eventOf(tool, JSON.parse((await input()).replace(/^\uFEFF/, '')), process.env);
       if (!event) return;
       // A request waits for the answer. The hub, once it was started, is there for the next one.
       const hub = await connectHub({ home, launch: () => launchHub(self, home), waitMs: event.does === 'request' ? 6000 : 15_000, timeoutMs: event.does === 'request' ? 7000 : 15_000 });
-      const answer = await tell(hub, event);
+      const answer = await tell(hub, tool, event);
       hub.close();
       if (answer) await new Promise((done) => process.stdout.write(answer, done));
     } catch (error) { log(`hypersynapse: ${(error as Error).message}`); }

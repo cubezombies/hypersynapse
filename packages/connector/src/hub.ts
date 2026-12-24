@@ -130,13 +130,12 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
         return { text: '', recalls: [], lessons: 0 };
       });
       // What was asked before is recorded meanwhile: the user is waiting for this answer.
-      tasks.request({ ...window, text: asked, recalls: found.recalls }).catch((error) => opts.onLog?.(`[hub] ${(error as Error).message}`));
+      tasks.request({ ...window, text: asked, recalls: found.recalls, waiting: p.later === true ? found.text : undefined }).catch((error) => opts.onLog?.(`[hub] ${(error as Error).message}`));
       return { text: found.text, lessons: found.lessons };
     },
     'task.result': async (p: any) => {
       const r: ToolResult = { id: text(p.id), tool: text(p.tool) ?? 'a tool', command: text(p.command), output: text(p.output) ?? '', file: text(p.file), failed: p.failed === true, interrupted: p.interrupted === true, denied: p.denied === true };
-      await tasks.result({ ...at(p), ...r });
-      return {};
+      return { text: await tasks.result({ ...at(p), ...r }) };
     },
     'task.stopped': async (p: any) => { await tasks.stopped(at(p)); return {}; },
     'task.end': async (p: any) => { await tasks.end(at(p)); return {}; },
