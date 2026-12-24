@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
 import { createVault } from '@hypersynapse/client';
@@ -140,4 +140,56 @@ test('the token is made once, and each home has its own address', () => {
   expect(readFileSync(join(home, 'hub.token'), 'utf8')).toBe(token);
   expect(addressOf(home)).not.toBe(addressOf(`${home}2`));
   expect(homeFolder({ HYPERSYNAPSE_HOME: home })).toBe(home);
+});
+
+test('a request brings what fits, and is recorded in its project with its slips when the next one comes', async () => {
+  const c = await whole();
+  const folder = join(home, 'shop');
+  mkdirSync(join(folder, '.git'), { recursive: true });
+  const at = { session: 's', client: 'claude-code', folder };
+  const { id } = await c.project(folder);
+  const { memory: lesson } = await c.of(id).call('memory.write', { kind: 'lesson', title: 'Installer needs disk space', body: 'Free 5 GB before building the installer.', origin: 'user', trust: 'trusted' });
+  await c.of('everywhere').call('memory.write', { kind: 'lesson', title: 'Installer names', body: 'An installer is named after its version.', origin: 'user', trust: 'trusted' });
+  const given = await c.task.request({ ...at, text: 'Build the installer' });
+  expect(given.text).toContain('Free 5 GB');
+  expect(given.lessons).toBe(2);
+  await c.task.result({ ...at, tool: 'Bash', command: 'npm run dist', output: 'Exit code 1\nENOSPC', failed: true });
+  await c.task.result({ ...at, tool: 'Bash', command: 'npm run dist', output: 'done', failed: false });
+  await c.task.request({ ...at, text: 'Thanks' });
+  const episodes = async (vault: string) => (await c.of(vault).call('memory.list', { kinds: ['episode'] })).items;
+  await expect.poll(() => episodes(id).then((e) => e.length)).toBe(1);
+  const [episode] = await episodes(id);
+  expect(episode).toMatchObject({ title: 'Build the installer', trust: 'untrusted' });
+  expect((await c.of(id).call('memory.get', { id: episode.id })).experience).toMatchObject({ outcome: 'success', slips: 1, failed: [{ tried: 'npm run dist' }] });
+  expect(await episodes('everywhere')).toEqual([]);
+  // The vault knows that this task had the lesson.
+  await c.of(id).call('vault.export', { path: join(home, 'out.json') });
+  expect(JSON.parse(readFileSync(join(home, 'out.json'), 'utf8')).proof.given).toEqual([{ taskId: episode.id, whole: true, lessonIds: [lesson.id] }]);
+});
+
+test('a killed hub forgets no task under way', async () => {
+  const c = await whole({ launch: launchProcess });
+  const folder = join(home, 'shop');
+  mkdirSync(join(folder, '.git'), { recursive: true });
+  const at = { session: 's', client: 'claude-code', folder };
+  await c.task.request({ ...at, text: 'Long work' });
+  await c.task.result({ ...at, tool: 'Bash', command: 'x', output: 'boom', failed: true });
+  children[0].kill('SIGKILL');
+  await new Promise((r) => children[0].once('exit', r));
+  await expect.poll(() => c.task.end(at).then(() => true, () => false), { timeout: 15_000 }).toBe(true);
+  const { items } = await c.of((await c.project(folder)).id).call('memory.list', { kinds: ['episode'] });
+  expect(items.map((m) => m.title)).toEqual(['Long work']);
+}, 30_000);
+
+test('nothing is given or kept for a project that is left out, and a window has to be named', async () => {
+  const c = await whole();
+  const folder = join(home, 'secret');
+  mkdirSync(join(folder, '.git'), { recursive: true });
+  await c.setProject({ id: (await c.project(folder)).id, excluded: true });
+  const at = { session: 's', client: 'claude-code', folder };
+  expect(await c.task.request({ ...at, text: 'Private' })).toEqual({ text: '', lessons: 0 });
+  await c.task.result({ ...at, tool: 'Bash', command: 'x', output: '', failed: false });
+  await c.task.end(at);
+  expect(existsSync(join(home, 'sessions'))).toBe(false);
+  await expect(c.task.request({ session: '', client: 'x', folder, text: 'a' })).rejects.toMatchObject({ data: { reason: 'no window' } });
 });

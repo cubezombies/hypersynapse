@@ -44,9 +44,9 @@ test('a call made while a restarted child crashes in startup waits for the next 
 
 test('a call waits through a repair longer than its timeout, and onRepair hears of it', async () => {
   const heard: string[] = [];
-  const p = make(['ok'], { requestTimeoutMs: 700, onRepair: (s: string) => { heard.push(s); throw new Error('the app has a bug'); } });
+  const p = make(['ok'], { requestTimeoutMs: 2500, onRepair: (s: string) => { heard.push(s); throw new Error('the app has a bug'); } });
   await p.start();
-  const [repaired, other] = await Promise.all([p.call('repair', { ms: 1500 }), until(() => heard.length === 1).then(() => p.call('ping', {}))]);
+  const [repaired, other] = await Promise.all([p.call('repair', { ms: 4000 }), until(() => heard.length === 1).then(() => p.call('ping', {}))]);
   expect([repaired, other, heard]).toEqual([{ run: 0 }, { run: 0 }, ['started', 'finished']]);
   // The clocks run again afterwards.
   await expect(p.call('repair', { ms: 1, mute: true })).rejects.toMatchObject({ data: { reason: 'timeout' } });

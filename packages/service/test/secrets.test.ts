@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { scanSecrets } from '../src/safety/secrets.js';
+import { scanSecrets } from '@hypersynapse/protocol';
 
 // Fixtures are assembled at runtime so no literal credential-shaped string sits in the repo.
 const j = (...parts: string[]) => parts.join('');

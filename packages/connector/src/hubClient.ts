@@ -4,6 +4,7 @@ import { ERROR_CODES, LIMITS, VaultError, type MethodName, type ParamsOf, type R
 import { addressOf, tokenOf } from './home.js';
 import { isNonce, parse, proofOf, readLines, sameProof } from './lines.js';
 import type { Project } from './projects.js';
+import type { At, ToolResult } from './tasks.js';
 
 export interface HubClientOptions {
   home: string;
@@ -26,6 +27,13 @@ export interface HubClient {
   project(folder: string): Promise<Project>;
   projects(): Promise<Project[]>;
   setProject(change: { id: string; name?: string; excluded?: boolean }): Promise<Project>;
+  /** What happens in a window. Only `request` answers with something: the memories that fit, ready for the model. */
+  task: {
+    request(p: At & { text: string }): Promise<{ text: string; lessons: number }>;
+    result(p: At & ToolResult): Promise<void>;
+    stopped(p: At): Promise<void>;
+    end(p: At): Promise<void>;
+  };
   close(): void;
 }
 
@@ -123,6 +131,7 @@ export async function connectHub(opts: HubClientOptions): Promise<HubClient> {
     project: (folder) => ask('hub.project', { folder }),
     projects: () => ask('hub.projects', {}),
     setProject: (change) => ask('hub.setProject', change),
+    task: { request: (p) => ask('task.request', p), result: (p) => ask('task.result', p), stopped: (p) => ask('task.stopped', p), end: (p) => ask('task.end', p) },
     close() {
       closed = true;
       void line?.then((l) => l.socket.destroy(), () => {});

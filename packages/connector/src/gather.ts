@@ -17,7 +17,7 @@ export interface Gathered {
 }
 
 /** What fits a request, from the project's vault and the one for everywhere. */
-export async function gather(hub: HubClient, folder: string, query: string, tokenBudget = 1500): Promise<Gathered> {
+export async function gather(hub: Pick<HubClient, 'of' | 'project'>, folder: string, query: string, tokenBudget = 1500): Promise<Gathered> {
   const project = await hub.project(folder);
   if (project.excluded) return { project, text: '', recalls: [], lessons: 0 };
   const ask = (vault: string, share: number) => hub.of(vault).call('recall', { query, tokenBudget: Math.floor(tokenBudget * share) });

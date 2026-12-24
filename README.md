@@ -5,7 +5,7 @@
 **A private, local memory for apps built on language models.**
 
 ![Version](https://img.shields.io/badge/version-0.10.0-3b82f6)
-![Protocol](https://img.shields.io/badge/protocol-1.7.0-6366f1)
+![Protocol](https://img.shields.io/badge/protocol-1.8.0-6366f1)
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/client-TypeScript-3178c6?logo=typescript&logoColor=white)

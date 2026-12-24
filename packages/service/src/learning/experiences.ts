@@ -49,10 +49,10 @@ function learnTakeaway(ctx: Ctx, takeaway: NonNullable<Input['takeaway']>, episo
 
 /** Record one finished task: an episode holding the gist, and the lesson it taught, if any. All or nothing. */
 export function writeExperience(ctx: Ctx, p: Input) {
-  const { takeaway, tags, links, embedding, origin = 'model', situation, approach, failed, worked, outcome, recallIds = [] } = p;
+  const { takeaway, tags, links, embedding, origin = 'model', situation, approach, failed, worked, outcome, slips, recallIds = [] } = p;
   // Checked even when the takeaway only strengthens a lesson already known and is not stored itself.
   if (takeaway) assertNoSecrets(takeaway.title, takeaway.body, []);
-  const experience: Experience = { situation, approach, outcome, ...(failed && { failed }), ...(worked !== undefined && { worked }) };
+  const experience: Experience = { situation, approach, outcome, ...(failed && { failed }), ...(worked !== undefined && { worked }), ...(slips !== undefined && { slips }) };
   return tx(ctx.db, () => {
     const { memory, nearMatches } = writeMemory(ctx, {
       kind: 'episode', title: titleOf(situation), body: bodyOf(experience), tags, links, embedding,

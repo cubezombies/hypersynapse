@@ -1,9 +1,8 @@
 import type { Db } from '../store/sqlite.js';
-import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType } from '@hypersynapse/protocol';
+import { VaultError, ERROR_CODES, type Memory, type Actor, type ParamsOf, type Kind, type LinkType, scanSecrets } from '@hypersynapse/protocol';
 import { tx } from '../store/db.js';
 import { newId } from '../ids.js';
 import { memoryHash } from './hash.js';
-import { scanSecrets } from '../safety/secrets.js';
 import { appendEvent } from '../events/events.js';
 import { experienceOf, lessonState } from '../learning/state.js';
 import { memoryLabel } from '../reflection/labels.js';

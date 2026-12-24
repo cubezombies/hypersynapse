@@ -1,5 +1,5 @@
 {
-  "protocolVersion": "1.7.0",
+  "protocolVersion": "1.8.0",
   "formatVersion": 6,
   "methods": {
     "hello": {
@@ -1715,6 +1715,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -2271,6 +2276,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -2466,6 +2476,11 @@
               "partial",
               "failure"
             ]
+          },
+          "slips": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "takeaway": {
             "type": "object",
@@ -2781,6 +2796,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -3076,6 +3096,11 @@
                               "partial",
                               "failure"
                             ]
+                          },
+                          "slips": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -3447,6 +3472,11 @@
                   "partial",
                   "failure"
                 ]
+              },
+              "slips": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -3815,6 +3845,11 @@
                         "partial",
                         "failure"
                       ]
+                    },
+                    "slips": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -4184,6 +4219,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -4593,6 +4633,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -4910,6 +4955,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -5227,6 +5277,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -7029,6 +7084,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -7388,6 +7448,11 @@
                         "partial",
                         "failure"
                       ]
+                    },
+                    "slips": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -7743,6 +7808,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -8064,6 +8134,11 @@
                       "partial",
                       "failure"
                     ]
+                  },
+                  "slips": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [

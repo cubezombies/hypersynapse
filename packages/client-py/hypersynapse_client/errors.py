@@ -4,7 +4,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Any, Mapping
 
-PROTOCOL_VERSION = "1.7.0"
+PROTOCOL_VERSION = "1.8.0"
 LINE_MAX_BYTES = 1048576
 ERROR_CODES: Mapping[str, int] = MappingProxyType({
     "PARSE_ERROR": -32700,

@@ -84,6 +84,8 @@ export function projectList(home: string, { gitRoot = rootOf } = {}) {
       }
       return show(id);
     },
+    /** Whether a folder's project is left out. Adds nothing. */
+    excluded: (folder: string): boolean => entries.get(idOf(root(folder)))?.excluded === true,
     get: (id: string): Project | undefined => (entries.has(id) ? show(id) : undefined),
     all: (): Project[] => [...entries.keys()].map(show),
     change({ id, name, excluded }: { id: string; name?: string; excluded?: boolean }): Project | undefined {

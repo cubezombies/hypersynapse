@@ -27,7 +27,9 @@ export const ExperienceSchema = z.object({
   approach: z.string().max(4000),
   failed: z.array(z.object({ tried: z.string().max(1000), why: z.string().max(1000) })).max(10).optional(),
   worked: z.string().max(4000).optional(),
-  outcome: z.enum(['success', 'partial', 'failure'])
+  outcome: z.enum(['success', 'partial', 'failure']),
+  // How often something went wrong on the way, when that was counted. Since 1.8.0.
+  slips: z.number().int().min(0).optional()
 });
 export type Experience = z.infer<typeof ExperienceSchema>;
 

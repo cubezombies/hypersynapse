@@ -1,10 +1,9 @@
-import { REFLECTION_ACCEPTS, ReflectionAnswerSchema, type Memory, type ParamsOf, type ReflectionAnswer, type ResultOf } from '@hypersynapse/protocol';
+import { REFLECTION_ACCEPTS, ReflectionAnswerSchema, type Memory, type ParamsOf, type ReflectionAnswer, type ResultOf, scanSecrets } from '@hypersynapse/protocol';
 import { appendEvent } from '../events/events.js';
 import { isProven } from '../learning/state.js';
 import { storeMatches } from '../proof/match.js';
 import { addLink, findNearMatches } from '../memory/links.js';
 import { findMemory, requireMemory, writeMemory } from '../memory/memories.js';
-import { scanSecrets } from '../safety/secrets.js';
 import { tx } from '../store/db.js';
 import type { Db } from '../store/sqlite.js';
 import { labelLink, labelMemory } from './labels.js';

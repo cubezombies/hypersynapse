@@ -4,11 +4,14 @@ import { connect, createServer, type Server, type Socket } from 'node:net';
 import { ERROR_CODES, LIMITS, METHODS, PROTOCOL_VERSION, VaultError, type MethodName } from '@hypersynapse/protocol';
 import { addressOf, tokenOf } from './home.js';
 import { isNonce, parse, proofOf, readLines, sameProof } from './lines.js';
+import { gather, inWords } from './gather.js';
 import { projectList } from './projects.js';
+import { taskLog, type At, type ToolResult } from './tasks.js';
 import { EVERYWHERE, vaults as openVaults, type VaultsOptions } from './vaults.js';
 
 const IDLE_MS = 5 * 60_000;
 const GREETING_MS = 5000;
+const SWEEP_MS = 60_000;
 /** The hub alone opens and closes vaults. */
 const NOT_FOR_CLIENTS = new Set<string>(['hello', 'shutdown', 'settings.defaults']);
 
@@ -53,9 +56,22 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
   let idle: NodeJS.Timeout | undefined;
   const projects = projectList(opts.home);
   const vaults = openVaults(opts);
+  const use = (vault: unknown, method: MethodName, params: any): Promise<any> => vaults.use(allowed(vault), (v) => v.userApi.call(method, params));
+  const inside = { of: (vault: string) => ({ call: (method: MethodName, params: any) => use(vault, method, params) }), project: async (folder: string) => projects.of(folder) } as Parameters<typeof gather>[0];
+  const tasks = taskLog({
+    home: opts.home,
+    onLog: opts.onLog,
+    allowed: (folder) => !projects.excluded(folder),
+    async write(folder, record, recalls) {
+      const { id } = projects.of(folder);
+      // Another vault's recalls mean nothing in this one.
+      await use(id, 'memory.writeExperience', { ...record, recallIds: recalls.filter((r) => r.vault === id).map((r) => r.recallId) });
+    }
+  });
 
   const close = () => closing ??= (async () => {
     clearTimeout(idle);
+    clearInterval(sweeping);
     server.close();
     for (const s of clients) s.destroy();
     await vaults.closeAll();
@@ -99,10 +115,34 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     if (project.excluded) throw refuse(`the project ${project.name} is left out`, 'excluded');
     return project.id;
   }
+  /** Which window, from what a client sends. */
+  function at(p: any): At {
+    if (![p.session, p.client, p.folder].every((x) => typeof x === 'string' && x && x.length < 5000)) throw refuse('a window is named by session, client and folder', 'no window');
+    return { session: p.session, client: p.client.slice(0, 40), folder: p.folder };
+  }
+  const text = (x: unknown) => (typeof x === 'string' ? x : undefined);
   const own = {
+    /** Records what was asked before, and answers with the memories that fit. */
+    'task.request': async (p: any) => {
+      const [window, asked] = [at(p), text(p.text) ?? ''];
+      const found = await gather(inside, tasks.folder(window), asked.slice(0, 4000)).catch((error) => {
+        opts.onLog?.(`[hub] nothing recalled: ${inWords(error)}`);
+        return { text: '', recalls: [], lessons: 0 };
+      });
+      // What was asked before is recorded meanwhile: the user is waiting for this answer.
+      tasks.request({ ...window, text: asked, recalls: found.recalls }).catch((error) => opts.onLog?.(`[hub] ${(error as Error).message}`));
+      return { text: found.text, lessons: found.lessons };
+    },
+    'task.result': async (p: any) => {
+      const r: ToolResult = { id: text(p.id), tool: text(p.tool) ?? 'a tool', command: text(p.command), output: text(p.output) ?? '', file: text(p.file), failed: p.failed === true, interrupted: p.interrupted === true, denied: p.denied === true };
+      await tasks.result({ ...at(p), ...r });
+      return {};
+    },
+    'task.stopped': async (p: any) => { await tasks.stopped(at(p)); return {}; },
+    'task.end': async (p: any) => { await tasks.end(at(p)); return {}; },
     'hub.project': ({ folder }: any) => {
       if (typeof folder !== 'string' || !folder) throw refuse('a folder is needed', 'no folder');
-      return projects.of(folder);
+      return projects.of(tasks.follow(folder));
     },
     'hub.projects': () => projects.all(),
     'hub.setProject': (p: any) => {
@@ -118,11 +158,11 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     let reply: object;
     try {
       const method = msg?.method;
-      if (id !== null && Object.hasOwn(own, method)) return say({ result: own[method as keyof typeof own](msg.params ?? {}) });
+      if (id !== null && Object.hasOwn(own, method)) return say({ result: await own[method as keyof typeof own](msg.params ?? {}) });
       if (id === null || typeof method !== 'string' || !Object.hasOwn(METHODS, method) || NOT_FOR_CLIENTS.has(method)) {
         throw new VaultError(ERROR_CODES.METHOD_NOT_FOUND, `not a method of the hub: ${String(method).slice(0, 80)}`);
       }
-      reply = { result: await vaults.use(allowed(msg.vault), (v) => v.userApi.call(method as MethodName, msg.params ?? {})) };
+      reply = { result: await use(msg.vault, method as MethodName, msg.params ?? {}) };
     } catch (error) {
       const e = error instanceof VaultError ? error : new VaultError(ERROR_CODES.INTERNAL, 'the hub could not do this');
       reply = { error: { code: e.code, message: e.message, data: e.data } };
@@ -130,6 +170,9 @@ export async function startHub(opts: HubOptions): Promise<Hub | null> {
     say(reply);
   }
 
+  const sweep = () => void tasks.sweep().catch((error) => opts.onLog?.(`[hub] ${(error as Error).message}`));
+  const sweeping = setInterval(sweep, SWEEP_MS);
+  sweep();
   rest();
   return { close, closed };
 }
