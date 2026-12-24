@@ -2,7 +2,7 @@ import { listRepairs } from '../health/health.js';
 import { PROTOCOL_VERSION, ERROR_CODES, VaultError } from '@hypersynapse/protocol';
 import type { Ctx, Handlers } from './dispatch.js';
 
-export const SERVICE_VERSION = '0.10.0';
+export const SERVICE_VERSION = '0.11.0';
 
 function major(version: string): string {
   return version.split('.')[0] ?? '';

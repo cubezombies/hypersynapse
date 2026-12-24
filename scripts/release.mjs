@@ -1,6 +1,6 @@
 // Builds everything a release consists of into release/: the service with the vault window, both clients, and their
 // checksums. Then it unpacks them into an empty folder outside the repository's packages and uses them from there.
-//   node scripts/release.mjs [--skip-build]
+//   node scripts/release.mjs [--skip-build] [--program-only]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,9 +41,15 @@ async function program() {
   write(join(dir, 'README.txt'), `HyperSynapse ${version}
 
 ${exe} and hypersynapse-sqlite.node belong together: ship both, in the same folder.
-vault-window is the page your app shows the user. It needs a bridge to the vault.
 
-The guide says how to use them: https://github.com/cubezombies/hypersynapse/blob/v${version}/docs/integration.md
+For your coding tools: put this folder where it can stay, then run one of these in it.
+  ${windows ? '.\\' : './'}${exe} setup claude-code
+  ${windows ? '.\\' : './'}${exe} setup opencode
+  ${windows ? '.\\' : './'}${exe} setup grok
+Guide: https://github.com/cubezombies/hypersynapse/blob/v${version}/docs/coding-tools.md
+
+For your own app: vault-window is the page your app shows the user. It needs a bridge to the vault.
+Guide: https://github.com/cubezombies/hypersynapse/blob/v${version}/docs/integration.md
 `);
   const archive = `${name}${windows ? '.zip' : '.tar.gz'}`;
   // Windows has a tar that writes zip files. Name it in full: Git's own tar cannot.
@@ -129,7 +135,8 @@ with create_vault(command=sys.argv[1], vault_path=sys.argv[2], app_id="try") as 
 
 if (!process.argv.includes('--skip-build')) for (const what of ['service', 'ui']) npm(['run', '--silent', `build:${what}`]);
 run(process.execPath, [join(root, 'scripts', 'notices.mjs'), '--check']);
-const files = [await program(), await typescriptClient(), pythonClient()];
-tryOut(files);
+const only = process.argv.includes('--program-only');
+const files = only ? [await program()] : [await program(), await typescriptClient(), pythonClient()];
+if (!only) tryOut(files);
 write(join(release, 'SHA256SUMS.txt'), files.map((f) => `${createHash('sha256').update(readFileSync(join(release, f))).digest('hex')}  ${f}\n`).join(''));
 console.log(readFileSync(join(release, 'SHA256SUMS.txt'), 'utf8'));

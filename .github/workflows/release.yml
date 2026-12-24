@@ -6,7 +6,27 @@ on:
 permissions:
   contents: write
 jobs:
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26 }
+      - run: npm ci
+      - run: npm run release -- --program-only
+      - run: npx vitest run packages/service/test/sea.smoke.test.ts packages/connector/test/program.test.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "program-${{ matrix.os }}", path: release/*.tar.gz, if-no-files-found: error }
   draft:
+    needs: programs
+    if: ${{ !cancelled() }} # the draft then lacks a program that could not be built: look before publishing
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -22,16 +42,20 @@ jobs:
         with: { python-version: "3.14" }
       - run: npm ci
       - run: npm run release
-      - run: npx vitest run packages/service/test/sea.smoke.test.ts
+      - run: npx vitest run packages/service/test/sea.smoke.test.ts packages/connector/test/program.test.ts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { path: release, pattern: "program-*", merge-multiple: true }
+      - run: shopt -s nullglob; cd release && sha256sum -t *.zip *.tar.gz *.tgz *.whl > SHA256SUMS.txt
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          shopt -s nullglob # a program may be missing
           node -e '
             const v = require("./package.json").version;
             const part = require("fs").readFileSync("CHANGELOG.md", "utf8").split(/^## /m).find((s) => s.startsWith(v + " "));
             if (!part) throw new Error("no section for " + v + " in CHANGELOG.md");
-            const warning = "The programs are not code-signed, so Windows may show a warning the first time one runs. To check a download, compare it with `SHA256SUMS.txt`, in PowerShell: `Get-FileHash <file>`.";
+            const warning = "The programs are not code-signed, so Windows may show a warning the first time one runs. To check a download, compare it with `SHA256SUMS.txt`, in PowerShell: `Get-FileHash <file>`. On macOS, allow a downloaded program with `xattr -d com.apple.quarantine <file>`. The programs for Linux and macOS are built and tested automatically, but have seen little use.";
             require("fs").writeFileSync("release/notes.md", part.slice(part.indexOf("\n")).trim() + "\n\n" + warning + "\n");
           '
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "HyperSynapse ${GITHUB_REF_NAME#v}" --notes-file release/notes.md release/*.zip release/*.tgz release/*.whl release/SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "HyperSynapse ${GITHUB_REF_NAME#v}" --notes-file release/notes.md release/*.zip release/*.tar.gz release/*.tgz release/*.whl release/SHA256SUMS.txt

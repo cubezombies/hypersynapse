@@ -182,6 +182,17 @@ The window opens on the brain, where every memory is a dot. It needs:
   `wrong.resolve`, `lessons.proof`, `lessons.overview`, `lessons.setMatch`, `lessons.keep` and `experience.correct`. The bridge above passes them already.
 - **WebGL2 in the webview.** Without it the window says so and shows the memory list instead; everything else works.
 
+**Several vaults in one window.** If your app has a vault for each project or character, also give the page
+`window.vaultHost(method, params)`. The window then has a select to switch between them:
+
+| Method | Does |
+|---|---|
+| `vaults` | returns `{ current, items: [{ id, name, leftOut?, fixed? }] }` |
+| `choose` | `{ id }`: from now on `vaultCall` reaches this vault |
+| `change` | `{ id, name?, leftOut? }`: renames it, or leaves it out. A `fixed` vault offers neither |
+
+For a vault that is `leftOut` the page makes no calls and only offers to take it back in.
+
 The page still needs no script, style or network permission beyond the CSP it ships with. A host can load it as before.
 
 ## 7. Housekeeping and backups
@@ -332,6 +343,7 @@ const { memory, lesson } = await vault.modelApi.recordExperience({
   takeaway: { title: 'Rebuild native modules after an Electron upgrade', body: 'A reinstall reuses the old binary. Run the rebuild step instead.' },
   tags: ['electron'],
   links: [{ to: goalId, type: 'part_of' }], // optional
+  slips: 1,                                 // optional: how often something went wrong on the way, if your app counts it itself
   recallIds                                 // the `recallId` of every recall made for this task
 });
 ```
@@ -342,6 +354,12 @@ const { memory, lesson } = await vault.modelApi.recordExperience({
 | `approach`, `worked` | 4,000 characters each |
 | `failed` | 10 entries; `tried` and `why` 1,000 characters each |
 | `takeaway` | title 300, body 2,000 characters |
+
+`slips` is for an app that notices by itself when a command failed or a tool returned an error. It may be more than the entries in
+`failed`, which hold at most 10. The number is stored and shown. [A lesson's count](#does-a-lesson-help) does not use it yet.
+
+The user can put right how a task was recorded, in the vault window or with `userApi.correctExperience({ id, outcome, notFailed })`,
+where `notFailed` are the places in `failed` that were no mistakes.
 
 With `recallIds` the vault knows which lessons the task was given, and which it had to do without. Without them, or with
 an empty list, or once one of those records has expired, it knows neither.

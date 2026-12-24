@@ -2,9 +2,9 @@
 
 # HyperSynapse
 
-**A private, local memory for apps built on language models.**
+**A private, local memory for your coding tools, and for apps built on language models.**
 
-![Version](https://img.shields.io/badge/version-0.10.0-3b82f6)
+![Version](https://img.shields.io/badge/version-0.11.0-3b82f6)
 ![Protocol](https://img.shields.io/badge/protocol-1.8.0-6366f1)
 ![Platform](https://img.shields.io/badge/tested%20on-Windows%20x64-0ea5e9)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2025.5%20to%20build-339933?logo=nodedotjs&logoColor=white)
@@ -14,7 +14,7 @@
 ![Network](https://img.shields.io/badge/network-none-16a34a)
 ![Licence](https://img.shields.io/badge/licence-Apache%202.0-3b82f6)
 
-[Quick start](#quick-start) · [Integration guide](docs/integration.md) · [Protocol reference](docs/protocol.md) · [Stability tests](docs/stability.md)
+[For your coding tools](docs/coding-tools.md) · [Quick start for apps](#quick-start) · [Integration guide](docs/integration.md) · [Protocol reference](docs/protocol.md) · [Stability tests](docs/stability.md)
 
 </div>
 
@@ -23,6 +23,20 @@ what it learned along the way, and which approaches worked or failed. Each app g
 file on the user's machine. HyperSynapse doesn't include a model, so you keep using whichever one your app already has.
 
 ![The vault window: every memory is a dot in the shape of a brain, coloured by kind, with a Catch up panel beside it that shows what reflection found](docs/images/hypersynapse-brain.jpg)
+
+## For your coding tools
+
+Claude Code, opencode and Grok Build can share one memory on your computer. It finds what fits each request and puts it beside
+it, notices by itself when a command fails, and remembers what worked in the end. Each project has its own vault, and a second one holds what
+you want known everywhere.
+
+Download the program for your system from the [releases](https://github.com/cubezombies/hypersynapse/releases), put its folder where it can stay, and run
+
+```sh
+./hypersynapse-service setup claude-code   # or: opencode, grok
+```
+
+It says what it will change, and asks first. [The guide](docs/coding-tools.md) has the rest.
 
 ## What it does
 
@@ -81,7 +95,7 @@ stored as untrusted. `userApi` is for the vault window and any other code the us
 ## Quick start
 
 HyperSynapse isn't on a package registry yet. The [releases](https://github.com/cubezombies/hypersynapse/releases) have the service
-with the vault window for Windows, and a package for each client. The programs aren't code-signed, so Windows may show a
+with the vault window, and a package for each client. The programs aren't code-signed, so Windows may show a
 warning the first time one runs. Compare your download with `SHA256SUMS.txt` first (`Get-FileHash` in PowerShell).
 
 To build it yourself, you need Node 25.5 or later:
@@ -147,6 +161,7 @@ and how to teach your app's model to use its memory.
 | [`packages/service`](packages/service) | The vault service (SQLite), built into one program with its database engine beside it |
 | [`packages/client-ts`](packages/client-ts) | `@hypersynapse/client`: starts the service, restarts it if it fails, and formats memories for the prompt |
 | [`packages/client-py`](packages/client-py) | `hypersynapse-client`: the same for Python, without dependencies |
+| [`packages/connector`](packages/connector) | Connects coding tools to one shared memory. Part of the same program |
 | [`packages/ui`](packages/ui) | The vault window: a static page your app hosts |
 | [`packages/protocol`](packages/protocol) | The protocol's methods, limits and error codes, shared by all of the above |
 | [`examples/tauri-window`](examples/tauri-window) | The vault window in a small Tauri app |
@@ -159,7 +174,10 @@ HyperSynapse is still young, so expect the API to change before 1.0.
 | | |
 |---|---|
 | Windows x64 | Tested, including the packaged program |
-| macOS and Linux | Not tested yet. If you try it there, please open an issue and say how it went |
+| Linux x64 | Tested in a container, and built automatically. If you use it, please open an issue and say how it went |
+| macOS, Apple chip | Built and tested automatically only. Nobody has used it yet |
+| Claude Code, opencode 2 | Tested with the real programs |
+| Grok Build | Made from its documentation, not yet tried with the real program |
 | TypeScript, Node, Electron | Supported |
 | Python 3.10 and later | Supported |
 | Tauri | The vault window works, with an example. There is no full Rust client yet |

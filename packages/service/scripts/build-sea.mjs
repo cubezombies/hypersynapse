@@ -59,4 +59,6 @@ writeFileSync(config, JSON.stringify({
 }, null, 2) + '\n');
 
 execFileSync(process.execPath, ['--build-sea', config], { cwd: pkg, stdio: 'inherit' });
+// A Mac with an Apple chip starts no program whose signature does not fit. This one names nobody.
+if (process.platform === 'darwin') execFileSync('codesign', ['--sign', '-', '--force', exe], { stdio: 'inherit' });
 console.log(`built ${exe} and hypersynapse-sqlite.node`);
