@@ -6,6 +6,7 @@
   "type": "module",
   "main": "src/main.ts",
   "dependencies": {
+    "@hypersynapse/connector": "0.10.0",
     "@hypersynapse/protocol": "0.10.0",
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "ulid": "^3.0.2",

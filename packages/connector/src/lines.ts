@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { Socket } from 'node:net';
+import type { Readable } from 'node:stream';
 
 /** Calls `line` for each full line. A line over `most` bytes ends the connection. */
-export function readLines(socket: Socket, most: number, line: (text: string) => void): void {
+export function readLines(socket: Readable, most: number, line: (text: string) => void): void {
   let parts: Buffer[] = [];
   let size = 0;
   socket.on('data', (chunk: Buffer) => {

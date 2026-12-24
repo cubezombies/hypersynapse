@@ -1,5 +1,5 @@
 // Build the standalone service: dist/hypersynapse-service(.exe) and, beside it, dist/hypersynapse-sqlite.node (the database
-// engine's native code, which an app must ship together with the program). Bundle src/main.ts to one CommonJS file, then wrap it in a Node single
+// engine's native code, which an app must ship together with the program). Bundle src/program.ts to one CommonJS file, then wrap it in a Node single
 // executable (Node 25.5+ `--build-sea`, no postject step).
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -33,7 +33,7 @@ const common = {
 };
 await build({
   ...common,
-  entryPoints: [join(pkg, 'src', 'main.ts')],
+  entryPoints: [join(pkg, 'src', 'program.ts')],
   outfile: join(dist, 'service.cjs'),
   define: { __ENGINE_SHA256__: JSON.stringify(engineHash), 'import.meta.url': '"file:///packaged"' }
 });
